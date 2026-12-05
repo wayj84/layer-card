@@ -126,12 +126,13 @@ export class LayerCardOverlay extends LitElement {
     if (d.mode === "move") {
       let left = r.left + dx;
       let top = r.top + dy;
-      if (this.grid > 0 && !e.altKey) {
+      const noSnap = e.ctrlKey || e.metaKey;
+      if (this.grid > 0 && !noSnap) {
         const g = this.grid;
         left = Math.round(left / g) * g;
         top = Math.round(top / g) * g;
         this._guides = { x: [], y: [] };
-      } else if (!e.altKey) {
+      } else if (!noSnap) {
         const xs = [0, W / 2, W];
         const ys = [0, H / 2, H];
         const moving = new Set([d.index, ...d.others.map((o) => o.index)]);
@@ -180,7 +181,14 @@ export class LayerCardOverlay extends LitElement {
         height = Math.max(min, r.height - ldy);
         top = r.top + r.height - height;
       }
-      if (this.grid > 0 && !e.altKey && !e.shiftKey && !rad) {
+      if (e.altKey) {
+        // Alt: resize around the centre, both sides at once.
+        if (d.mode.includes("e")) width = Math.max(min, r.width + 2 * ldx);
+        if (d.mode.includes("w")) width = Math.max(min, r.width - 2 * ldx);
+        if (d.mode.includes("s")) height = Math.max(min, r.height + 2 * ldy);
+        if (d.mode.includes("n")) height = Math.max(min, r.height - 2 * ldy);
+      }
+      if (this.grid > 0 && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !rad) {
         const g = this.grid;
         const snap = (n: number) => Math.round(n / g) * g;
         if (d.mode.includes("e")) width = Math.max(min, snap(left + width) - left);
@@ -202,6 +210,10 @@ export class LayerCardOverlay extends LitElement {
         else height = width / ratio;
         if (d.mode.includes("w")) left = r.left + r.width - width;
         if (d.mode.includes("n")) top = r.top + r.height - height;
+      }
+      if (e.altKey) {
+        left = r.left + (r.width - width) / 2;
+        top = r.top + (r.height - height) / 2;
       }
       if (rad) {
         // Keep the opposite corner or edge where it is on screen: move the centre by the change,

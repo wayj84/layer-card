@@ -3,7 +3,7 @@ import { bus, emit, type PatchDetail } from "./bus";
 import { alignRects, convertUnit, distributeRects, fromPx, moveItem, unitOf, type AlignMode, type Unit } from "./geometry";
 import { PRESETS, presetSize } from "./presets";
 import { openExpanded } from "./expand";
-import { SHAPES, type ShapeConfig } from "./shape";
+import { SHAPES, type GradientConfig, type ShapeConfig } from "./shape";
 import { ANIMATIONS } from "./style";
 import { isBinding, type Binding, type BindableKey } from "./bind";
 import type { Condition, Hass, LayerCardConfig, LayerConfig, LayerSettings, Override } from "./types";
@@ -189,6 +189,15 @@ export class LayerCardEditor extends LitElement {
   }
 
   private _onKey = (e: KeyboardEvent): void => {
+    if ((e.key === "Delete" || e.key === "Backspace") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const t = e.composedPath()[0] as HTMLElement | undefined;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest?.(".cm-editor"))) return;
+      if (this._selected < 0 && !this._multi.length) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this._delete(this._selected);
+      return;
+    }
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
     if (!["z", "y", "c", "v", "d"].includes(k)) return;
@@ -328,7 +337,7 @@ export class LayerCardEditor extends LitElement {
     this._note = `Pasted ${copies.length} layer${copies.length > 1 ? "s" : ""}`;
   }
 
-  private static STYLE_KEYS = ["opacity", "background", "color", "tint", "effects", "shadow", "blur", "backdrop_blur",
+  private static STYLE_KEYS = ["opacity", "background", "background_gradient", "background_image", "color", "tint", "effects", "shadow", "blur", "backdrop_blur",
     "blend_mode", "radius", "mask", "transition", "animation"] as const;
 
   private _styleOf(l: LayerConfig): Partial<LayerConfig> {
@@ -602,6 +611,26 @@ export class LayerCardEditor extends LitElement {
     this._panel = "shape";
   }
 
+  /** Gradient controls: type (optional), angle, and colour stops. */
+  private _gradientEditor(g: GradientConfig, set: (g: GradientConfig) => void, withType = true): TemplateResult {
+    const colors = g.colors ?? [];
+    return html`${withType
+        ? html`<label>Gradient type <select @change=${(e: Event) => set({ ...g, type: (e.target as HTMLSelectElement).value as GradientConfig["type"] })}>
+            ${[["linear", "Linear"], ["radial", "Radial"], ["conic", "Angle"]].map(([v, t]) => html`<option value=${v} ?selected=${(g.type ?? "linear") === v}>${t}</option>`)}
+          </select></label>`
+        : nothing}
+      ${g.type !== "radial" ? this._range("Angle", Number(g.angle ?? 180), 0, 360, 1, "°", (n) => set({ ...g, angle: n })) : nothing}
+      ${colors.map(
+        (c, k) => html`<div class="with-link">
+          ${this._colorField(`Colour ${k + 1}`, c, (v) => set({ ...g, colors: colors.map((x, j) => (j === k ? v ?? "transparent" : x)) }))}
+          ${colors.length > 2
+            ? html`<button class="link-btn" title="Remove this colour" @click=${() => set({ ...g, colors: colors.filter((_, j) => j !== k) })}>✕</button>`
+            : nothing}
+        </div>`,
+      )}
+      <button @click=${() => set({ ...g, colors: [...colors, colors[colors.length - 1] ?? "#ffffff"] })}>+ Colour stop</button>`;
+  }
+
   private _renderShapeEditor(i: number, l: LayerConfig): TemplateResult {
     const sh = l.shape!;
     const set = (patch: Partial<ShapeConfig>) => {
@@ -632,16 +661,7 @@ export class LayerCardEditor extends LitElement {
         </label>
       </div>
       ${g
-        ? html`${g.type !== "radial" ? this._range("Angle", Number(g.angle ?? 180), 0, 360, 1, "°", (n) => set({ gradient: { ...g, angle: n } })) : nothing}
-            ${colors.map(
-              (c, k) => html`<div class="with-link">
-                ${this._colorField(`Colour ${k + 1}`, c, (v) => set({ gradient: { ...g, colors: colors.map((x, j) => (j === k ? v ?? "transparent" : x)) } }))}
-                ${colors.length > 2
-                  ? html`<button class="link-btn" title="Remove this colour" @click=${() => set({ gradient: { ...g, colors: colors.filter((_, j) => j !== k) } })}>✕</button>`
-                  : nothing}
-              </div>`,
-            )}
-            <button @click=${() => set({ gradient: { ...g, colors: [...colors, colors[colors.length - 1] ?? "#ffffff"] } })}>+ Colour stop</button>`
+        ? this._gradientEditor(g, (gradient) => set({ gradient }), false)
         : sh.type === "line"
           ? nothing
           : this._colorField("Fill colour", sh.fill, (v) => set({ fill: v }))}
@@ -652,6 +672,24 @@ export class LayerCardEditor extends LitElement {
         ? this._range(sh.type === "star" ? "Points" : "Sides", Number(sh.sides ?? (sh.type === "star" ? 5 : 6)), 3, 24, 1, "", (n) => set({ sides: n }))
         : nothing}
     </div>`;
+  }
+
+  /** Lock scale keeps the card's current size as its base size, so turning it on changes nothing until you resize. */
+  private _toggleLockScale(i: number): void {
+    const l = this._layers[i];
+    if (!l) return;
+    if (l.lock_scale) {
+      this._patchLayer(i, { lock_scale: undefined });
+      return;
+    }
+    const r = bus().rects[i];
+    if (!r || !r.width || !r.height) {
+      this._note = "Show the layer first, so its size can be measured";
+      return;
+    }
+    const patch: Partial<LayerConfig> = { lock_scale: { width: Math.round(r.width), height: Math.round(r.height) } };
+    if (l.height === undefined || l.height === "auto") patch.height = `${Math.round(r.height)}px`;
+    this._patchLayer(i, patch);
   }
 
   private _duplicate(i: number): void {
@@ -703,11 +741,11 @@ export class LayerCardEditor extends LitElement {
           </label>
           <label class="check"><input type="checkbox" .checked=${bus().rulers}
             @change=${(e: Event) => this._setView({ rulers: (e.target as HTMLInputElement).checked })} /> Rulers</label>
-          <span class="muted">Layers snap to the grid while it shows. Alt turns snapping off.</span>
+          <span class="muted">Layers snap to the grid while it shows. Hold Ctrl to turn snapping off.</span>
         </div>
         <div class="hint">
           Drag layers on the canvas: drag to move, corners resize (Shift keeps the shape), the round handle rotates
-          (Shift snaps to 15°), Alt turns snapping off, arrow keys nudge.
+          (Shift snaps to 15°), Alt resizes from the centre, Ctrl turns snapping off, Delete removes the layer, arrow keys nudge.
         </div>
         <div class="panels">
           ${this._renderLayersPanel()}
@@ -850,8 +888,6 @@ export class LayerCardEditor extends LitElement {
             const l = this._layers[i];
             return html`<div
               class="layer-row ${i === sel ? "selected" : ""} ${this._multi.includes(i) && i !== sel ? "multi" : ""}"
-              draggable="true"
-              @dragstart=${() => (this._dragRow = i)}
               @dragover=${(e: DragEvent) => e.preventDefault()}
               @drop=${(e: DragEvent) => {
                 e.preventDefault();
@@ -871,7 +907,7 @@ export class LayerCardEditor extends LitElement {
                 if (this._panel === "picker") this._panel = "settings";
               }}
             >
-              <span class="grip" title="Drag to reorder">⋮⋮</span>
+              <span class="grip" title="Drag to reorder" draggable="true" @dragstart=${() => (this._dragRow = i)}>⋮⋮</span>
               ${this._thumb(i, l)}
               <span class="name ${l.hidden ? "dim" : ""}">${l.name ?? l.card?.type ?? l.shape?.type}</span>
               ${l.group ? html`<span class="group-tag" title="Group">${l.group}</span>` : nothing}
@@ -882,6 +918,10 @@ export class LayerCardEditor extends LitElement {
               <button class="icon ${l.locked ? "on" : ""}" title=${l.locked ? "Unlock" : "Lock"}
                 @click=${(e: Event) => { e.stopPropagation(); this._patchLayer(i, { locked: l.locked ? undefined : true }); }}>
                 ${l.locked ? "🔒" : "🔓"}
+              </button>
+              <button class="icon ${l.lock_scale ? "on" : ""}" title=${l.lock_scale ? "Lock scale is on: resizing zooms the card. Click to turn off" : "Lock scale: resizing zooms the card like a picture"}
+                @click=${(e: Event) => { e.stopPropagation(); this._toggleLockScale(i); }}>
+                ${l.lock_scale ? "⤡" : "↔"}
               </button>
             </div>`;
           })}
@@ -1198,11 +1238,6 @@ export class LayerCardEditor extends LitElement {
         const open = this._fxOpen === `${i}:${j}`;
         return html`<div
           class="fx ${e.enabled === false ? "off" : ""}"
-          draggable="true"
-          @dragstart=${(ev: DragEvent) => {
-            ev.stopPropagation();
-            this._dragFx = j;
-          }}
           @dragover=${(ev: DragEvent) => ev.preventDefault()}
           @drop=${(ev: DragEvent) => {
             ev.preventDefault();
@@ -1212,7 +1247,11 @@ export class LayerCardEditor extends LitElement {
           }}
         >
           <div class="fx-row">
-            <span class="grip" title="Drag to reorder">⋮⋮</span>
+            <span class="grip" title="Drag to reorder" draggable="true"
+              @dragstart=${(ev: DragEvent) => {
+                ev.stopPropagation();
+                this._dragFx = j;
+              }}>⋮⋮</span>
             <button class="icon" title=${e.enabled === false ? "Show effect" : "Hide effect"}
               @click=${() => update(j, { enabled: e.enabled === false ? undefined : false })}>${e.enabled === false ? "◌" : "◉"}</button>
             <span class="name fx-name" @click=${() => (this._fxOpen = open ? undefined : `${i}:${j}`)}>${open ? "▾" : "▸"} ${def?.label ?? e.type}</span>
@@ -1272,6 +1311,7 @@ export class LayerCardEditor extends LitElement {
 
   private _renderSettings(i: number, l: LayerConfig): TemplateResult {
     const bg = typeof l.background === "string" ? l.background : "default";
+    const bgKind = l.background_image ? "picture" : l.background_gradient ? "gradient" : bg === "default" || bg === "transparent" ? bg : "custom";
     const bgMode = bg === "default" || bg === "transparent" ? bg : "custom";
     return html`
       <div class="section">
@@ -1302,16 +1342,39 @@ export class LayerCardEditor extends LitElement {
       <div class="section">
         ${isBinding(l.background) ? this._bindingEditor(i, "background", "Background", l.background) : html`
         <div class="with-link"><div><label>Background
-          <select .value=${bgMode} @change=${(e: Event) => {
+          <select @change=${(e: Event) => {
             const v = (e.target as HTMLSelectElement).value;
-            this._patchLayer(i, { background: v === "custom" ? "rgba(0,0,0,0.3)" : v === "default" ? undefined : v });
+            const off = { background_gradient: undefined, background_image: undefined };
+            if (v === "gradient")
+              this._patchLayer(i, { ...off, background: undefined, background_gradient: { type: "linear", angle: 180, colors: ["#3b6ee8", "#141e30"] } });
+            else if (v === "picture") this._patchLayer(i, { ...off, background: undefined, background_image: { url: "", fit: "cover" } });
+            else this._patchLayer(i, { ...off, background: v === "custom" ? "rgba(0,0,0,0.3)" : v === "default" ? undefined : v });
           }}>
-            <option value="default">Card default</option>
-            <option value="transparent">Transparent</option>
-            <option value="custom">Colour or gradient</option>
+            ${[["default", "Card default"], ["transparent", "Transparent"], ["custom", "Colour"], ["gradient", "Gradient"], ["picture", "Picture"]].map(
+              ([v, t]) => html`<option value=${v} ?selected=${bgKind === v}>${t}</option>`,
+            )}
           </select>
         </label>
-        ${bgMode === "custom"
+        ${bgKind === "gradient" && l.background_gradient
+          ? this._gradientEditor(l.background_gradient, (g) => this._patchLayer(i, { background_gradient: g }))
+          : nothing}
+        ${bgKind === "picture" && l.background_image
+          ? html`<label>Picture URL <input type="text" .value=${l.background_image.url} placeholder="/local/photo.jpg or https://…"
+                @change=${(e: Event) => this._patchLayer(i, { background_image: { ...l.background_image!, url: (e.target as HTMLInputElement).value.trim() } })} /></label>
+              <div class="grid2">
+                <label>Fit <select @change=${(e: Event) => this._patchLayer(i, { background_image: { ...l.background_image!, fit: (e.target as HTMLSelectElement).value as "cover" } })}>
+                  ${[["cover", "Fill (crop)"], ["contain", "Fit inside"], ["stretch", "Stretch"], ["tile", "Tile"]].map(
+                    ([v, t]) => html`<option value=${v} ?selected=${(l.background_image!.fit ?? "cover") === v}>${t}</option>`,
+                  )}
+                </select></label>
+                <label>Position <select @change=${(e: Event) => this._patchLayer(i, { background_image: { ...l.background_image!, position: (e.target as HTMLSelectElement).value } })}>
+                  ${["center", "top", "bottom", "left", "right", "top left", "top right", "bottom left", "bottom right"].map(
+                    (v) => html`<option value=${v} ?selected=${(l.background_image!.position ?? "center") === v}>${v}</option>`,
+                  )}
+                </select></label>
+              </div>`
+          : nothing}
+        ${bgKind === "custom"
           ? html`<label>Colour <span class="pair">
               <input type="color" .value=${/^#[0-9a-f]{6}$/i.test(bg) ? bg : "#000000"}
                 @input=${(e: Event) => this._patchLayer(i, { background: (e.target as HTMLInputElement).value })} />
@@ -1766,6 +1829,9 @@ export class LayerCardEditor extends LitElement {
       position: absolute;
       right: 0;
       top: 0;
+    }
+    .layer-row .icon.on {
+      color: var(--primary-color, #03a9f4);
     }
     .link-btn:hover {
       opacity: 1;

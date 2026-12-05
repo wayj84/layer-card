@@ -3,10 +3,11 @@ import type { Hass, LayerConfig, LayerSettings, MaskConfig, ResolvedSettings, Sh
 import { toCssLength } from "./units";
 import { effectFilter, layerEffects, param } from "./effects";
 import { resolveBindings } from "./bind";
+import { gradientCss } from "./shape";
 
 const SETTING_KEYS: (keyof LayerSettings)[] = [
   "x", "y", "width", "height", "rotation", "opacity", "background", "color", "tint", "effects",
-  "shadow", "blur", "backdrop_blur", "blend_mode", "radius", "mask", "transition", "animation", "interactive", "hidden", "css",
+  "shadow", "blur", "backdrop_blur", "blend_mode", "radius", "mask", "background_gradient", "background_image", "transition", "animation", "interactive", "hidden", "css",
 ];
 
 /** Base settings, then overrides: for each setting the first matching rule wins. */
@@ -67,7 +68,15 @@ export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number
       push(v, s.color);
   }
 
-  const bg = s.background;
+  let bg = s.background;
+  const img = s.background_image;
+  const grad = gradientCss(s.background_gradient);
+  if (img?.url) {
+    const size = img.fit === "contain" ? "contain" : img.fit === "stretch" ? "100% 100%" : img.fit === "tile" ? "auto" : "cover";
+    const rep = img.fit === "tile" ? "repeat" : "no-repeat";
+    const under = grad ?? (bg && bg !== "default" && bg !== "transparent" && bg !== "none" ? bg : "transparent");
+    bg = `url("${img.url.replace(/"/g, "%22")}") ${img.position || "center"} / ${size} ${rep}, ${under}`;
+  } else if (grad) bg = grad;
   if (bg === "transparent" || bg === "none") {
     push("--ha-card-background", "transparent");
     push("--card-background-color", "transparent");
@@ -76,7 +85,8 @@ export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number
     push("--ha-card-backdrop-filter", "none");
   } else if (bg && bg !== "default") {
     push("--ha-card-background", bg);
-    push("--card-background-color", bg);
+    // Only a plain colour goes to --card-background-color: cards also use it as a colour on its own.
+    if (!img?.url && !grad) push("--card-background-color", bg);
   }
 
   if (s.blend_mode && s.blend_mode !== "normal") push("mix-blend-mode", s.blend_mode);

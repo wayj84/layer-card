@@ -33,7 +33,7 @@ export interface Condition {
 
 import type { Effect } from "./effects";
 import type { Binding } from "./bind";
-import type { ShapeConfig } from "./shape";
+import type { GradientConfig, ShapeConfig } from "./shape";
 
 export type Length = number | string;
 
@@ -53,6 +53,10 @@ export interface LayerSettings {
   rotation?: number | Binding;
   opacity?: number | Binding;
   background?: string | Binding;
+  /** A gradient behind the layer's card (used instead of background). */
+  background_gradient?: GradientConfig;
+  /** A picture behind the layer's card, from a URL such as /local/photo.jpg. */
+  background_image?: BackgroundImage;
   /** Text and icon colour, passed to the card through Home Assistant's theme variables. */
   color?: string | Binding;
   /** Recolours every visible pixel of the layer, keeping its transparency. Older form of a colour overlay effect. */
@@ -108,6 +112,14 @@ export type ResolvedSettings = Omit<LayerSettings, "x" | "y" | "width" | "height
   color?: string;
 };
 
+export interface BackgroundImage {
+  url: string;
+  /** cover fills and crops, contain fits inside, stretch distorts to fill, tile repeats. */
+  fit?: "cover" | "contain" | "stretch" | "tile";
+  /** CSS background-position, e.g. "center" or "top left". */
+  position?: string;
+}
+
 export interface Override {
   conditions: Condition[];
   set: LayerSettings;
@@ -120,6 +132,11 @@ export interface LayerConfig extends LayerSettings {
   /** A drawn shape instead of a card. */
   shape?: ShapeConfig;
   locked?: boolean;
+  /**
+   * Lock scale: the card is laid out at this base size (px) and zoomed to fill the layer, like a picture,
+   * so resizing the layer makes the card's contents bigger or smaller instead of reflowing them.
+   */
+  lock_scale?: { width: number; height: number };
   /** Layers with the same group name are selected and moved together. */
   group?: string;
   visibility?: Condition[];

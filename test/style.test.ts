@@ -108,3 +108,15 @@ describe("shapes", () => {
     expect(shapePoints({ type: "triangle" })).toBe("50,0 100,100 0,100");
   });
 });
+
+describe("background gradient and picture", () => {
+  it("uses a gradient", () => {
+    const st = layerStyle({ background_gradient: { type: "linear", angle: 90, colors: ["red", "blue"] } }, true, 1);
+    expect(st).toContain("--ha-card-background: linear-gradient(90deg, red, blue)");
+    expect(st).not.toContain("--card-background-color");
+  });
+  it("puts a picture over a gradient", () => {
+    const st = layerStyle({ background_image: { url: "/local/a.jpg", fit: "contain" }, background_gradient: { colors: ["red", "blue"] } }, true, 1);
+    expect(st).toContain('--ha-card-background: url("/local/a.jpg") center / contain no-repeat, linear-gradient(180deg, red, blue)');
+  });
+});

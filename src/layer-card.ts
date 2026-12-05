@@ -14,7 +14,7 @@ import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.18.1";
+export const CARD_VERSION = "0.19.0";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -619,7 +619,20 @@ export class LayerCard extends LitElement {
     );
   }
 
+  /** Zooms each lock-scale layer's card from its base size to the layer's current size. */
+  private _scaleRo = new ResizeObserver((entries) => {
+    for (const en of entries) {
+      const el = en.target as HTMLElement;
+      const box = el.firstElementChild as HTMLElement | null;
+      const bw = Number(el.dataset.bw);
+      const bh = Number(el.dataset.bh);
+      if (!box || !bw || !bh) continue;
+      box.style.transform = `scale(${el.clientWidth / bw}, ${el.clientHeight / bh})`;
+    }
+  });
+
   protected updated(changed: PropertyValues): void {
+    this.renderRoot?.querySelectorAll(".scale-locked").forEach((el) => this._scaleRo.observe(el));
     this._syncPageDefs();
     if (!this._sizeRo) {
       const canvas = this.renderRoot?.querySelector(".canvas");
@@ -677,11 +690,15 @@ export class LayerCard extends LitElement {
               </svg>`
             : nothing}
           ${this._views.map(
-            (v, i) => html`<div
-              class="layer ${v.autoHeight ? "auto-height" : "fill"}"
-              data-layer=${i}
-              style=${v.style}
-            >${c.layers[i]?.shape ? renderShape(c.layers[i].shape!) : (this._slots[i]?.el ?? nothing)}</div>`,
+            (v, i) => {
+              const ls = c.layers[i]?.lock_scale;
+              const content = c.layers[i]?.shape ? renderShape(c.layers[i].shape!) : (this._slots[i]?.el ?? nothing);
+              return ls && ls.width > 0 && ls.height > 0
+                ? html`<div class="layer fill scale-locked" data-layer=${i} data-bw=${ls.width} data-bh=${ls.height}
+                    style=${v.style.replace(/(^|; )height: auto/, "$1height: " + ls.height + "px")}
+                  ><div class="scale-box" style="width:${ls.width}px;height:${ls.height}px">${content}</div></div>`
+                : html`<div class="layer ${v.autoHeight ? "auto-height" : "fill"}" data-layer=${i} style=${v.style}>${content}</div>`;
+            },
           )}
           ${this._inEditor && d
             ? html`<div class="frame"><span class="frame-label">${d.width} × ${d.height} px</span></div>`
@@ -805,6 +822,15 @@ export class LayerCard extends LitElement {
       width: 100%;
       height: 100%;
       box-sizing: border-box;
+    }
+    .layer.scale-locked > .scale-box {
+      transform-origin: 0 0;
+    }
+    .layer.scale-locked > .scale-box > * {
+      display: block;
+      width: 100%;
+      height: 100%;
+      --ha-card-height: 100%;
     }
     .layer.auto-height > * {
       display: block;

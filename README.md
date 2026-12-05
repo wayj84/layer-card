@@ -24,7 +24,7 @@ Photoshop-style editor that fills the window:
 
 - **Tools bar (left):** Move (V), Hand (H) and Zoom (Z, Alt zooms out). Hold Space to pan with any tool.
 - **Options bar (top):** undo and redo, zoom out and in, Fit (Ctrl+0) and 100% (Ctrl+1). Ctrl+wheel zooms around the pointer; the wheel scrolls.
-- **Canvas:** the chosen screen size is outlined and labelled. Anything outside it shows dimmed on the pasteboard, and on the dashboard only what is inside the frame shows. Only the selected layer shows handles: drag to move, corners and edges resize (Shift keeps the shape), the round handle rotates (Shift snaps to 15°), Alt turns snapping off, arrow keys nudge.
+- **Canvas:** the chosen screen size is outlined and labelled. Anything outside it shows dimmed on the pasteboard, and on the dashboard only what is inside the frame shows. Only the selected layer shows handles: drag to move, corners and edges resize (Shift keeps the shape), the round handle rotates (Shift snaps to 15°), Alt resizes from the centre, Ctrl turns snapping off, Delete removes the selected layers, arrow keys nudge.
 - **Right side:** canvas settings, grid and rulers, the layers panel (top first: drag to reorder, show/hide, lock, thumbnails), and the selected layer's settings: Layer, Card and Change card, or Shape.
 - **+ Add** adds a card layer or a shape: rectangle, ellipse, line, triangle, polygon, star or a gradient panel. Shapes take a solid colour or a linear, radial or angle gradient with any number of colour stops, plus an outline.
 
@@ -108,6 +108,9 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | `animation` | | A loop: `type` is `spin`, `spin_reverse`, `pulse`, `breathe`, `float`, `bounce`, `shake`, `wobble` or `blink`; `duration` is seconds per loop. Put it in an override to run it only sometimes. |
 | `group` | | Layers with the same group name are selected and moved together in the editor. |
 | `shape` | | Instead of `card`: a drawn shape. `type` is `rectangle`, `ellipse`, `line`, `triangle`, `polygon` or `star`; `fill` a colour, or `gradient: { type: linear/radial/conic, angle, colors: [...] }`; `stroke`, `stroke_width`, `radius` (rectangle) and `sides` (polygon, star). |
+| `background_gradient` | | Gradient behind the layer's card: `{ type: linear/radial/conic, angle, colors: [...] }`. |
+| `background_image` | | Picture behind the layer's card: `{ url, fit: cover/contain/stretch/tile, position }`. |
+| `lock_scale` | | `{ width, height }` base size in px. The card is laid out at that size and zoomed to fill the layer, so resizing makes its contents bigger or smaller. Toggle it with ⤡ in the layers panel. |
 | `interactive` | `true` | `false` lets taps pass through to the layers below. |
 | `hidden` | `false` | Hides the layer. |
 | `locked` | `false` | Editor only: stops the layer being dragged. |
