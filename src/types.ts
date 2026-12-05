@@ -199,6 +199,8 @@ export interface LayerConfig extends LayerSettings {
   /** A drawn shape instead of a card. */
   shape?: ShapeConfig;
   locked?: boolean;
+  /** Camera cards show a still snapshot while editing; true keeps the live stream in the editor. */
+  live_in_editor?: boolean;
   /** Id of a folder or shared space this layer sits in. */
   parent?: string;
   /** Id other layers use to sit inside this one (folders and shared spaces). */

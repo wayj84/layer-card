@@ -7,6 +7,7 @@ import { SHAPES, type GradientConfig, type ShapeConfig } from "./shape";
 import { ADJUST_DEFAULTS, ANIMATIONS } from "./style";
 import { containers, descendants, inLayout, layerTree, newId, routeLayout } from "./layout";
 import { renderTemplate } from "./template";
+import { cameraOf } from "./camera";
 import { isBinding, type Binding, type BindableKey } from "./bind";
 import type { ActionConfig, AdjustConfig, Condition, Hass, LayerCardConfig, LayerConfig, LayerSettings, Override } from "./types";
 import { BLENDABLE, BLEND_MODES, EFFECTS, layerEffects, newEffect, param, type Effect, type EffectType, type ParamDef } from "./effects";
@@ -1297,6 +1298,12 @@ export class LayerCardEditor extends LitElement {
   private _renderCardTab(i: number, l: LayerConfig): TemplateResult {
     return html`<div class="section">
         <div class="card-type"><b>${l.card?.type}</b></div>
+        ${cameraOf(l)
+          ? html`<label class="check"><input type="checkbox" .checked=${!!l.live_in_editor}
+                @change=${(e: Event) => this._patchLayer(i, { live_in_editor: (e.target as HTMLInputElement).checked || undefined })} />
+                Keep live video while editing</label>
+              <div class="muted">Camera layers show a still snapshot while you edit and pause when off screen, so editing stays smooth.</div>`
+          : nothing}
         <div class="row">
           <button class="primary-btn" @click=${() => this._openModal({ kind: "card", index: i })}>✎ Edit card…</button>
           <button @click=${() => this._openModal({ kind: "change", index: i })}>⇄ Change card…</button>

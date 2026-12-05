@@ -13,13 +13,14 @@ import "./bg";
 import { backgroundOf } from "./style";
 import { containers, designFor, inLayout, layerTree, routeLayout, warpMatrix } from "./layout";
 import { templateEntities } from "./template";
+import { cameraOf } from "./camera";
 import { luminance, parseColor, pictureLuminance } from "./color";
 import type { Rect } from "./geometry";
 import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.20.2";
+export const CARD_VERSION = "0.20.3";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -209,8 +210,32 @@ export class LayerCard extends LitElement {
     return { columns: 12, rows: "auto", min_columns: 3 };
   }
 
+  /** Camera streams stop while any Layer Card editor is open, and while the card is off screen or the tab is hidden. */
+  private _editorOpen = false;
+  private _offscreen = false;
+  private _io?: IntersectionObserver;
+  private _camerasPaused(): boolean {
+    return this._offscreen || (this._editorOpen && this._config?.layers.some((l) => cameraOf(l) && l.live_in_editor !== true) === true);
+  }
+  private _onVisibility = (): void => this._setOffscreen(document.visibilityState === "hidden" || this._outOfView);
+  private _outOfView = false;
+  private _setOffscreen(v: boolean): void {
+    if (v === this._offscreen) return;
+    this._offscreen = v;
+    if (this._config?.layers.some((l) => cameraOf(l))) this.requestUpdate();
+  }
+
   connectedCallback(): void {
     super.connectedCallback();
+    this._editorOpen = bus().active > 0;
+    if (!this._io && typeof IntersectionObserver !== "undefined") {
+      this._io = new IntersectionObserver(([e]) => {
+        this._outOfView = !e.isIntersecting;
+        this._onVisibility();
+      });
+      this._io.observe(this);
+    }
+    document.addEventListener("visibilitychange", this._onVisibility);
     window.addEventListener("resize", this._layout);
     if (!this._hostRo) {
       this._hostRo = new ResizeObserver(() => this._layout());
@@ -230,6 +255,9 @@ export class LayerCard extends LitElement {
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    this._io?.disconnect();
+    this._io = undefined;
+    document.removeEventListener("visibilitychange", this._onVisibility);
     window.removeEventListener("resize", this._layout);
     this._hostRo?.disconnect();
     this._hostRo = undefined;
@@ -269,6 +297,11 @@ export class LayerCard extends LitElement {
   };
 
   private _onBusState = (): void => {
+    const editing = bus().active > 0;
+    if (editing !== this._editorOpen) {
+      this._editorOpen = editing;
+      if (this._config?.layers.some((l) => cameraOf(l))) this.requestUpdate();
+    }
     if (this.expanded) {
       const b = bus();
       if (b.active === 0) {
@@ -932,7 +965,14 @@ export class LayerCard extends LitElement {
         t.line_height ? `line-height:${t.line_height}` : "",
       ].filter(Boolean).join(";");
       content = html`<div class="text" style=${ts}>${v.text}</div>`;
-    } else if (l.card) content = this._slots[i]?.el ?? nothing;
+    } else if (l.card) {
+      const cam = cameraOf(l);
+      if (cam && this._camerasPaused()) {
+        // A still picture instead of the stream while editing or off screen: no video is decoded.
+        const pic = this._offscreen ? undefined : (this._hass?.states?.[cam]?.attributes?.entity_picture as string | undefined);
+        content = html`<div class="cam-snap">${pic ? html`<img src=${pic} alt="" />` : nothing}${this._offscreen ? nothing : html`<span class="cam-tag">📷 snapshot while editing</span>`}</div>`;
+      } else content = this._slots[i]?.el ?? nothing;
+    }
     const ls = l.lock_scale;
     if (ls && ls.width > 0 && ls.height > 0)
       return html`<div class="${cls} fill scale-locked" data-layer=${i} data-bw=${ls.width} data-bh=${ls.height}
@@ -1161,6 +1201,33 @@ export class LayerCard extends LitElement {
       line-height: 1.2;
       font-family: var(--ha-font-family-body, Roboto, sans-serif);
       color: var(--primary-text-color);
+    }
+    .cam-snap {
+      position: relative;
+      overflow: hidden;
+      border-radius: var(--ha-card-border-radius, 12px);
+      background: #000;
+      min-height: 60px;
+    }
+    .cam-snap img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .layer.auto-height .cam-snap img {
+      height: auto;
+      aspect-ratio: 16 / 9;
+    }
+    .cam-tag {
+      position: absolute;
+      left: 8px;
+      bottom: 8px;
+      padding: 2px 8px;
+      border-radius: 10px;
+      font: 11px var(--ha-font-family-body, sans-serif);
+      background: rgba(0, 0, 0, 0.6);
+      color: #fff;
     }
     .layer.auto-height > .text {
       position: relative;
