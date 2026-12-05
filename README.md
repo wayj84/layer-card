@@ -249,6 +249,22 @@ YAML, Layer Card and Home Assistant versions, and any browser console errors. Pu
 
 ## Browser support
 
+Tested in Chrome (desktop and the Home Assistant app on Android) and in Safari and the Home Assistant app on iOS.
+The Dropper button only shows in browsers that have an eyedropper (Chrome and Edge); Safari's own colour picker has
+one built in. Please open an issue if something looks wrong in your browser.
+
+## Contributing and support
+
+Bug reports and ideas are welcome in [Issues](https://github.com/wayj84/layer-card/issues): please include your card
+YAML, Layer Card and Home Assistant versions, and any browser console errors. Pull requests are welcome too; run
+`npm run typecheck && npm test` first.
+
+## License
+
+[MIT](LICENSE)
+
+## Browser support
+
 Built and tested in Chrome (desktop and the Home Assistant app on Android). Safari and the iOS app are untested but
 covered as far as possible: SVG effects are also placed in the page (Safari can't find them inside a card), and masks
 and backdrop blur use the `-webkit-` forms too. The Dropper button only shows in browsers that have an eyedropper
