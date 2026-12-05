@@ -1,1 +1,102 @@
-# layer-card
+# Layer Card
+
+A Home Assistant dashboard card that stacks other cards on top of each other as layers. Each layer has its own position, size, rotation, opacity, background, drop shadow and blur, and every setting can change with conditions.
+
+> Status: early. The card works from YAML. The drag-and-drop editor is coming next.
+
+## Install (manual, for testing)
+
+1. Copy `layer-card.js` to `/config/www/layer-card.js`.
+2. In Home Assistant go to **Settings → Dashboards → ⋮ → Resources → Add resource**, enter `/local/layer-card.js?v=1` and choose **JavaScript module**. Bump `?v=` each time you replace the file.
+3. Refresh the browser, then add a card with `type: custom:layer-card`.
+
+HACS install will be available once the repository is public.
+
+## Example
+
+```yaml
+type: custom:layer-card
+aspect_ratio: 16:9
+layers:
+  - name: Floor plan
+    card:
+      type: picture
+      image: /local/floorplan.png
+    x: 0
+    y: 0
+    width: 100
+    height: 100
+  - name: Lounge light
+    card:
+      type: tile
+      entity: light.lounge
+    x: 62%
+    y: 40%
+    width: 180px
+    height: auto
+    background: transparent
+    shadow: { x: 0, y: 4, blur: 12, color: "rgba(0,0,0,0.4)" }
+    overrides:
+      - conditions:
+          - condition: state
+            entity: light.lounge
+            state: "off"
+        set:
+          opacity: 0.4
+          blur: 2
+```
+
+## Card options
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `layers` | required | List of layers, bottom first. The last layer is drawn in front. |
+| `aspect_ratio` | `16:9` | Canvas shape, such as `16:9`, `4/3` or `1.5`. |
+| `height` | | Fixed canvas height in px, such as `320px`. Overrides `aspect_ratio`. |
+| `background` | `default` | The layer card's own background: `default`, `transparent` or a CSS colour. |
+
+## Layer options
+
+Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels. Blur and shadow sizes are always px.
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `card` | required | Any card config, built-in or custom. |
+| `name` | | Label used in the editor. |
+| `x`, `y` | `0` | Position of the top-left corner. |
+| `width` | `100%` | Layer width. |
+| `height` | `auto` | Layer height, or `auto` to use the card's natural height. |
+| `rotation` | `0` | Degrees, around the layer's centre. |
+| `opacity` | `1` | 0 to 1. |
+| `background` | `default` | `transparent` removes the child card's background, border and shadow; or any CSS colour or gradient. |
+| `shadow` | | `{ x, y, blur, color }`, a CSS drop-shadow string, or `none`. Follows the card's shape. |
+| `blur` | `0` | Blurs the layer itself, in px. |
+| `backdrop_blur` | `0` | Frosted-glass blur of the layers behind, in px. |
+| `interactive` | `true` | `false` lets taps pass through to the layers below. |
+| `hidden` | `false` | Hides the layer. |
+| `locked` | `false` | Editor only: stops the layer being dragged. |
+| `css` | | Extra CSS declarations for the layer wrapper. |
+| `visibility` | | Conditions that must all pass for the layer to show. |
+| `overrides` | | Rules of `conditions` + `set`. For each setting, the first matching rule wins. |
+
+## Conditions
+
+The same format as Home Assistant's card visibility conditions:
+
+- `state`: `entity`, `state` or `state_not` (a value or a list)
+- `numeric_state`: `entity`, `above`, `below` (numbers or other entity ids)
+- `screen`: `media_query`, such as `"(min-width: 1024px)"`
+- `user`: `users`, a list of user ids
+- `and`, `or`: nested `conditions`
+
+Layer Card adds `not` (nested `conditions`) and `attribute` on `state` and `numeric_state`.
+
+## Development
+
+```sh
+npm install
+npm test
+npm run build   # writes dist/layer-card.js
+```
+
+Releases are built by GitHub Actions, which attaches `layer-card.js` to each GitHub release for HACS.

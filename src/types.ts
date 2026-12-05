@@ -1,0 +1,81 @@
+/** Minimal slice of Home Assistant's `hass` object that the card uses. */
+export interface HassEntity {
+  entity_id: string;
+  state: string;
+  attributes: Record<string, unknown>;
+}
+
+export interface Hass {
+  states: Record<string, HassEntity>;
+  user?: { id: string; is_admin?: boolean };
+  [key: string]: unknown;
+}
+
+/** A Home Assistant visibility condition, plus `not` and `attribute` extensions. */
+export interface Condition {
+  condition?: "state" | "numeric_state" | "screen" | "user" | "and" | "or" | "not";
+  entity?: string;
+  attribute?: string;
+  state?: string | number | (string | number)[];
+  state_not?: string | number | (string | number)[];
+  above?: number | string;
+  below?: number | string;
+  media_query?: string;
+  users?: string[];
+  conditions?: Condition[];
+}
+
+export type Length = number | string;
+
+export interface ShadowConfig {
+  x?: Length;
+  y?: Length;
+  blur?: Length;
+  color?: string;
+}
+
+/** Settings that can be overridden by conditional rules. */
+export interface LayerSettings {
+  x?: Length;
+  y?: Length;
+  width?: Length;
+  height?: Length;
+  rotation?: number;
+  opacity?: number;
+  background?: string;
+  shadow?: ShadowConfig | string;
+  blur?: Length;
+  backdrop_blur?: Length;
+  interactive?: boolean;
+  hidden?: boolean;
+  css?: string;
+}
+
+export interface Override {
+  conditions: Condition[];
+  set: LayerSettings;
+}
+
+export interface LayerConfig extends LayerSettings {
+  name?: string;
+  card: Record<string, unknown> & { type: string };
+  locked?: boolean;
+  visibility?: Condition[];
+  overrides?: Override[];
+}
+
+export interface LayerCardConfig {
+  type: string;
+  aspect_ratio?: string | number;
+  height?: Length;
+  /** Background of the layer card itself: "default", "transparent" or any CSS colour. */
+  background?: string;
+  layers: LayerConfig[];
+}
+
+export interface LovelaceCard extends HTMLElement {
+  hass?: Hass;
+  preview?: boolean;
+  setConfig?(config: unknown): void;
+  getCardSize?(): number | Promise<number>;
+}

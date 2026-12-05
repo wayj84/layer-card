@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { computeLayer, layerStyle, resolveSettings } from "../src/style";
+import type { Hass, LayerConfig } from "../src/types";
+
+const hass = (state: string): Hass => ({
+  states: { "light.lounge": { entity_id: "light.lounge", state, attributes: {} } },
+});
+
+const layer: LayerConfig = {
+  card: { type: "tile", entity: "light.lounge" },
+  x: 62, y: "40%", width: "180px", height: "auto",
+  opacity: 0.9,
+  overrides: [
+    { conditions: [{ condition: "state", entity: "light.lounge", state: "off" }], set: { opacity: 0.4, blur: 2 } },
+    { conditions: [{ condition: "state", entity: "light.lounge", state_not: "on" }], set: { opacity: 0.1, rotation: 10 } },
+  ],
+};
+
+describe("resolveSettings", () => {
+  it("keeps base settings when no rule matches", () => {
+    expect(resolveSettings(layer, hass("on")).opacity).toBe(0.9);
+  });
+  it("first matching rule wins per setting; later rules fill the rest", () => {
+    const s = resolveSettings(layer, hass("off"));
+    expect(s.opacity).toBe(0.4);
+    expect(s.blur).toBe(2);
+    expect(s.rotation).toBe(10);
+  });
+});
+
+describe("layerStyle", () => {
+  it("positions with mixed units", () => {
+    const css = layerStyle({ x: 62, y: "40%", width: "180px" }, true, 2);
+    expect(css).toContain("left: 62%");
+    expect(css).toContain("top: 40%");
+    expect(css).toContain("width: 180px");
+    expect(css).toContain("height: auto");
+    expect(css).toContain("z-index: 2");
+  });
+  it("builds effects", () => {
+    const css = layerStyle({ rotation: 15, opacity: 2, blur: 3, shadow: { y: 4, blur: 10, color: "red" }, backdrop_blur: "6px" }, true, 1);
+    expect(css).toContain("transform: rotate(15deg)");
+    expect(css).toContain("opacity: 1");
+    expect(css).toContain("filter: blur(3px) drop-shadow(0px 4px 10px red)");
+    expect(css).toContain("backdrop-filter: blur(6px)");
+  });
+  it("makes the child card transparent", () => {
+    const css = layerStyle({ background: "transparent" }, true, 1);
+    expect(css).toContain("--ha-card-background: transparent");
+    expect(css).toContain("--ha-card-box-shadow: none");
+  });
+  it("hides and disables taps", () => {
+    expect(layerStyle({}, false, 1)).toContain("display: none");
+    expect(layerStyle({ hidden: true }, true, 1)).toContain("display: none");
+    expect(layerStyle({ interactive: false }, true, 1)).toContain("pointer-events: none");
+  });
+});
+
+describe("computeLayer", () => {
+  it("applies visibility conditions", () => {
+    const l: LayerConfig = { card: { type: "x" }, visibility: [{ condition: "state", entity: "light.lounge", state: "on" }] };
+    expect(computeLayer(l, 0, hass("on")).visible).toBe(true);
+    expect(computeLayer(l, 0, hass("off")).visible).toBe(false);
+  });
+});
