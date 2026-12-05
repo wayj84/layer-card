@@ -33,6 +33,8 @@ export interface EditBus extends EventTarget {
   mode: "move" | "transform" | "crop";
   /** The gradient being edited in the side panel, so the canvas shows its handles. */
   gradEdit?: { index: number; key: "shape" | "background" };
+  /** Workspace only: show every layer, ignoring visibility conditions. */
+  showAll: boolean;
   /** Device layout being edited ("" = the default one). */
   layout: string;
 }
@@ -54,7 +56,7 @@ export function bus(): EditBus {
     t.selected = -1;
     t.multi = [];
     t.cards = new Set();
-    let saved: { grid?: number; rulers?: boolean } = {};
+    let saved: { grid?: number; rulers?: boolean; showAll?: boolean } = {};
     try {
       saved = JSON.parse(localStorage.getItem("layer-card-view") ?? "{}");
     } catch {
@@ -68,6 +70,7 @@ export function bus(): EditBus {
     t.rects = [];
     t.canvas = { width: 0, height: 0 };
     t.mode = "move";
+    t.showAll = !!(saved as { showAll?: boolean }).showAll;
     t.layout = "";
     w.__layerCardBus = t;
   }

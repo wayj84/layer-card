@@ -533,7 +533,7 @@ export class LayerCardEditor extends LitElement {
     if (v.grid !== undefined) b.grid = v.grid;
     if (v.rulers !== undefined) b.rulers = v.rulers;
     try {
-      localStorage.setItem("layer-card-view", JSON.stringify({ grid: b.grid, rulers: b.rulers }));
+      localStorage.setItem("layer-card-view", JSON.stringify({ grid: b.grid, rulers: b.rulers, showAll: b.showAll }));
     } catch {
       /* private mode */
     }

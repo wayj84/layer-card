@@ -69,6 +69,13 @@ const STYLE = `
 .lc-ws .mode-bar { position: absolute; left: 50%; top: 10px; translate: -50% 0; z-index: 5; display: none;
   background: #323232; border: 1px solid #555; border-radius: 6px; padding: 4px 6px 4px 12px; gap: 8px; align-items: center; }
 .lc-ws .mode-bar.on { display: flex; }
+.lc-ws .cond-toggle { position: absolute; right: 12px; top: 10px; z-index: 5; display: flex; align-items: center; gap: 8px;
+  background: #323232; border: 1px solid #555; border-radius: 16px; padding: 4px 6px 4px 12px; cursor: pointer; user-select: none; }
+.lc-ws .cond-toggle .sw { width: 30px; height: 16px; border-radius: 8px; background: #666; position: relative; transition: background .15s; }
+.lc-ws .cond-toggle .sw::after { content: ""; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: #fff; transition: left .15s; }
+.lc-ws .cond-toggle.on .sw { background: var(--primary-color, #03a9f4); }
+.lc-ws .cond-toggle.on .sw::after { left: 16px; }
 .lc-ws .status { grid-column: 1 / 3; background: #323232; border-top: 1px solid #1a1a1a; display: flex;
   align-items: center; gap: 16px; padding: 0 10px; font-size: 12px; color: #aaa; }
 `;
@@ -120,7 +127,7 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
       <button data-m="transform" title="Free Transform: slant and perspective (T or Ctrl+T)">⬚</button>
       <button data-m="crop" title="Crop (C)">⛶</button>
     </div>
-    <div class="view"><div class="mode-bar"><span class="mode-text"></span><button data-a="mode-reset">Reset</button><button data-a="mode-done" class="primary">Done (Enter)</button></div>
+    <div class="view"><div class="cond-toggle" title="On: layers show or hide by their conditions, as on the dashboard. Off: every layer shows, so you can edit them all."><span class="cond-text"></span><span class="sw"></span></div><div class="mode-bar"><span class="mode-text"></span><button data-a="mode-reset">Reset</button><button data-a="mode-done" class="primary">Done (Enter)</button></div>
       <div class="keys"><div class="sheet"><h3>Keyboard shortcuts</h3><div class="cols">${[
         ["Move tool", "V"], ["Hand tool", "H, or hold Space"], ["Zoom tool", "Z (Alt zooms out)"], ["Free Transform", "T or Ctrl+T"],
         ["Crop", "C"], ["Finish transform or crop", "Enter or Esc"], ["Zoom in / out", "Ctrl + / Ctrl −"], ["Fit on screen", "Ctrl 0"],
@@ -137,6 +144,24 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
   </div>`;
   const view = dialog.querySelector(".view") as HTMLElement;
   const keys = dialog.querySelector(".keys") as HTMLElement;
+  const cond = dialog.querySelector(".cond-toggle") as HTMLElement;
+  const paintCond = () => {
+    cond.classList.toggle("on", !b.showAll);
+    (cond.querySelector(".cond-text") as HTMLElement).textContent = b.showAll ? "Conditions off: showing every layer" : "Conditions on";
+  };
+  paintCond();
+  cond.addEventListener("pointerdown", (e) => e.stopPropagation(), true);
+  cond.addEventListener("click", () => {
+    b.showAll = !b.showAll;
+    try {
+      const v = JSON.parse(localStorage.getItem("layer-card-view") ?? "{}");
+      localStorage.setItem("layer-card-view", JSON.stringify({ ...v, showAll: b.showAll }));
+    } catch {
+      /* private mode */
+    }
+    paintCond();
+    emit("state");
+  });
   const modeBar = dialog.querySelector(".mode-bar") as HTMLElement;
   keys.addEventListener("pointerdown", (e) => {
     e.stopPropagation();

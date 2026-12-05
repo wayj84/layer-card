@@ -201,9 +201,9 @@ export function computeLayer(
   hass: Hass,
   matchMedia?: MediaMatcher,
   fxPrefix = "lc-fx",
-  opts: { layout?: string; color?: string; now?: number } = {},
+  opts: { layout?: string; color?: string; now?: number; showAll?: boolean } = {},
 ) {
-  const visible = checkConditions(layer.visibility, hass, matchMedia);
+  const visible = opts.showAll || checkConditions(layer.visibility, hass, matchMedia);
   const settings = resolveBindings(resolveSettings(layer, hass, matchMedia, opts.layout), hass) as ResolvedSettings;
   if (opts.color) settings.color = opts.color;
   let style = layerStyle(settings, visible, index + 1, `${fxPrefix}-${index}`);

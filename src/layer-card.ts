@@ -20,7 +20,7 @@ import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.20.3";
+export const CARD_VERSION = "0.20.4";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -212,6 +212,7 @@ export class LayerCard extends LitElement {
 
   /** Camera streams stop while any Layer Card editor is open, and while the card is off screen or the tab is hidden. */
   private _editorOpen = false;
+  private _showAll = false;
   private _offscreen = false;
   private _io?: IntersectionObserver;
   private _camerasPaused(): boolean {
@@ -304,6 +305,10 @@ export class LayerCard extends LitElement {
     }
     if (this.expanded) {
       const b = bus();
+      if (b.showAll !== this._showAll) {
+        this._showAll = b.showAll;
+        this._recompute(true);
+      }
       if (b.active === 0) {
         closeExpanded();
         return;
@@ -553,11 +558,12 @@ export class LayerCard extends LitElement {
     try {
       const layout = this._layoutId();
       const now = Date.now();
-      views = this._config.layers.map((l, i) => computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now }));
+      const showAll = this.expanded && bus().showAll;
+      views = this._config.layers.map((l, i) => computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now, showAll }));
       this._config.layers.forEach((l, i) => {
         if (l.auto_color !== true) return;
         const color = this._autoColor(i, views);
-        if (color) views[i] = computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now, color });
+        if (color) views[i] = computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now, color, showAll });
       });
     } catch (e) {
       this._error = (e as Error).message;

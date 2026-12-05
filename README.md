@@ -30,6 +30,7 @@ Photoshop-style editor that fills the window:
 - **Card layers:** **Edit card…** and **Change card…** open Home Assistant's card editor and card gallery in a large pop-up.
 - **Right-click** a layer for its menu: edit or change card, duplicate, delete, arrange, folder, share space, lock scale, lock, hide, Free Transform, crop, copy and paste layers or styles.
 - **?** shows every keyboard shortcut.
+- **Conditions switch (top right of the canvas):** on, layers show and hide by their visibility conditions as on the dashboard; off, every layer shows so you can edit them all. It only affects the workspace.
 
 **Free Transform (T, or Ctrl+T where the browser allows it):** drag the corner squares for perspective and the edge dots to slant. **Crop (C):** drag the four edges in; the layer keeps its size and position. Enter or Esc finishes. Both are also in the layer's **Transform and crop** settings.
 
