@@ -68,6 +68,8 @@ layers:
 | `layers` | required | List of layers, bottom first. The last layer is drawn in front. |
 | `aspect_ratio` | `16:9` | Canvas shape, such as `16:9`, `4/3` or `1.5`. |
 | `height` | | Fixed canvas height in px, such as `320px`. Overrides `aspect_ratio`. |
+| `design` | | Design the card at a fixed screen size and scale it as one piece, so nothing slides around. `preset` is one of `iphone`, `iphone_max`, `ipad_97`, `ipad_102`, `ipad_11`, `ipad_pro_13`, `hd_16_9`, `4_3`; `orientation` is `portrait` or `landscape`; `width` and `height` are the design size in px (set these alone for a custom size). |
+| `fit` | `width` | With `design`: `width` scales to the card's width, `screen` also keeps the whole card on screen. |
 | `background` | `default` | The layer card's own background: `default`, `transparent` or a CSS colour. |
 
 ## Layer options

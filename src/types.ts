@@ -82,6 +82,13 @@ export interface LayerCardConfig {
   type: string;
   aspect_ratio?: string | number;
   height?: Length;
+  /**
+   * Fixed design size. When set, the canvas is always laid out at width × height px and the whole
+   * result is scaled as one piece, so layers keep their relationships on every screen.
+   */
+  design?: { preset?: string; orientation?: "portrait" | "landscape"; width: number; height: number };
+  /** With a design size: "width" fills the card's width, "screen" also fits the screen height. */
+  fit?: "width" | "screen";
   /** Background of the layer card itself: "default", "transparent" or any CSS colour. */
   background?: string;
   layers: LayerConfig[];

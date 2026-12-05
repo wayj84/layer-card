@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 import { bus, emit, type PatchDetail } from "./bus";
 import { convertUnit, moveItem, unitOf, type Unit } from "./geometry";
+import { PRESETS, presetSize } from "./presets";
 import type { Condition, Hass, LayerCardConfig, LayerConfig, LayerSettings, Override } from "./types";
 import { EFFECTS, layerEffects, newEffect, param, type Effect, type EffectType, type ParamDef } from "./effects";
 
@@ -257,7 +258,7 @@ export class LayerCardEditor extends LitElement {
     return html`
       <div class="editor">
         ${this._renderCardSettings()}
-        ${this._renderWidthControl()}
+        ${this._config.design ? nothing : this._renderWidthControl()}
         <div class="hint">
           Drag layers in the preview: drag to move, corners resize (Shift keeps the shape), the round handle rotates
           (Shift snaps to 15°), Alt turns snapping off, arrow keys nudge.
@@ -305,20 +306,74 @@ export class LayerCardEditor extends LitElement {
     </div>`;
   }
 
+  /** Canvas: fluid (fills the width, layers in %) or a fixed design size scaled as one piece. */
+  private _renderCanvasSettings(): TemplateResult {
+    const c = this._config!;
+    const d = c.design;
+    const mode = !d ? "fluid" : d.preset && PRESETS.some((p) => p.id === d.preset) ? d.preset : "custom";
+    const orientation = d?.orientation ?? (d && d.width >= d.height ? "landscape" : "portrait");
+    const setMode = (m: string) => {
+      if (m === "fluid") return this._patchCard({ design: undefined, fit: undefined });
+      if (m === "custom") return this._patchCard({ design: { preset: "custom", width: d?.width ?? 1280, height: d?.height ?? 800 } });
+      const p = PRESETS.find((x) => x.id === m)!;
+      this._patchCard({ design: { preset: p.id, orientation: p.orientation, ...presetSize(p, p.orientation) }, aspect_ratio: undefined, height: undefined });
+    };
+    const setOrientation = (o: "portrait" | "landscape") => {
+      if (!d) return;
+      const p = PRESETS.find((x) => x.id === d.preset);
+      const size = p ? presetSize(p, o) : { width: o === "portrait" ? Math.min(d.width, d.height) : Math.max(d.width, d.height), height: o === "portrait" ? Math.max(d.width, d.height) : Math.min(d.width, d.height) };
+      this._patchCard({ design: { ...d, orientation: o, ...size } });
+    };
+    return html`
+      <label>Canvas
+        <select @change=${(e: Event) => setMode((e.target as HTMLSelectElement).value)}>
+          <option value="fluid" ?selected=${mode === "fluid"}>Fluid (fills the width)</option>
+          ${PRESETS.map((p) => html`<option value=${p.id} ?selected=${mode === p.id}>${p.label}</option>`)}
+          <option value="custom" ?selected=${mode === "custom"}>Custom size</option>
+        </select>
+      </label>
+      ${!d
+        ? html`<label>Shape
+              <input type="text" placeholder="16:9" .value=${String(c.aspect_ratio ?? "")}
+                @change=${(e: Event) => this._patchCard({ aspect_ratio: (e.target as HTMLInputElement).value || undefined })} />
+            </label>
+            <label>Fixed height
+              <input type="text" placeholder="e.g. 320px" .value=${String(c.height ?? "")}
+                @change=${(e: Event) => this._patchCard({ height: (e.target as HTMLInputElement).value || undefined })} />
+            </label>`
+        : html`${mode === "custom"
+              ? html`<label>Width (px)
+                    <input type="number" min="100" .value=${String(d.width)}
+                      @change=${(e: Event) => this._patchCard({ design: { ...d, width: Number((e.target as HTMLInputElement).value) || d.width } })} />
+                  </label>
+                  <label>Height (px)
+                    <input type="number" min="100" .value=${String(d.height)}
+                      @change=${(e: Event) => this._patchCard({ design: { ...d, height: Number((e.target as HTMLInputElement).value) || d.height } })} />
+                  </label>`
+              : nothing}
+            <label>Orientation
+              <select @change=${(e: Event) => setOrientation((e.target as HTMLSelectElement).value as "portrait" | "landscape")}>
+                <option value="landscape" ?selected=${orientation === "landscape"}>Landscape</option>
+                <option value="portrait" ?selected=${orientation === "portrait"}>Portrait</option>
+              </select>
+            </label>
+            <label>Fit
+              <select @change=${(e: Event) => this._patchCard({ fit: (e.target as HTMLSelectElement).value === "screen" ? "screen" : undefined })}>
+                <option value="width" ?selected=${c.fit !== "screen"}>Fill the card's width</option>
+                <option value="screen" ?selected=${c.fit === "screen"}>Fit the screen (no scrolling)</option>
+              </select>
+            </label>
+            <div class="muted design-size">Designed at ${d.width} × ${d.height} px, scaled as one piece.</div>`}
+    `;
+  }
+
   private _renderCardSettings(): TemplateResult {
     const c = this._config!;
     const bg = c.background ?? "default";
     const bgMode = bg === "default" || bg === "transparent" ? bg : "custom";
     return html`
       <div class="row card-settings">
-        <label>Shape
-          <input type="text" placeholder="16:9" .value=${String(c.aspect_ratio ?? "")}
-            @change=${(e: Event) => this._patchCard({ aspect_ratio: (e.target as HTMLInputElement).value || undefined })} />
-        </label>
-        <label>Fixed height
-          <input type="text" placeholder="e.g. 320px" .value=${String(c.height ?? "")}
-            @change=${(e: Event) => this._patchCard({ height: (e.target as HTMLInputElement).value || undefined })} />
-        </label>
+        ${this._renderCanvasSettings()}
         <label>Card background
           <select .value=${bgMode} @change=${(e: Event) => {
             const v = (e.target as HTMLSelectElement).value;
@@ -958,6 +1013,9 @@ export class LayerCardEditor extends LitElement {
     }
     .card-settings label {
       flex: 1 1 120px;
+    }
+    .design-size {
+      flex: 1 1 100%;
     }
     .pair {
       display: flex;

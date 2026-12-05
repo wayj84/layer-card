@@ -4,12 +4,13 @@ import { collectMediaQueries, hasTimeCondition, type MediaMatcher } from "./cond
 import "./editor";
 import "./overlay";
 import { bus, emit, type PatchDetail } from "./bus";
+import { fitScale } from "./presets";
 import type { Rect } from "./geometry";
 import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.6.0";
+export const CARD_VERSION = "0.7.0";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -76,7 +77,9 @@ export class LayerCard extends LitElement {
   private _rects: Rect[] = [];
   private _scale = 1;
   private _canvasH = 0;
-  private _designW = 0;
+  private _layoutW = 0;
+  private _offsetX = 0;
+  private _hostRo?: ResizeObserver;
   private _editTimer?: number;
 
   static getConfigElement(): HTMLElement {
@@ -135,6 +138,11 @@ export class LayerCard extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    window.addEventListener("resize", this._layout);
+    if (!this._hostRo) {
+      this._hostRo = new ResizeObserver(() => this._layout());
+      this._hostRo.observe(this);
+    }
     this._checkEditMode();
     window.addEventListener("location-changed", this._checkEditMode);
     window.addEventListener("popstate", this._checkEditMode);
@@ -147,6 +155,9 @@ export class LayerCard extends LitElement {
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    window.removeEventListener("resize", this._layout);
+    this._hostRo?.disconnect();
+    this._hostRo = undefined;
     window.removeEventListener("location-changed", this._checkEditMode);
     window.removeEventListener("popstate", this._checkEditMode);
     this._sizeRo?.disconnect();
@@ -181,9 +192,8 @@ export class LayerCard extends LitElement {
         this._editTimer = window.setInterval(() => this._measureEdit(), 300);
       } else {
         this._stopEditTimer();
-        this._scale = 1;
-        this._designW = 0;
       }
+      this._layout();
     }
   }
 
@@ -200,17 +210,46 @@ export class LayerCard extends LitElement {
     return 0;
   }
 
+  /** Height left for the card on screen below Home Assistant's header. */
+  private _availHeight(): number {
+    const header = parseFloat(getComputedStyle(this).getPropertyValue("--header-height")) || 56;
+    return window.innerHeight - header - 16;
+  }
+
+  /**
+   * Works out the width the canvas is laid out at and the single scale applied to it.
+   * A fixed design size always wins; otherwise the editor's preview may lay out at the dashboard width.
+   */
+  private _layout = (): void => {
+    const c = this._config;
+    if (!c) return;
+    const hostW = this.clientWidth;
+    let layoutW = 0;
+    let scale = 1;
+    let offsetX = 0;
+    if (c.design && c.design.width > 0 && c.design.height > 0) {
+      layoutW = c.design.width;
+      scale = fitScale(c.design, hostW, this._availHeight(), c.fit ?? "width");
+      offsetX = Math.max(0, (hostW - c.design.width * scale) / 2);
+    } else if (this._editing) {
+      const want = this._wantedWidth();
+      if (want && hostW) {
+        layoutW = want;
+        scale = Math.min(1, hostW / want);
+      }
+    }
+    if (layoutW !== this._layoutW) this._layoutW = layoutW;
+    if (Math.abs(scale - this._scale) > 0.0005) this._scale = scale;
+    if (Math.abs(offsetX - this._offsetX) > 0.5) this._offsetX = offsetX;
+    const canvas = this.renderRoot.querySelector(".canvas") as HTMLElement | null;
+    if (canvas && canvas.clientHeight !== this._canvasH) this._canvasH = canvas.clientHeight;
+  };
+
   private _measureEdit(): void {
     if (!this._editing) return;
     const canvas = this.renderRoot.querySelector(".canvas") as HTMLElement | null;
     if (!canvas) return;
-    const hostW = this.clientWidth;
-    const want = this._wantedWidth();
-    const designW = want && hostW ? want : 0;
-    const scale = designW ? Math.min(1, hostW / designW) : 1;
-    if (designW !== this._designW) this._designW = designW;
-    if (Math.abs(scale - this._scale) > 0.001) this._scale = scale;
-    if (canvas.clientHeight !== this._canvasH) this._canvasH = canvas.clientHeight;
+    this._layout();
     const rects = (this._config?.layers ?? []).map((_, i) => {
       const el = this.renderRoot.querySelector(`.layer[data-layer="${i}"]`) as HTMLElement | null;
       if (!el || el.style.display === "none") return { left: 0, top: 0, width: 0, height: 0 };
@@ -377,6 +416,7 @@ export class LayerCard extends LitElement {
       this._checkEditing();
     }
     if (this._editing) requestAnimationFrame(() => this._measureEdit());
+    else requestAnimationFrame(() => this._layout());
   }
 
   protected render() {
@@ -385,15 +425,19 @@ export class LayerCard extends LitElement {
     const c = this._config;
     const ratio = toAspectRatio(c.aspect_ratio);
     const height = toCssLength(c.height);
-    const canvasStyle = height && height !== "auto"
-      ? `height: ${height}`
-      : `aspect-ratio: ${ratio ?? "16 / 9"}`;
+    const canvasStyle = c.design && c.design.width > 0 && c.design.height > 0
+      ? `height: ${c.design.height}px`
+      : height && height !== "auto"
+        ? `height: ${height}`
+        : `aspect-ratio: ${ratio ?? "16 / 9"}`;
     const bg = c.background;
     const cardStyle = bg === "transparent" || bg === "none"
       ? "--ha-card-background: transparent; --card-background-color: transparent; --ha-card-box-shadow: none; --ha-card-border-width: 0"
       : bg && bg !== "default" ? `--ha-card-background: ${bg}` : "";
-    const scaled = this._editing && this._designW > 0;
-    const scalerStyle = scaled ? `width:${this._designW}px;transform:scale(${this._scale})` : "";
+    const scaled = this._layoutW > 0;
+    const scalerStyle = scaled
+      ? `width:${this._layoutW}px;transform:scale(${this._scale});margin-left:${this._offsetX}px`
+      : "";
     const heightStyle = scaled && this._canvasH ? `; height:${Math.ceil(this._canvasH * this._scale)}px` : "";
     return html`
       <ha-card style=${cardStyle + heightStyle} class=${this._editing ? "editing" : ""}>
@@ -439,6 +483,7 @@ export class LayerCard extends LitElement {
       display: block;
     }
     ha-card {
+      display: block;
       overflow: hidden;
       height: 100%;
     }
