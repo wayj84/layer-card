@@ -114,4 +114,4 @@ npm test
 npm run build   # writes dist/layer-card.js
 ```
 
-To release, push a tag such as `v0.1.1`. GitHub Actions tests, builds and publishes a GitHub release with `layer-card.js` attached, which HACS installs.
+To release, bump `version` in `package.json` and push to `main`. GitHub Actions tests, builds and publishes a GitHub release with `layer-card.js` attached, which HACS installs.

@@ -1,9 +1,11 @@
 name: Release
+# Publishes a GitHub release with layer-card.js attached whenever the version in
+# package.json changes on main (or a release is published by hand).
 on:
+  push:
+    branches: [main]
   release:
     types: [published]
-  push:
-    tags: ["v*"]
 permissions:
   contents: write
 jobs:
@@ -18,10 +20,18 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - name: Create or update the GitHub release with layer-card.js attached
+      - name: Create or update the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name || github.ref_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --generate-notes
-          gh release upload "$TAG" dist/layer-card.js --clobber
+          TAG="${RELEASE_TAG:-v$(node -p "require('./package.json').version")}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [ -n "$RELEASE_TAG" ]; then
+              gh release upload "$TAG" dist/layer-card.js --clobber
+            else
+              echo "$TAG already released; nothing to do."
+            fi
+          else
+            gh release create "$TAG" dist/layer-card.js --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+          fi
