@@ -5,7 +5,7 @@ import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.3.0";
+export const CARD_VERSION = "0.3.1";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -47,6 +47,8 @@ export class LayerCard extends LitElement {
     preview: { type: Boolean, reflect: true },
     _config: { state: true },
     _views: { state: true },
+    _size: { state: true },
+    _editMode: { state: true },
   };
 
   preview = false;
@@ -94,6 +96,7 @@ export class LayerCard extends LitElement {
 
   set hass(hass: Hass) {
     this._hass = hass;
+    this._checkEditMode();
     for (const s of this._slots) if (s.el) s.el.hass = hass;
     this._recompute(false);
   }
@@ -114,11 +117,18 @@ export class LayerCard extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    this._checkEditMode();
+    window.addEventListener("location-changed", this._checkEditMode);
+    window.addEventListener("popstate", this._checkEditMode);
     this._listenMedia();
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    window.removeEventListener("location-changed", this._checkEditMode);
+    window.removeEventListener("popstate", this._checkEditMode);
+    this._sizeRo?.disconnect();
+    this._sizeRo = undefined;
     this._unlistenMedia();
   }
 
@@ -143,6 +153,15 @@ export class LayerCard extends LitElement {
   }
 
   private _error?: string;
+  private _size = { w: 0, h: 0 };
+  private _editMode = false;
+  private _sizeRo?: ResizeObserver;
+
+  /** The dashboard is in edit mode when its URL has ?edit=1. The editor's own preview never shows the label. */
+  private _checkEditMode = (): void => {
+    const on = !this.preview && new URLSearchParams(window.location.search).has("edit");
+    if (on !== this._editMode) this._editMode = on;
+  };
 
   private _getHelpers(): Promise<CardHelpers> {
     if (!this._helpers) {
@@ -226,6 +245,17 @@ export class LayerCard extends LitElement {
   }
 
   protected updated(changed: PropertyValues): void {
+    if (!this._sizeRo) {
+      const canvas = this.renderRoot.querySelector(".canvas");
+      if (canvas) {
+        this._sizeRo = new ResizeObserver(([e]) => {
+          const w = Math.round(e.contentRect.width);
+          const h = Math.round(e.contentRect.height);
+          if (w !== this._size.w || h !== this._size.h) this._size = { w, h };
+        });
+        this._sizeRo.observe(canvas);
+      }
+    }
     if (changed.has("preview")) for (const s of this._slots) if (s.el) s.el.preview = this.preview;
   }
 
@@ -252,6 +282,9 @@ export class LayerCard extends LitElement {
               style=${v.style}
             >${this._slots[i]?.el ?? nothing}</div>`,
           )}
+          ${this._editMode && this._size.w
+            ? html`<div class="size-label">${this._size.w} × ${this._size.h} px</div>`
+            : nothing}
         </div>
       </ha-card>
     `;
@@ -283,6 +316,19 @@ export class LayerCard extends LitElement {
     .layer.auto-height > * {
       display: block;
       width: 100%;
+    }
+    .size-label {
+      position: absolute;
+      right: 6px;
+      bottom: 6px;
+      z-index: 10000;
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-family: var(--ha-font-family-body, sans-serif);
+      background: rgba(0, 0, 0, 0.65);
+      color: #fff;
+      pointer-events: none;
     }
     .config-error,
     .child-error {
