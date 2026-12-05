@@ -322,6 +322,7 @@ export class LayerCardEditor extends LitElement {
   private _openModal(m: LayerCardEditor["_modal"]): void {
     this._modal = m;
     this._menu = undefined;
+    this._cp = undefined;
     (bus() as unknown as { modal?: boolean }).modal = !!m;
     if (m && (m.kind === "add" || m.kind === "change")) {
       this._picked = [];
@@ -2055,7 +2056,16 @@ export class LayerCardEditor extends LitElement {
     let body: TemplateResult | typeof nothing = nothing;
     if (m.kind === "card" && l?.card) {
       title = `Edit card: ${l.name ?? l.card.type}`;
-      body = this._renderCardEditor(m.index, l);
+      const r = bus().rects[m.index];
+      const w = Math.round(r?.width || 400);
+      const h = l.height === undefined || l.height === "auto" || !r?.height ? 0 : Math.round(r.height);
+      body = html`<div class="card-edit">
+        <div class="card-edit-form">${this._renderCardEditor(m.index, l)}</div>
+        <div class="card-edit-preview">
+          <div class="muted">Preview at the layer's size (${w}${h ? ` × ${h}` : ""} px)</div>
+          <div class="cp-stage"><div class="cp-box" style="width:${w}px;${h ? `height:${h}px;` : ""}">${this._cardPreview(l.card as Record<string, unknown>)}</div></div>
+        </div>
+      </div>`;
     } else if (m.kind === "add" || m.kind === "change") {
       title = m.kind === "add" ? "Add a card" : `Change card: ${l?.name ?? ""}`;
       body = this._renderAddDialog(m.kind === "change" ? m.index : -1);
@@ -2180,6 +2190,48 @@ export class LayerCardEditor extends LitElement {
     this._panel = "settings";
     if (added.length === 1) this._openModal({ kind: "card", index: layers.length - 1 });
     else this._openModal(undefined);
+  }
+
+  private _cp?: { el: HTMLElement & { hass?: Hass; setConfig?: (c: unknown) => void; preview?: boolean }; type: string; json: string };
+
+  /** One live preview for the card editor pop-up, updated in place as the card's settings change. */
+  private _cardPreview(config: Record<string, unknown>): HTMLElement {
+    const json = JSON.stringify(config);
+    const cp = this._cp;
+    if (cp && cp.type === config.type) {
+      if (cp.json !== json) {
+        cp.json = json;
+        try {
+          cp.el.setConfig?.(JSON.parse(json));
+        } catch {
+          /* keep showing the last good config */
+        }
+      }
+      cp.el.hass = this._hass;
+      return cp.el;
+    }
+    const wait = document.createElement("div") as HTMLElement & { hass?: Hass };
+    wait.className = "preview-wait";
+    wait.textContent = "Loading preview…";
+    this._cp = { el: wait, type: String(config.type), json };
+    (async () => {
+      try {
+        const helpers = await window.loadCardHelpers!();
+        const el = helpers.createCardElement(JSON.parse(json)) as unknown as NonNullable<LayerCardEditor["_cp"]>["el"];
+        el.hass = this._hass;
+        el.preview = true;
+        el.addEventListener("ll-rebuild", (e) => {
+          e.stopPropagation();
+          this._cp = undefined;
+          this.requestUpdate();
+        });
+        if (this._cp?.el === wait) this._cp = { el, type: String(config.type), json };
+      } catch {
+        wait.textContent = "No preview for this card";
+      }
+      this.requestUpdate();
+    })();
+    return wait;
   }
 
   private _preview(config: Record<string, unknown>): HTMLElement {
@@ -2348,70 +2400,94 @@ export class LayerCardEditor extends LitElement {
   }
 
   private _renderByEntity(change: number): TemplateResult {
+    // Home Assistant's own By entity picker, when this version of Home Assistant has loaded it.
+    if (customElements.get("hui-suggestion-picker"))
+      return html`<hui-suggestion-picker
+        class="ha-suggest"
+        .hass=${this._hass}
+        @suggestion-picked=${(e: CustomEvent<{ config: Record<string, unknown> }>) => {
+          e.stopPropagation();
+          if (e.detail?.config) this._useCards([e.detail.config], change);
+        }}
+        @browse-cards=${(e: Event) => {
+          e.stopPropagation();
+          this._addTab = "card";
+        }}
+      ></hui-suggestion-picker>`;
+    return this._renderOwnByEntity(change);
+  }
+
+  /** The same layout as Home Assistant's: a searchable area and device tree on the left, suggested cards for the picked entity on the right. */
+  private _renderOwnByEntity(change: number): TemplateResult {
     const tree = this._entityTree();
     const st = this._hass?.states ?? {};
-    const picked = this._picked;
-    const toggle = (ids: string[], on: boolean) => {
-      const set = new Set(picked);
-      for (const id of ids) on ? set.add(id) : set.delete(id);
-      this._picked = [...set];
-    };
+    const picked = this._picked[0];
     const openToggle = (k: string) => {
       const n = new Set(this._open);
       n.has(k) ? n.delete(k) : n.add(k);
       this._open = n;
     };
     const searching = !!this._areaQuery.trim();
-    const sugg = this._suggestions(picked);
+    const sugg = picked ? this._suggestions([picked]) : [];
+    const badge = (e: string) =>
+      customElements.get("state-badge")
+        ? html`<state-badge .hass=${this._hass} .stateObj=${st[e]}></state-badge>`
+        : html`<span class="dot"></span>`;
+    const name = (e: string) => String(st[e]?.attributes?.friendly_name ?? e);
     return html`<div class="by-entity">
-      <div class="ent-tree">
-        <input type="search" placeholder="Search entities, devices and areas" .value=${this._areaQuery}
+      <div class="ent-side">
+        <input type="search" class="ent-search" placeholder="Search entities" .value=${this._areaQuery}
           @input=${(e: Event) => (this._areaQuery = (e.target as HTMLInputElement).value)} />
-        ${tree.length === 0 ? html`<div class="muted">No entities found.</div>` : nothing}
-        ${tree.map((a) => {
-          const open = searching || this._open.has(a.id);
-          const all = a.devices.flatMap((d) => d.ents);
-          return html`<div class="area">
-            <div class="area-head" @click=${() => openToggle(a.id)}>
-              <span>${open ? "▾" : "▸"}</span><b>${a.name}</b><span class="muted">${all.length}</span>
-            </div>
-            ${open
-              ? a.devices.map((d) => {
-                  const dopen = searching || d.id === "dev:-" || this._open.has(`${a.id}|${d.id}`);
-                  const allOn = d.ents.every((e) => picked.includes(e));
-                  return html`${d.id !== "dev:-"
-                      ? html`<div class="dev-head">
-                          <input type="checkbox" .checked=${allOn} title="Pick all of this device" @change=${(e: Event) => toggle(d.ents, (e.target as HTMLInputElement).checked)} />
-                          <span @click=${() => openToggle(`${a.id}|${d.id}`)}>${dopen ? "▾" : "▸"} ${d.name}</span>
-                          <span class="muted">${d.ents.length}</span>
-                        </div>`
-                      : nothing}
-                    ${dopen
-                      ? d.ents.map(
-                          (e) => html`<label class="ent ${d.id === "dev:-" ? "flat" : ""}">
-                            <input type="checkbox" .checked=${picked.includes(e)} @change=${(ev: Event) => toggle([e], (ev.target as HTMLInputElement).checked)} />
-                            <span class="ent-name">${String(st[e]?.attributes?.friendly_name ?? e)}</span>
-                            <span class="muted ent-id">${e}</span>
-                          </label>`,
-                        )
-                      : nothing}`;
-                })
-              : nothing}
-          </div>`;
-        })}
+        <div class="ent-tree">
+          ${tree.length === 0 ? html`<div class="muted pad">No entities found.</div>` : nothing}
+          ${tree.map((a) => {
+            const open = searching || this._open.has(a.id);
+            const count = a.devices.reduce((n, d) => n + d.ents.length, 0);
+            return html`<div class="area">
+              <button class="tree-row area-head" @click=${() => openToggle(a.id)}>
+                <span class="chev ${open ? "open" : ""}">›</span><span class="tname">${a.name}</span><span class="count">${count}</span>
+              </button>
+              ${open
+                ? a.devices.map((d) => {
+                    const flat = d.id === "dev:-";
+                    const dopen = searching || flat || this._open.has(`${a.id}|${d.id}`);
+                    return html`${flat
+                        ? nothing
+                        : html`<button class="tree-row dev-head" @click=${() => openToggle(`${a.id}|${d.id}`)}>
+                            <span class="chev ${dopen ? "open" : ""}">›</span><span class="tname">${d.name}</span><span class="count">${d.ents.length}</span>
+                          </button>`}
+                      ${dopen
+                        ? d.ents.map(
+                            (e) => html`<button class="tree-row ent ${flat ? "flat" : ""} ${picked === e ? "sel" : ""}" @click=${() => (this._picked = [e])}>
+                              ${badge(e)}<span class="ent-text"><span class="tname">${name(e)}</span><span class="ent-id">${e}</span></span>
+                            </button>`,
+                          )
+                        : nothing}`;
+                  })
+                : nothing}
+            </div>`;
+          })}
+        </div>
       </div>
       <div class="suggest">
-        ${picked.length
-          ? html`<div class="muted">${picked.length} picked · choose a card <button class="link" @click=${() => (this._picked = [])}>Clear</button></div>
+        ${picked
+          ? html`<div class="picked">${badge(picked)}<div class="ent-text"><b>${name(picked)}</b><span class="ent-id">${picked}</span></div>
+                <button class="link" @click=${() => (this._picked = [])}>✕</button></div>
+              <div class="sec-title">Suggested cards</div>
               <div class="sugg-grid">
                 ${sugg.map(
-                  (sg) => html`<div class="sugg" @click=${() => this._useCards(sg.cards, change)}>
+                  (sg) => html`<button class="sugg" @click=${() => this._useCards(sg.cards, change)}>
+                    <div class="sugg-preview">${this._preview(sg.cards[0])}</div>
                     <div class="sugg-label">${sg.label}</div>
-                    <div class="sugg-preview">${this._preview(sg.cards.length === 1 ? sg.cards[0] : { type: "vertical-stack", cards: sg.cards })}</div>
-                  </div>`,
+                  </button>`,
                 )}
-              </div>`
-          : html`<div class="muted empty-sugg">Tick one or more entities on the left to see suggested cards.</div>`}
+              </div>
+              <div class="browse">Didn't find the card you want? <button class="link" @click=${() => (this._addTab = "card")}>Browse all cards</button></div>`
+          : html`<div class="empty-sugg">
+              <h3>Pick an entity</h3>
+              <div class="muted">Choose an entity on the left to see cards that suit it.</div>
+              <button class="link" @click=${() => (this._addTab = "card")}>Browse all cards</button>
+            </div>`}
       </div>
     </div>`;
   }
@@ -3123,80 +3199,164 @@ export class LayerCardEditor extends LitElement {
     }
     .by-entity {
       display: grid;
-      grid-template-columns: minmax(260px, 2fr) 3fr;
-      gap: 12px;
+      grid-template-columns: 320px 1fr;
+      gap: 0;
       flex: 1;
       min-height: 0;
+      margin: -12px -16px;
+    }
+    hui-suggestion-picker.ha-suggest {
+      flex: 1;
+      min-height: 0;
+      margin: -12px -16px;
+    }
+    .ent-side {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      border-right: 1px solid var(--divider-color, #e0e0e0);
+    }
+    .ent-search {
+      margin: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--divider-color, #ccc);
+      background: var(--secondary-background-color, #f5f5f5);
+      color: inherit;
+      font: inherit;
     }
     .ent-tree,
     .suggest {
       overflow: auto;
       min-height: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
     }
-    .ent-tree input[type="search"] {
-      position: sticky;
-      top: 0;
-      z-index: 1;
-      padding: 8px;
-      margin-bottom: 6px;
+    .ent-tree {
+      padding: 0 8px 12px;
     }
-    .area-head,
-    .dev-head {
+    .suggest {
+      padding: 16px;
+    }
+    .tree-row {
       display: flex;
-      gap: 6px;
       align-items: center;
+      gap: 8px;
+      width: 100%;
+      border: none;
+      background: none;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      padding: 6px 8px;
+      border-radius: 8px;
       cursor: pointer;
-      padding: 4px 2px;
+    }
+    .tree-row:hover {
+      background: var(--secondary-background-color, rgba(127, 127, 127, 0.1));
+    }
+    .tree-row .tname {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tree-row .count {
+      font-size: 12px;
+      opacity: 0.6;
+    }
+    .chev {
+      display: inline-block;
+      width: 12px;
+      transition: transform 0.15s;
+      opacity: 0.7;
+    }
+    .chev.open {
+      transform: rotate(90deg);
     }
     .area-head {
-      border-bottom: 1px solid var(--divider-color, #e0e0e0);
-      margin-top: 4px;
+      font-weight: 500;
     }
     .dev-head {
-      padding-left: 14px;
+      padding-left: 24px;
     }
     .ent {
-      display: grid;
-      grid-template-columns: auto 1fr;
-      column-gap: 6px;
-      padding: 2px 0 2px 36px;
-      cursor: pointer;
-      font-size: 13px;
+      padding-left: 40px;
     }
     .ent.flat {
-      padding-left: 16px;
+      padding-left: 24px;
     }
-    .ent .ent-id {
-      grid-column: 2;
+    .ent.sel {
+      background: color-mix(in srgb, var(--lc-accent) 18%, transparent);
+    }
+    .ent-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      flex: 1;
+    }
+    .ent-id {
       font-size: 11px;
+      opacity: 0.6;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .dot {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: color-mix(in srgb, var(--lc-accent) 25%, transparent);
+      flex: 0 0 auto;
+    }
+    .picked {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--secondary-background-color, #f5f5f5);
+    }
+    .sec-title {
+      margin: 16px 0 8px;
+      font-size: 14px;
+      font-weight: 500;
+      opacity: 0.8;
     }
     .sugg-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-      gap: 10px;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 12px;
     }
     .sugg {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
       border: 1px solid var(--divider-color, #e0e0e0);
-      border-radius: 10px;
-      padding: 8px;
+      border-radius: 12px;
+      padding: 10px;
       cursor: pointer;
-      background: var(--secondary-background-color, #f5f5f5);
+      background: none;
+      color: inherit;
+      font: inherit;
+      text-align: left;
     }
     .sugg:hover {
-      outline: 2px solid var(--lc-accent);
+      border-color: var(--lc-accent);
+      box-shadow: 0 0 0 1px var(--lc-accent);
     }
     .sugg-label {
+      font-size: 13px;
       font-weight: 500;
-      margin-bottom: 6px;
       text-transform: capitalize;
     }
     .sugg-preview {
       pointer-events: none;
-      max-height: 260px;
+      max-height: 240px;
       overflow: hidden;
+    }
+    .browse {
+      margin-top: 16px;
+      opacity: 0.8;
     }
     .preview-wait {
       padding: 20px;
@@ -3204,8 +3364,11 @@ export class LayerCardEditor extends LitElement {
       opacity: 0.6;
     }
     .empty-sugg {
-      padding: 40px 10px;
+      padding: 60px 10px;
       text-align: center;
+    }
+    .pad {
+      padding: 8px;
     }
     button.link {
       background: none;
@@ -3213,6 +3376,7 @@ export class LayerCardEditor extends LitElement {
       color: var(--lc-accent);
       cursor: pointer;
       padding: 0 4px;
+      font: inherit;
     }
     .share-arrange {
       display: grid;
@@ -3257,6 +3421,47 @@ export class LayerCardEditor extends LitElement {
     }
     .member .show input.small {
       flex: 0 0 60px;
+    }
+    .card-edit {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 16px;
+      flex: 1;
+      min-height: 0;
+    }
+    .card-edit-form {
+      overflow: auto;
+      min-height: 0;
+    }
+    .card-edit-preview {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-height: 0;
+    }
+    .cp-stage {
+      flex: 1;
+      overflow: auto;
+      padding: 16px;
+      border-radius: 10px;
+      background: var(--primary-background-color, #f0f0f0);
+      background-image: linear-gradient(45deg, rgba(127, 127, 127, 0.12) 25%, transparent 25%, transparent 75%, rgba(127, 127, 127, 0.12) 75%),
+        linear-gradient(45deg, rgba(127, 127, 127, 0.12) 25%, transparent 25%, transparent 75%, rgba(127, 127, 127, 0.12) 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 10px 10px;
+    }
+    .cp-box {
+      max-width: 100%;
+      margin: 0 auto;
+    }
+    .cp-box > * {
+      display: block;
+      height: 100%;
+    }
+    @media (max-width: 800px) {
+      .card-edit {
+        grid-template-columns: 1fr;
+      }
     }
     .card-type {
       margin-bottom: 6px;
