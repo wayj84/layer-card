@@ -1,0 +1,224 @@
+import { svg, type SVGTemplateResult } from "lit";
+import type { Length } from "./types";
+
+/** One entry in a layer's effects stack. Applied top to bottom, like Photoshop layer styles. */
+export interface Effect {
+  type: EffectType;
+  enabled?: boolean;
+  [param: string]: unknown;
+}
+
+export type EffectType =
+  | "drop_shadow"
+  | "inner_shadow"
+  | "outer_glow"
+  | "inner_glow"
+  | "stroke"
+  | "color_overlay"
+  | "gradient_overlay"
+  | "bevel_emboss"
+  | "blur"
+  | "backdrop_blur"
+  | "brightness"
+  | "contrast"
+  | "saturation"
+  | "hue_rotate"
+  | "grayscale"
+  | "invert"
+  | "sepia";
+
+export type ParamKind = "color" | "px" | "number" | "percent" | "angle" | "opacity";
+
+export interface ParamDef {
+  key: string;
+  label: string;
+  kind: ParamKind;
+  default: number | string;
+  min?: number;
+  max?: number;
+  step?: number;
+}
+
+export interface EffectDef {
+  label: string;
+  params: ParamDef[];
+}
+
+const color = (key: string, label: string, d: string): ParamDef => ({ key, label, kind: "color", default: d });
+const px = (key: string, label: string, d: number, min: number, max: number): ParamDef => ({ key, label, kind: "px", default: d, min, max, step: 1 });
+const opacity = (d = 1): ParamDef => ({ key: "opacity", label: "Opacity", kind: "opacity", default: d, min: 0, max: 1, step: 0.01 });
+const pct = (key: string, label: string, d: number, max = 200): ParamDef => ({ key, label, kind: "percent", default: d, min: 0, max, step: 1 });
+
+export const EFFECTS: Record<EffectType, EffectDef> = {
+  drop_shadow: { label: "Drop shadow", params: [color("color", "Colour", "rgba(0,0,0,0.5)"), px("x", "X", 0, -50, 50), px("y", "Y", 4, -50, 50), px("blur", "Blur", 10, 0, 60)] },
+  inner_shadow: { label: "Inner shadow", params: [color("color", "Colour", "rgba(0,0,0,0.6)"), px("x", "X", 2, -30, 30), px("y", "Y", 2, -30, 30), px("blur", "Blur", 4, 0, 30)] },
+  outer_glow: { label: "Outer glow", params: [color("color", "Colour", "rgba(255,255,200,0.9)"), px("size", "Size", 10, 0, 60)] },
+  inner_glow: { label: "Inner glow", params: [color("color", "Colour", "rgba(255,255,255,0.8)"), px("size", "Size", 6, 0, 30)] },
+  stroke: { label: "Stroke", params: [color("color", "Colour", "#ffffff"), px("size", "Size", 2, 1, 20)] },
+  color_overlay: { label: "Colour overlay", params: [color("color", "Colour", "#ffd600"), opacity(1)] },
+  gradient_overlay: {
+    label: "Gradient overlay",
+    params: [color("from", "From", "#ff6a00"), color("to", "To", "#ee0979"), { key: "angle", label: "Angle", kind: "angle", default: 90, min: 0, max: 360, step: 1 }, opacity(1)],
+  },
+  bevel_emboss: {
+    label: "Bevel and emboss",
+    params: [
+      px("size", "Size", 3, 1, 20),
+      { key: "depth", label: "Depth", kind: "number", default: 3, min: 1, max: 20, step: 0.5 },
+      { key: "angle", label: "Light angle", kind: "angle", default: 225, min: 0, max: 360, step: 1 },
+      { key: "altitude", label: "Altitude", kind: "angle", default: 40, min: 5, max: 90, step: 1 },
+      color("highlight", "Highlight", "#ffffff"),
+      opacity(0.8),
+    ],
+  },
+  blur: { label: "Blur", params: [px("amount", "Amount", 3, 0, 40)] },
+  backdrop_blur: { label: "Backdrop blur", params: [px("amount", "Amount", 8, 0, 40)] },
+  brightness: { label: "Brightness", params: [pct("amount", "Amount", 120, 300)] },
+  contrast: { label: "Contrast", params: [pct("amount", "Amount", 130, 300)] },
+  saturation: { label: "Saturation", params: [pct("amount", "Amount", 150, 300)] },
+  hue_rotate: { label: "Hue rotate", params: [{ key: "amount", label: "Degrees", kind: "angle", default: 90, min: 0, max: 360, step: 1 }] },
+  grayscale: { label: "Greyscale", params: [pct("amount", "Amount", 100, 100)] },
+  invert: { label: "Invert", params: [pct("amount", "Amount", 100, 100)] },
+  sepia: { label: "Sepia", params: [pct("amount", "Amount", 100, 100)] },
+};
+
+export function newEffect(type: EffectType): Effect {
+  const e: Effect = { type };
+  for (const p of EFFECTS[type].params) e[p.key] = p.default;
+  return e;
+}
+
+/** A parameter's value, falling back to its default. */
+export function param(e: Effect, key: string): number | string {
+  const def = EFFECTS[e.type]?.params.find((p) => p.key === key);
+  const v = e[key];
+  return v === undefined || v === null || v === "" ? (def?.default ?? 0) : (v as number | string);
+}
+
+const num = (v: Length | unknown): number => (typeof v === "number" ? v : parseFloat(String(v)) || 0);
+
+/** Effects drawn by an SVG filter; the rest are CSS filter functions. */
+const SVG_EFFECTS = new Set<EffectType>(["inner_shadow", "inner_glow", "stroke", "color_overlay", "gradient_overlay", "bevel_emboss"]);
+
+export const isSvgEffect = (e: Effect) => SVG_EFFECTS.has(e.type);
+
+/** The CSS filter function for one effect; SVG effects point at the filter with `id`. */
+export function effectFilter(e: Effect, id: string): string | undefined {
+  const n = (k: string) => num(param(e, k));
+  switch (e.type) {
+    case "drop_shadow":
+      if (typeof e.css === "string") return `drop-shadow(${e.css})`;
+      return `drop-shadow(${n("x")}px ${n("y")}px ${n("blur")}px ${param(e, "color")})`;
+    case "outer_glow":
+      return `drop-shadow(0 0 ${n("size")}px ${param(e, "color")})`;
+    case "blur":
+      return `blur(${n("amount")}px)`;
+    case "brightness":
+      return `brightness(${n("amount")}%)`;
+    case "contrast":
+      return `contrast(${n("amount")}%)`;
+    case "saturation":
+      return `saturate(${n("amount")}%)`;
+    case "hue_rotate":
+      return `hue-rotate(${n("amount")}deg)`;
+    case "grayscale":
+      return `grayscale(${n("amount")}%)`;
+    case "invert":
+      return `invert(${n("amount")}%)`;
+    case "sepia":
+      return `sepia(${n("amount")}%)`;
+    case "backdrop_blur":
+      return undefined;
+    default:
+      return SVG_EFFECTS.has(e.type) ? `url(#${id})` : undefined;
+  }
+}
+
+function gradientImage(from: string, to: string, angle: number): string {
+  // A 1x1 SVG stretched over the layer; the gradient vector follows the CSS angle convention (0 = up).
+  const rad = ((angle - 90) * Math.PI) / 180;
+  const x = Math.cos(rad) / 2;
+  const y = Math.sin(rad) / 2;
+  const doc = `<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100' preserveAspectRatio='none' viewBox='0 0 1 1'><defs><linearGradient id='g' x1='${0.5 - x}' y1='${0.5 - y}' x2='${0.5 + x}' y2='${0.5 + y}'><stop offset='0' stop-color='${from}'/><stop offset='1' stop-color='${to}'/></linearGradient></defs><rect width='1' height='1' fill='url(#g)'/></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(doc)}`;
+}
+
+/** The SVG <filter> for an SVG-drawn effect. */
+export function effectSvg(e: Effect, id: string): SVGTemplateResult | undefined {
+  const n = (k: string) => num(param(e, k));
+  const c = (k: string) => String(param(e, k));
+  switch (e.type) {
+    case "inner_shadow":
+    case "inner_glow": {
+      const glow = e.type === "inner_glow";
+      const dx = glow ? 0 : n("x");
+      const dy = glow ? 0 : n("y");
+      const blur = glow ? n("size") : n("blur");
+      return svg`<filter id=${id} x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+        <feComponentTransfer in="SourceAlpha" result="inv"><feFuncA type="table" tableValues="1 0" /></feComponentTransfer>
+        <feOffset in="inv" dx=${dx} dy=${dy} result="off" />
+        <feGaussianBlur in="off" stdDeviation=${blur / 2} result="b" />
+        <feFlood flood-color=${c("color")} result="c" />
+        <feComposite in="c" in2="b" operator="in" result="sh" />
+        <feComposite in="sh" in2="SourceAlpha" operator="in" result="inner" />
+        <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="inner" /></feMerge>
+      </filter>`;
+    }
+    case "stroke":
+      return svg`<filter id=${id} x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+        <feMorphology in="SourceAlpha" operator="dilate" radius=${n("size")} result="d" />
+        <feFlood flood-color=${c("color")} result="c" />
+        <feComposite in="c" in2="d" operator="in" result="s" />
+        <feMerge><feMergeNode in="s" /><feMergeNode in="SourceGraphic" /></feMerge>
+      </filter>`;
+    case "color_overlay":
+      return svg`<filter id=${id} color-interpolation-filters="sRGB">
+        <feFlood flood-color=${c("color")} flood-opacity=${n("opacity")} result="c" />
+        <feComposite in="c" in2="SourceAlpha" operator="in" result="o" />
+        <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="o" /></feMerge>
+      </filter>`;
+    case "gradient_overlay":
+      return svg`<filter id=${id} x="0" y="0" width="1" height="1" primitiveUnits="objectBoundingBox" color-interpolation-filters="sRGB">
+        <feImage href=${gradientImage(c("from"), c("to"), n("angle"))} x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="g" />
+        <feComponentTransfer in="g" result="ga"><feFuncA type="linear" slope=${n("opacity")} /></feComponentTransfer>
+        <feComposite in="ga" in2="SourceAlpha" operator="in" result="o" />
+        <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="o" /></feMerge>
+      </filter>`;
+    case "bevel_emboss":
+      return svg`<filter id=${id} color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceAlpha" stdDeviation=${n("size")} result="b" />
+        <feSpecularLighting in="b" surfaceScale=${n("depth")} specularConstant="1" specularExponent="18" lighting-color=${c("highlight")} result="spec">
+          <feDistantLight azimuth=${n("angle")} elevation=${n("altitude")} />
+        </feSpecularLighting>
+        <feComposite in="spec" in2="SourceAlpha" operator="in" result="si" />
+        <feComponentTransfer in="si" result="sio"><feFuncA type="linear" slope=${n("opacity")} /></feComponentTransfer>
+        <feComposite in="SourceGraphic" in2="sio" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" />
+      </filter>`;
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The layer's effects in order. Older single settings (shadow, blur, backdrop_blur, tint) become effects
+ * when the layer has no `effects` list yet, so existing configs keep working.
+ */
+export function layerEffects(s: {
+  effects?: Effect[];
+  shadow?: unknown;
+  blur?: Length;
+  backdrop_blur?: Length;
+  tint?: string;
+}): Effect[] {
+  if (Array.isArray(s.effects)) return s.effects;
+  const out: Effect[] = [];
+  if (s.tint) out.push({ type: "color_overlay", color: s.tint, opacity: 1 });
+  if (s.blur !== undefined && num(s.blur) !== 0) out.push({ type: "blur", amount: num(s.blur) });
+  const sh = s.shadow as { x?: Length; y?: Length; blur?: Length; color?: string } | string | undefined;
+  if (sh && sh !== "none") {
+    if (typeof sh === "string") out.push({ type: "drop_shadow", css: sh });
+    else out.push({ type: "drop_shadow", x: num(sh.x ?? 0), y: num(sh.y ?? 4), blur: num(sh.blur ?? 8), color: sh.color ?? "rgba(0,0,0,0.4)" });
+  }
+  if (s.backdrop_blur !== undefined && num(s.backdrop_blur) !== 0) out.push({ type: "backdrop_blur", amount: num(s.backdrop_blur) });
+  return out;
+}

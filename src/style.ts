@@ -1,9 +1,10 @@
 import { checkConditions, type MediaMatcher } from "./conditions";
 import type { Hass, LayerConfig, LayerSettings, ShadowConfig } from "./types";
-import { toCssLength, toPx } from "./units";
+import { toCssLength } from "./units";
+import { effectFilter, layerEffects, param } from "./effects";
 
 const SETTING_KEYS: (keyof LayerSettings)[] = [
-  "x", "y", "width", "height", "rotation", "opacity", "background", "color", "tint",
+  "x", "y", "width", "height", "rotation", "opacity", "background", "color", "tint", "effects",
   "shadow", "blur", "backdrop_blur", "interactive", "hidden", "css",
 ];
 
@@ -25,14 +26,9 @@ export function resolveSettings(layer: LayerConfig, hass: Hass, matchMedia?: Med
   return resolved;
 }
 
-function shadowCss(s: ShadowConfig | string | undefined): string | undefined {
-  if (s === undefined || s === null || s === "none") return undefined;
-  if (typeof s === "string") return `drop-shadow(${s})`;
-  return `drop-shadow(${toPx(s.x)} ${toPx(s.y, "4px")} ${toPx(s.blur, "8px")} ${s.color ?? "rgba(0,0,0,0.4)"})`;
-}
-
 /** Converts resolved settings into an inline CSS declaration string for the layer wrapper. */
 export function layerStyle(s: LayerSettings, visible: boolean, zIndex: number, tintId?: string): string {
+  // tintId is the prefix for this layer's SVG filter ids.
   const decl: string[] = [];
   const push = (k: string, v: string | undefined) => {
     if (v !== undefined) decl.push(`${k}: ${v}`);
@@ -46,17 +42,22 @@ export function layerStyle(s: LayerSettings, visible: boolean, zIndex: number, t
   if (s.rotation) push("transform", `rotate(${Number(s.rotation)}deg)`);
   if (s.opacity !== undefined && s.opacity !== null) push("opacity", String(Math.min(1, Math.max(0, Number(s.opacity)))));
 
+  // Effects stack, in order. SVG-drawn effects point at filters the card renders with ids `${prefix}-N`.
   const filters: string[] = [];
-  // Tint first, so a drop shadow keeps its own colour.
-  if (s.tint && tintId) filters.push(`url(#${tintId})`);
-  if (s.blur !== undefined && s.blur !== 0 && s.blur !== "0" && s.blur !== "0px") filters.push(`blur(${toPx(s.blur)})`);
-  const sh = shadowCss(s.shadow);
-  if (sh) filters.push(sh);
+  const backdrops: string[] = [];
+  layerEffects(s).forEach((e, j) => {
+    if (e.enabled === false) return;
+    if (e.type === "backdrop_blur") {
+      backdrops.push(`blur(${Number(param(e, "amount")) || 0}px)`);
+      return;
+    }
+    const f = effectFilter(e, `${tintId ?? "lc"}-${j}`);
+    if (f) filters.push(f);
+  });
   if (filters.length) push("filter", filters.join(" "));
-  if (s.backdrop_blur !== undefined && s.backdrop_blur !== 0) {
-    const bb = `blur(${toPx(s.backdrop_blur)})`;
-    push("backdrop-filter", bb);
-    push("-webkit-backdrop-filter", bb);
+  if (backdrops.length) {
+    push("backdrop-filter", backdrops.join(" "));
+    push("-webkit-backdrop-filter", backdrops.join(" "));
   }
 
   if (s.color) {
@@ -88,5 +89,5 @@ export function layerStyle(s: LayerSettings, visible: boolean, zIndex: number, t
 export function computeLayer(layer: LayerConfig, index: number, hass: Hass, matchMedia?: MediaMatcher) {
   const visible = checkConditions(layer.visibility, hass, matchMedia);
   const settings = resolveSettings(layer, hass, matchMedia);
-  return { visible, settings, tint: settings.tint, style: layerStyle(settings, visible, index + 1, `lc-tint-${index}`), autoHeight: toCssLength(settings.height, "auto") === "auto" };
+  return { visible, settings, effects: layerEffects(settings), style: layerStyle(settings, visible, index + 1, `lc-fx-${index}`), autoHeight: toCssLength(settings.height, "auto") === "auto" };
 }

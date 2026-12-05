@@ -63,8 +63,8 @@ describe("colour and tint", () => {
     expect(css).toContain("--state-icon-color: #ffd600");
   });
   it("puts the tint filter before blur and shadow", () => {
-    const css = layerStyle({ tint: "yellow", blur: 2, shadow: { y: 2 } }, true, 1, "lc-tint-0");
-    expect(css).toMatch(/filter: url\(#lc-tint-0\) blur\(2px\) drop-shadow/);
+    const css = layerStyle({ tint: "yellow", blur: 2, shadow: { y: 2 } }, true, 1, "lc-fx-0");
+    expect(css).toMatch(/filter: url\(#lc-fx-0-0\) blur\(2px\) drop-shadow/);
   });
   it("lets overrides change the tint", () => {
     const s = resolveSettings({ card: { type: "x" }, tint: "red", overrides: [{ conditions: [], set: { tint: "blue" } }] }, hass("on"));

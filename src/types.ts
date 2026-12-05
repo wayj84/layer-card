@@ -31,6 +31,8 @@ export interface Condition {
   conditions?: Condition[];
 }
 
+import type { Effect } from "./effects";
+
 export type Length = number | string;
 
 export interface ShadowConfig {
@@ -51,8 +53,10 @@ export interface LayerSettings {
   background?: string;
   /** Text and icon colour, passed to the card through Home Assistant's theme variables. */
   color?: string;
-  /** Recolours every visible pixel of the layer, keeping its transparency. */
+  /** Recolours every visible pixel of the layer, keeping its transparency. Older form of a colour overlay effect. */
   tint?: string;
+  /** Ordered effects stack, applied top to bottom. */
+  effects?: Effect[];
   shadow?: ShadowConfig | string;
   blur?: Length;
   backdrop_blur?: Length;

@@ -1,4 +1,5 @@
-import { LitElement, css, html, nothing, svg, type PropertyValues } from "lit";
+import { LitElement, css, html, nothing, type PropertyValues } from "lit";
+import { effectSvg, isSvgEffect } from "./effects";
 import { collectMediaQueries, hasTimeCondition, type MediaMatcher } from "./conditions";
 import "./editor";
 import "./overlay";
@@ -8,7 +9,7 @@ import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.5.0";
+export const CARD_VERSION = "0.6.0";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -260,7 +261,7 @@ export class LayerCard extends LitElement {
       return;
     }
     this._error = undefined;
-    const key = JSON.stringify(views.map((v) => [v.visible, v.style, v.tint]));
+    const key = JSON.stringify(views.map((v) => [v.visible, v.style, v.effects]));
     if (force || key !== this._viewKey) {
       this._viewKey = key;
       this._views = views;
@@ -398,12 +399,10 @@ export class LayerCard extends LitElement {
       <ha-card style=${cardStyle + heightStyle} class=${this._editing ? "editing" : ""}>
         <div class="scaler ${scaled ? "scaled" : ""}" style=${scalerStyle}>
         <div class="canvas" style=${canvasStyle}>
-          ${this._views.some((v) => v.tint)
+          ${this._views.some((v) => v.effects.some((e) => e.enabled !== false && isSvgEffect(e)))
             ? html`<svg class="defs" width="0" height="0" aria-hidden="true">
                 ${this._views.map((v, i) =>
-                  v.tint
-                    ? svg`<filter id=${`lc-tint-${i}`} color-interpolation-filters="sRGB"><feFlood flood-color=${v.tint} /><feComposite in2="SourceAlpha" operator="in" /></filter>`
-                    : nothing,
+                  v.effects.map((e, j) => (e.enabled !== false ? effectSvg(e, `lc-fx-${i}-${j}`) ?? nothing : nothing)),
                 )}
               </svg>`
             : nothing}

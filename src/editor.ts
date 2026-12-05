@@ -1,7 +1,8 @@
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 import { bus, emit, type PatchDetail } from "./bus";
 import { convertUnit, moveItem, unitOf, type Unit } from "./geometry";
-import type { Condition, Hass, LayerCardConfig, LayerConfig, LayerSettings, Override, ShadowConfig } from "./types";
+import type { Condition, Hass, LayerCardConfig, LayerConfig, LayerSettings, Override } from "./types";
+import { EFFECTS, layerEffects, newEffect, param, type Effect, type EffectType, type ParamDef } from "./effects";
 
 const fire = (el: HTMLElement, type: string, detail: unknown) =>
   el.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
@@ -31,6 +32,8 @@ export class LayerCardEditor extends LitElement {
     _widthMode: { state: true },
     _customWidth: { state: true },
     _measured: { state: true },
+    _fxMenu: { state: true },
+    _fxOpen: { state: true },
   };
 
   lovelace?: unknown;
@@ -44,6 +47,9 @@ export class LayerCardEditor extends LitElement {
   private _customWidth = 1200;
   private _dashWidth = 0;
   private _measured = 0;
+  private _fxMenu = false;
+  private _fxOpen?: string;
+  private _dragFx?: number;
   private _origJson?: string;
   private _dragRow?: number;
   private _timer?: number;
@@ -419,12 +425,82 @@ export class LayerCardEditor extends LitElement {
           const to = (e.target as HTMLSelectElement).value as Unit;
           this._patchLayer(i, { [key]: convertUnit(v, to, basis, curPx) });
         }}>
-          <option value="%">%</option>
-          <option value="px">px</option>
-          ${allowAuto ? html`<option value="auto">auto</option>` : nothing}
+          <option value="%" ?selected=${unit === "%"}>%</option>
+          <option value="px" ?selected=${unit === "px"}>px</option>
+          ${allowAuto ? html`<option value="auto" ?selected=${unit === "auto"}>auto</option>` : nothing}
         </select>
       </span>
     </label>`;
+  }
+
+  // ---------- effects stack ----------
+
+  /** Writes the layer's effects list and drops the older single settings it replaces. */
+  private _setEffects(i: number, effects: Effect[]): void {
+    this._patchLayer(i, { effects, shadow: undefined, blur: undefined, backdrop_blur: undefined, tint: undefined });
+  }
+
+  private _renderEffects(i: number, l: LayerConfig): TemplateResult {
+    const fx = layerEffects(l);
+    const set = (list: Effect[]) => this._setEffects(i, list);
+    const update = (j: number, patch: Partial<Effect>) => set(fx.map((e, k) => (k === j ? ({ ...e, ...patch } as Effect) : e)));
+    const types = Object.keys(EFFECTS) as EffectType[];
+    return html`<div class="section">
+      <div class="fx-head">
+        <strong>Effects</strong>
+        <span class="muted">applied top to bottom</span>
+        <button class="add-fx" @click=${() => (this._fxMenu = !this._fxMenu)}>+ Add effect</button>
+      </div>
+      ${this._fxMenu
+        ? html`<div class="fx-menu">
+            ${types.map(
+              (t) => html`<button @click=${() => {
+                this._fxMenu = false;
+                this._fxOpen = `${i}:${fx.length}`;
+                set([...fx, newEffect(t)]);
+              }}>${EFFECTS[t].label}</button>`,
+            )}
+          </div>`
+        : nothing}
+      ${fx.length === 0 ? html`<div class="muted">No effects yet.</div>` : nothing}
+      ${fx.map((e, j) => {
+        const def = EFFECTS[e.type];
+        const open = this._fxOpen === `${i}:${j}`;
+        return html`<div
+          class="fx ${e.enabled === false ? "off" : ""}"
+          draggable="true"
+          @dragstart=${(ev: DragEvent) => {
+            ev.stopPropagation();
+            this._dragFx = j;
+          }}
+          @dragover=${(ev: DragEvent) => ev.preventDefault()}
+          @drop=${(ev: DragEvent) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (this._dragFx !== undefined && this._dragFx !== j) set(moveItem(fx, this._dragFx, j));
+            this._dragFx = undefined;
+          }}
+        >
+          <div class="fx-row">
+            <span class="grip" title="Drag to reorder">⋮⋮</span>
+            <button class="icon" title=${e.enabled === false ? "Show effect" : "Hide effect"}
+              @click=${() => update(j, { enabled: e.enabled === false ? undefined : false })}>${e.enabled === false ? "◌" : "◉"}</button>
+            <span class="name fx-name" @click=${() => (this._fxOpen = open ? undefined : `${i}:${j}`)}>${open ? "▾" : "▸"} ${def?.label ?? e.type}</span>
+            <button class="icon" title="Move up" ?disabled=${j === 0} @click=${() => set(moveItem(fx, j, j - 1))}>↑</button>
+            <button class="icon" title="Move down" ?disabled=${j === fx.length - 1} @click=${() => set(moveItem(fx, j, j + 1))}>↓</button>
+            <button class="icon danger" title="Remove effect" @click=${() => set(fx.filter((_, k) => k !== j))}>✕</button>
+          </div>
+          ${open && def ? html`<div class="fx-params">${def.params.map((p) => this._fxParam(e, p, (v) => update(j, { [p.key]: v })))}</div>` : nothing}
+        </div>`;
+      })}
+    </div>`;
+  }
+
+  private _fxParam(e: Effect, p: ParamDef, set: (v: unknown) => void): TemplateResult {
+    const v = param(e, p.key);
+    if (p.kind === "color") return this._colorField(p.label, String(v), (c) => set(c ?? p.default));
+    const unit = p.kind === "px" ? "px" : p.kind === "percent" ? "%" : p.kind === "angle" ? "°" : "";
+    return this._range(p.label, Number(v), p.min ?? 0, p.max ?? 100, p.step ?? 1, unit, (n) => set(n));
   }
 
   /** Colour picker with an eyedropper (where the browser has one), a text box and a clear button. */
@@ -467,9 +543,6 @@ export class LayerCardEditor extends LitElement {
   private _renderSettings(i: number, l: LayerConfig): TemplateResult {
     const bg = l.background ?? "default";
     const bgMode = bg === "default" || bg === "transparent" ? bg : "custom";
-    const sh: ShadowConfig | undefined = typeof l.shadow === "object" ? l.shadow : undefined;
-    const px = (v: unknown) => parseFloat(String(v ?? 0)) || 0;
-    const setShadow = (p: Partial<ShadowConfig>) => this._patchLayer(i, { shadow: { ...(sh ?? { x: 0, y: 4, blur: 12, color: "rgba(0,0,0,0.4)" }), ...p } });
     return html`
       <div class="section">
         <label>Name <input type="text" .value=${l.name ?? ""}
@@ -484,8 +557,6 @@ export class LayerCardEditor extends LitElement {
       <div class="section">
         ${this._range("Rotation", Number(l.rotation ?? 0), -180, 180, 1, "°", (n) => this._patchLayer(i, { rotation: n || undefined }))}
         ${this._range("Opacity", Number(l.opacity ?? 1), 0, 1, 0.01, "", (n) => this._patchLayer(i, { opacity: n === 1 ? undefined : n }))}
-        ${this._range("Blur", px(l.blur), 0, 30, 0.5, "px", (n) => this._patchLayer(i, { blur: n || undefined }))}
-        ${this._range("Backdrop blur", px(l.backdrop_blur), 0, 30, 0.5, "px", (n) => this._patchLayer(i, { backdrop_blur: n || undefined }))}
       </div>
       <div class="section">
         <label>Background
@@ -508,24 +579,8 @@ export class LayerCardEditor extends LitElement {
       </div>
       <div class="section">
         ${this._colorField("Text and icon colour", l.color, (v) => this._patchLayer(i, { color: v }))}
-        ${this._colorField("Tint (recolours everything visible, keeps transparency)", l.tint, (v) => this._patchLayer(i, { tint: v }))}
       </div>
-      <div class="section">
-        <label class="check"><input type="checkbox" .checked=${!!l.shadow && l.shadow !== "none"}
-          @change=${(e: Event) => this._patchLayer(i, { shadow: (e.target as HTMLInputElement).checked ? { x: 0, y: 4, blur: 12, color: "rgba(0,0,0,0.4)" } : undefined })} />
-          Drop shadow</label>
-        ${sh
-          ? html`
-              ${this._range("Shadow X", px(sh.x), -50, 50, 1, "px", (n) => setShadow({ x: n }))}
-              ${this._range("Shadow Y", px(sh.y), -50, 50, 1, "px", (n) => setShadow({ y: n }))}
-              ${this._range("Shadow blur", px(sh.blur), 0, 60, 1, "px", (n) => setShadow({ blur: n }))}
-              <label>Shadow colour <input type="text" .value=${sh.color ?? "rgba(0,0,0,0.4)"}
-                @change=${(e: Event) => setShadow({ color: (e.target as HTMLInputElement).value })} /></label>`
-          : typeof l.shadow === "string" && l.shadow !== "none"
-            ? html`<label>Shadow (CSS) <input type="text" .value=${l.shadow}
-                @change=${(e: Event) => this._patchLayer(i, { shadow: (e.target as HTMLInputElement).value || undefined })} /></label>`
-            : nothing}
-      </div>
+      ${this._renderEffects(i, l)}
       <div class="section">
         <label class="check"><input type="checkbox" .checked=${l.interactive !== false}
           @change=${(e: Event) => this._patchLayer(i, { interactive: (e.target as HTMLInputElement).checked ? undefined : false })} />
@@ -979,6 +1034,48 @@ export class LayerCardEditor extends LitElement {
     }
     .empty {
       padding: 8px;
+    }
+    .fx-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .fx-head .add-fx {
+      margin-left: auto;
+    }
+    .fx-menu {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding: 6px;
+      border: 1px solid var(--divider-color, #ddd);
+      border-radius: 6px;
+    }
+    .fx {
+      border: 1px solid var(--divider-color, #ddd);
+      border-radius: 6px;
+      padding: 2px 6px;
+    }
+    .fx.off .fx-name {
+      opacity: 0.5;
+    }
+    .fx-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .fx-name {
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .fx-params {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 6px 0 4px 20px;
+    }
+    .icon.danger {
+      color: var(--error-color, #db4437);
     }
     .quick {
       display: flex;

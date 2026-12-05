@@ -23,7 +23,7 @@ Add the card from the card picker (search for **Layer Card**). You arrange layer
 - **Preview:** drag a layer to move it, drag the corner and edge handles to resize (Shift keeps the shape), drag the round handle to rotate (Shift snaps to 15°). Layers snap to the canvas edges, its centre and other layers; hold Alt to turn snapping off. Click a layer and use the arrow keys to nudge it by 1 (Shift: 10).
 - **Preview width:** the preview is laid out at the card's real width on your dashboard and scaled to fit, so layers look the same as on the dashboard. You can switch to the preview's own width or a custom width.
 - **Layers panel:** top layer first. Drag rows to reorder, or use ↑ and ↓. Show or hide, lock or unlock, add, duplicate and delete layers. Selecting a layer here selects it in the preview, and the other way round.
-- **Layer tab:** position and size with a % or px switch, rotation, opacity, blur, backdrop blur, background, drop shadow, tap pass-through, visibility conditions, conditional overrides and extra CSS.
+- **Layer tab:** position and size with a % or px switch, rotation, opacity, background, text colour, an **effects stack** like Photoshop's layer styles (+ Add effect, drag or ↑↓ to reorder, ◉ to hide, ▸ to edit), tap pass-through, visibility conditions, conditional overrides and extra CSS.
 - **Card tab:** Home Assistant's own editor for the layer's card. **Change card** opens the card picker.
 - **Dashboard edit mode:** the card shows its size in px in the corner.
 
@@ -84,6 +84,7 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | `rotation` | `0` | Degrees, around the layer's centre. |
 | `opacity` | `1` | 0 to 1. |
 | `background` | `default` | `transparent` removes the child card's background, border and shadow; or any CSS colour or gradient. |
+| `effects` | | Ordered list of effects, applied top to bottom. Each has a `type` and its settings, plus `enabled: false` to hide it. Types: `drop_shadow`, `inner_shadow`, `outer_glow`, `inner_glow`, `stroke`, `color_overlay`, `gradient_overlay`, `bevel_emboss`, `blur`, `backdrop_blur`, `brightness`, `contrast`, `saturation`, `hue_rotate`, `grayscale`, `invert`, `sepia`. |
 | `color` | | Text and icon colour, such as `"#ffd600"`. Works with cards that use Home Assistant's theme colours. |
 | `tint` | | Recolours everything visible in the layer, keeping its transparency. Best on layers with a transparent background, such as a clock. |
 | `shadow` | | `{ x, y, blur, color }`, a CSS drop-shadow string, or `none`. Follows the card's shape. |
