@@ -69,8 +69,70 @@ export class LayerCardEditor extends LitElement {
     this._config = { ...config, layers: [...(config.layers ?? [])] };
     if (this._origJson === undefined) this._origJson = JSON.stringify(config);
     if (this._selected >= this._config.layers.length) this._selected = this._config.layers.length - 1;
+    // A change made outside this form (YAML mode, another editor) becomes an undo step too.
+    const json = JSON.stringify(this._config);
+    if (this._savedJson !== undefined && json !== this._savedJson) this._pushUndo(this._savedJson);
+    this._savedJson = json;
     this._publish();
   }
+
+  // ---------- undo and redo ----------
+
+  private _undo: string[] = [];
+  private _redo: string[] = [];
+  /** The config as Home Assistant last received it; an undo step is recorded against it. */
+  private _savedJson?: string;
+
+  private _pushUndo(json: string): void {
+    this._undo.push(json);
+    if (this._undo.length > 100) this._undo.shift();
+    this._redo = [];
+  }
+
+  /** Sends a finished change to Home Assistant and records the state before it as one undo step. */
+  private _fireChanged(config: LayerCardConfig): void {
+    const json = JSON.stringify(config);
+    if (this._savedJson !== undefined && json !== this._savedJson) this._pushUndo(this._savedJson);
+    this._savedJson = json;
+    fire(this, "config-changed", { config });
+    this.requestUpdate();
+  }
+
+  private _restore(json: string): void {
+    const config = JSON.parse(json) as LayerCardConfig;
+    this._config = config;
+    this._savedJson = json;
+    if (this._selected >= config.layers.length) this._selected = config.layers.length - 1;
+    this._publish();
+    fire(this, "config-changed", { config });
+    this.requestUpdate();
+  }
+
+  undo(): void {
+    const prev = this._undo.pop();
+    if (prev === undefined || !this._config) return;
+    this._redo.push(JSON.stringify(this._config));
+    this._restore(prev);
+  }
+
+  redo(): void {
+    const next = this._redo.pop();
+    if (next === undefined || !this._config) return;
+    this._undo.push(JSON.stringify(this._config));
+    this._restore(next);
+  }
+
+  private _onKey = (e: KeyboardEvent): void => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k !== "z" && k !== "y") return;
+    const t = e.composedPath()[0] as HTMLElement | undefined;
+    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest?.(".cm-editor"))) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (k === "y" || e.shiftKey) this.redo();
+    else this.undo();
+  };
 
   connectedCallback(): void {
     super.connectedCallback();
@@ -88,6 +150,7 @@ export class LayerCardEditor extends LitElement {
     b.addEventListener("measured", this._onBusMeasured);
     this._detectDashWidth();
     this._timer = window.setInterval(() => this._detectDashWidth(), 2000);
+    window.addEventListener("keydown", this._onKey, true);
     this._publish();
   }
 
@@ -102,6 +165,7 @@ export class LayerCardEditor extends LitElement {
     b.removeEventListener("select", this._onBusSelect);
     b.removeEventListener("measured", this._onBusMeasured);
     if (this._timer) window.clearInterval(this._timer);
+    window.removeEventListener("keydown", this._onKey, true);
     emit("state");
   }
 
@@ -117,7 +181,7 @@ export class LayerCardEditor extends LitElement {
     const d = (e as CustomEvent<PatchDetail>).detail;
     if (!this._config || !this._layers[d.index]) return;
     if (Object.keys(d.patch).length) this._patchLayer(d.index, d.patch, d.commit);
-    else if (d.commit) fire(this, "config-changed", { config: this._config });
+    else if (d.commit) this._fireChanged(this._config);
   };
 
   private _onBusSelect = (e: Event): void => {
@@ -170,7 +234,7 @@ export class LayerCardEditor extends LitElement {
   private _commit(config: LayerCardConfig, fireEvent = true): void {
     this._config = config;
     this._publish();
-    if (fireEvent) fire(this, "config-changed", { config });
+    if (fireEvent) this._fireChanged(config);
   }
 
   private _setLayers(layers: LayerConfig[], fireEvent = true): void {
@@ -260,7 +324,11 @@ export class LayerCardEditor extends LitElement {
       <div class="editor">
         ${this._renderCardSettings()}
         ${this._config.design ? nothing : this._renderWidthControl()}
-        <button class="big-view" @click=${() => openExpanded(this.hass)}>⤢ Open big editing view</button>
+        <div class="top-actions">
+          <button class="icon-btn" title="Undo (Ctrl+Z)" ?disabled=${!this._undo.length} @click=${() => this.undo()}>↶ Undo</button>
+          <button class="icon-btn" title="Redo (Ctrl+Shift+Z)" ?disabled=${!this._redo.length} @click=${() => this.redo()}>↷ Redo</button>
+          <button class="big-view" @click=${() => openExpanded(this.hass)}>⤢ Open big editing view</button>
+        </div>
         <div class="hint">
           Drag layers in the preview: drag to move, corners resize (Shift keeps the shape), the round handle rotates
           (Shift snaps to 15°), Alt turns snapping off, arrow keys nudge.
@@ -1016,10 +1084,27 @@ export class LayerCardEditor extends LitElement {
     .card-settings label {
       flex: 1 1 120px;
     }
+    .top-actions {
+      display: flex;
+      gap: 8px;
+      margin: 8px 0;
+    }
+    .top-actions .icon-btn {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.2));
+      background: transparent;
+      color: var(--primary-text-color);
+      font: 500 13px var(--ha-font-family-body, sans-serif);
+      cursor: pointer;
+    }
+    .top-actions .icon-btn:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
     .big-view {
       display: block;
-      width: 100%;
-      margin: 8px 0;
+      flex: 1;
       padding: 10px;
       border-radius: 8px;
       border: 1px solid var(--primary-color, #03a9f4);

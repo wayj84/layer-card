@@ -30,6 +30,8 @@ Add the card from the card picker (search for **Layer Card**). You arrange layer
 
 Press **⤢ Big view** on the preview (or **Open big editing view** in the editor) for a large editing window. It edits the same card, so changes show up in the editor and the small preview straight away. Press **Done** or Esc to close it.
 
+**Undo** and **Redo** buttons (or Ctrl+Z, and Ctrl+Shift+Z or Ctrl+Y) step back and forward through your changes. A whole drag counts as one step.
+
 ## Example
 
 ```yaml
