@@ -731,6 +731,7 @@ export class LayerCardEditor extends LitElement {
               }}
             >
               <span class="grip" title="Drag to reorder">⋮⋮</span>
+              ${this._thumb(i, l)}
               <span class="name ${l.hidden ? "dim" : ""}">${l.name ?? l.card.type}</span>
               ${l.group ? html`<span class="group-tag" title="Group">${l.group}</span>` : nothing}
               <button class="icon ${l.hidden ? "off" : ""}" title=${l.hidden ? "Show" : "Hide"}
@@ -761,6 +762,26 @@ export class LayerCardEditor extends LitElement {
         <div class="muted small-hint">Shift or Ctrl click to select several layers.</div>
       </div>
     `;
+  }
+
+  /** A tiny map of the canvas showing where the layer sits, its shape, colour and angle. */
+  private _thumb(i: number, l: LayerConfig): TemplateResult {
+    const b = bus();
+    const r = b.rects[i];
+    const W = b.canvas.width;
+    const H = b.canvas.height;
+    if (!r || !W || !H) return html`<span class="thumb"></span>`;
+    const tw = 40;
+    const th = Math.max(14, Math.min(30, Math.round((tw * H) / W)));
+    const bg = typeof l.background === "string" && l.background !== "default"
+      ? l.background === "transparent" || l.background === "none"
+        ? "transparent"
+        : l.background
+      : "var(--card-background-color, #fff)";
+    const rot = typeof l.rotation === "number" ? l.rotation : 0;
+    const op = typeof l.opacity === "number" ? Math.max(0.25, l.opacity) : 1;
+    const style = `left:${(r.left / W) * 100}%;top:${(r.top / H) * 100}%;width:${Math.max(4, (r.width / W) * 100)}%;height:${Math.max(6, (r.height / H) * 100)}%;background:${bg};transform:rotate(${rot}deg);opacity:${op}`;
+    return html`<span class="thumb" style="width:${tw}px;height:${th}px"><span class="thumb-layer" style=${style}></span></span>`;
   }
 
   private _renderLayerPanel(): TemplateResult {
@@ -1681,6 +1702,23 @@ export class LayerCardEditor extends LitElement {
     .note {
       align-self: center;
       font-size: 12px;
+    }
+    .thumb {
+      position: relative;
+      display: inline-block;
+      flex: none;
+      width: 40px;
+      height: 24px;
+      border-radius: 3px;
+      overflow: hidden;
+      background: repeating-conic-gradient(rgba(127, 127, 127, 0.25) 0 25%, transparent 0 50%) 0 0 / 8px 8px;
+      border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.2));
+    }
+    .thumb-layer {
+      position: absolute;
+      box-sizing: border-box;
+      border: 1px solid var(--primary-color, #03a9f4);
+      border-radius: 1px;
     }
     .design-size {
       flex: 1 1 100%;

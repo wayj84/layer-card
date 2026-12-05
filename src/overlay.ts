@@ -164,17 +164,23 @@ export class LayerCardOverlay extends LitElement {
       this._readout = { left: r.left, top: r.top + r.height, text: `${Math.round(Number(patch.rotation))}°` };
     } else {
       let { left, top, width, height } = r;
-      if (d.mode.includes("e")) width = Math.max(min, r.width + dx);
-      if (d.mode.includes("s")) height = Math.max(min, r.height + dy);
+      // On a rotated layer, work in the layer's own axes so the handle follows the pointer.
+      const rad = (Number(l.rotation ?? 0) * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const ldx = rad ? dx * cos + dy * sin : dx;
+      const ldy = rad ? -dx * sin + dy * cos : dy;
+      if (d.mode.includes("e")) width = Math.max(min, r.width + ldx);
+      if (d.mode.includes("s")) height = Math.max(min, r.height + ldy);
       if (d.mode.includes("w")) {
-        width = Math.max(min, r.width - dx);
+        width = Math.max(min, r.width - ldx);
         left = r.left + r.width - width;
       }
       if (d.mode.includes("n")) {
-        height = Math.max(min, r.height - dy);
+        height = Math.max(min, r.height - ldy);
         top = r.top + r.height - height;
       }
-      if (this.grid > 0 && !e.altKey && !e.shiftKey) {
+      if (this.grid > 0 && !e.altKey && !e.shiftKey && !rad) {
         const g = this.grid;
         const snap = (n: number) => Math.round(n / g) * g;
         if (d.mode.includes("e")) width = Math.max(min, snap(left + width) - left);
@@ -196,6 +202,16 @@ export class LayerCardOverlay extends LitElement {
         else height = width / ratio;
         if (d.mode.includes("w")) left = r.left + r.width - width;
         if (d.mode.includes("n")) top = r.top + r.height - height;
+      }
+      if (rad) {
+        // Keep the opposite corner or edge where it is on screen: move the centre by the change,
+        // turned back into canvas axes.
+        const cdx = left + width / 2 - (r.left + r.width / 2);
+        const cdy = top + height / 2 - (r.top + r.height / 2);
+        const cx = r.left + r.width / 2 + cdx * cos - cdy * sin;
+        const cy = r.top + r.height / 2 + cdx * sin + cdy * cos;
+        left = cx - width / 2;
+        top = cy - height / 2;
       }
       this._readout = { left, top: top + height, text: `${Math.round(width)} × ${Math.round(height)} px` };
       if (left !== r.left) patch.x = fromPx(left, W, l.x);
