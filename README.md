@@ -25,10 +25,27 @@ Photoshop-style editor that fills the window:
 - **Tools bar (left):** Move (V), Hand (H) and Zoom (Z, Alt zooms out). Hold Space to pan with any tool.
 - **Options bar (top):** undo and redo, zoom out and in, Fit (Ctrl+0) and 100% (Ctrl+1). Ctrl+wheel zooms around the pointer; the wheel scrolls.
 - **Canvas:** the chosen screen size is outlined and labelled. Anything outside it shows dimmed on the pasteboard, and on the dashboard only what is inside the frame shows. Only the selected layer shows handles: drag to move, corners and edges resize (Shift keeps the shape), the round handle rotates (Shift snaps to 15°), Alt resizes from the centre, Ctrl turns snapping off, Delete removes the selected layers, arrow keys nudge.
-- **Right side:** canvas settings, grid and rulers, the layers panel (top first: drag to reorder, show/hide, lock, thumbnails), and the selected layer's settings: Layer, Card and Change card, or Shape.
-- **+ Add** adds a card layer or a shape: rectangle, ellipse, line, triangle, polygon, star or a gradient panel. Shapes take a solid colour or a linear, radial or angle gradient with any number of colour stops, plus an outline.
+- **Right side:** canvas settings, device layouts, grid and rulers, the layers panel (top first: drag to reorder or onto a folder, show/hide, lock, lock scale, thumbnails), and the selected layer's settings.
+- **+ Add** opens a menu: **Card…** opens a roomy pop-up with two tabs, **By entity** (your areas, devices and entities with search; tick entities and pick from live previews of suggested cards) and **By card** (every card type and Home Assistant's card gallery). The menu also adds text, shapes (rectangle, ellipse, line, triangle, polygon, star, gradient panel), adjustment layers and folders.
+- **Card layers:** **Edit card…** and **Change card…** open Home Assistant's card editor and card gallery in a large pop-up.
+- **Right-click** a layer for its menu: edit or change card, duplicate, delete, arrange, folder, share space, lock scale, lock, hide, Free Transform, crop, copy and paste layers or styles.
+- **?** shows every keyboard shortcut.
 
-**Several layers at once:** Shift or Ctrl click layers in the preview or the list to select several. Drag one to move them all, or use the arrange buttons to align edges and centres or spread them out evenly. **Group** gives them a shared `group` name, so a click on any of them picks the whole group (Alt click picks one).
+**Free Transform (T, or Ctrl+T where the browser allows it):** drag the corner squares for perspective and the edge dots to slant. **Crop (C):** drag the four edges in; the layer keeps its size and position. Enter or Esc finishes. Both are also in the layer's **Transform and crop** settings.
+
+**Gradient handles:** while a shape's or background's gradient is open in the settings, the canvas shows its line. Drag an end to turn it (Shift snaps to 15°), drag a colour along the line, click the line to add a colour, drag a colour off the line to remove it.
+
+**Folders:** select layers and press **Folder** (or right-click › Put in a folder). A folder's opacity, blend mode, effects and visibility apply to everything in it. An adjustment layer inside a folder only changes that folder. Click the folder in the list to select and move everything in it.
+
+**Shared space:** select layers and press **Share space**. They become one box on the canvas; its ⚙ button opens the options: side by side, stacked, grid or take turns, the gap, the order, and for each member a simple *show when an entity is on*. Hidden members give their space to the others, so the dishwasher and the deep fryer can share one spot and split it when both are on.
+
+**Adjustment layers** change the colours of everything under them, inside their box: hue shift, colorize, saturation, black and white, invert, sepia, brightness and contrast.
+
+**Text layers** show your own text with live values: `Lounge {{ sensor.lounge_temperature | round(1) | unit }}`.
+
+**Device layouts:** add a Phone or Tablet layout (or your own media query). While a layout is picked, moving, resizing, rotating and hiding change that layout only; the dashboard switches automatically.
+
+**Several layers at once:** Shift or Ctrl click layers on the canvas or the list to select several. Drag one to move them all, or use the arrange buttons to align edges and centres or spread them out evenly.
 
 **Grid and rulers:** turn on a grid (5 to 50 px) and rulers above the preview. Layers snap to the grid while it shows, and a readout shows the position, size or angle while you drag. These are saved in your browser, not in the card.
 
@@ -80,6 +97,10 @@ layers:
 | `design` | | Design the card at a fixed screen size and scale it as one piece, so nothing slides around. `preset` is one of `iphone`, `iphone_max`, `ipad_97`, `ipad_102`, `ipad_11`, `ipad_pro_13`, `hd_16_9`, `4_3`; `orientation` is `portrait` or `landscape`; `width` and `height` are the design size in px (set these alone for a custom size). |
 | `fit` | `width` | With `design`: `width` scales to the card's width, `screen` also keeps the whole card on screen. |
 | `background` | `default` | The layer card's own background: `default`, `transparent` or a CSS colour. |
+| `background_gradient` | | A gradient behind the whole card (see the layer option). |
+| `background_image` | | A picture behind the whole card: `{ url, fit, position, refresh }` (see the layer option). |
+| `background_opacity` | `1` | Fades the card's own background only. |
+| `layouts` | | Device layouts: a list of `{ id, name, media, design }`. The first whose `media` query matches is used, with its own `design` size if set. Each layer keeps its position and size per layout in `layouts`. |
 
 ## Layer options
 
@@ -87,7 +108,12 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `card` | required | Any card config, built-in or custom. |
+| `card` | | Any card config, built-in or custom. A layer has a `card`, `shape`, `text`, `adjust`, `folder` or `share`. |
+| `text` | | A text layer: `{ content, size, weight, font, align, valign, color, line_height }`. `content` can hold live values: `{{ sensor.x }}`, `{{ light.x.brightness }}`, with filters `round(n)`, `unit`, `upper`, `lower`, `title`, `default('text')`. |
+| `adjust` | | An adjustment layer: `{ type, amount, color }`; `type` is `hue` (degrees), `colorize` (with `color`), `saturation`, `grayscale`, `invert`, `sepia`, `brightness` or `contrast` (%). |
+| `folder` | | Makes this layer a folder (give it an `id`). Layers with `parent: <id>` sit inside it. |
+| `share` | | Makes this layer a shared space (give it an `id`): `{ arrange: row/column/grid/turns, gap, interval, align }`. Members have `parent: <id>`. |
+| `id`, `parent` | | A folder's or shared space's id, and the container a layer sits in. |
 | `name` | | Label used in the editor. |
 | `x`, `y` | `0` | Position of the top-left corner. |
 | `width` | `100%` | Layer width. |
@@ -95,7 +121,7 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | `rotation` | `0` | Degrees, around the layer's centre. |
 | `opacity` | `1` | 0 to 1. |
 | `background` | `default` | `transparent` removes the child card's background, border and shadow; or any CSS colour or gradient. |
-| `effects` | | Ordered list of effects, applied top to bottom. Each has a `type` and its settings, plus `enabled: false` to hide it. Types: `drop_shadow`, `inner_shadow`, `outer_glow`, `inner_glow`, `stroke`, `color_overlay`, `gradient_overlay`, `bevel_emboss`, `blur`, `backdrop_blur`, `brightness`, `contrast`, `saturation`, `hue_rotate`, `grayscale`, `invert`, `sepia`. |
+| `effects` | | Ordered list of effects, applied top to bottom. Each has a `type` and its settings, plus `enabled: false` to hide it. Types: `drop_shadow`, `inner_shadow`, `outer_glow`, `inner_glow`, `stroke`, `color_overlay`, `gradient_overlay`, `bevel_emboss`, `blur`, `backdrop_blur`, `brightness`, `contrast`, `saturation`, `hue_rotate`, `grayscale`, `invert`, `sepia`. Colour and gradient overlays, inner shadow, inner glow and bevel also take a `blend` mode (multiply, screen, overlay and the rest). |
 | `color` | | Text and icon colour, such as `"#ffd600"`. Works with cards that use Home Assistant's theme colours. |
 | `tint` | | Recolours everything visible in the layer, keeping its transparency. Best on layers with a transparent background, such as a clock. |
 | `shadow` | | `{ x, y, blur, color }`, a CSS drop-shadow string, or `none`. Follows the card's shape. |
@@ -106,10 +132,17 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | `mask` | | Fade or cut out part of the layer. `type`: `linear` (with `angle`), `radial`, `circle`, `ellipse` or `image` (with `url`). `start` and `end` set where the fade runs, in %. `invert: true` swaps the parts. Masks also clip the layer's shadow. |
 | `transition` | | Milliseconds for changes to ease in, such as a value from an entity or an override switching on. |
 | `animation` | | A loop: `type` is `spin`, `spin_reverse`, `pulse`, `breathe`, `float`, `bounce`, `shake`, `wobble` or `blink`; `duration` is seconds per loop. Put it in an override to run it only sometimes. |
-| `group` | | Layers with the same group name are selected and moved together in the editor. |
-| `shape` | | Instead of `card`: a drawn shape. `type` is `rectangle`, `ellipse`, `line`, `triangle`, `polygon` or `star`; `fill` a colour, or `gradient: { type: linear/radial/conic, angle, colors: [...] }`; `stroke`, `stroke_width`, `radius` (rectangle) and `sides` (polygon, star). |
+| `group` | | Older form of grouping: layers with the same group name are selected and moved together in the editor. Folders replace it. |
+| `shape` | | Instead of `card`: a drawn shape. `type` is `rectangle`, `ellipse`, `line`, `triangle`, `polygon` or `star`; `fill` a colour, or `gradient: { type: linear/radial/conic, angle, colors: [...], stops: [...] }` (`stops` are each colour's position in %); `stroke`, `stroke_width`, `radius` (rectangle) and `sides` (polygon, star). |
 | `background_gradient` | | Gradient behind the layer's card: `{ type: linear/radial/conic, angle, colors: [...] }`. |
-| `background_image` | | Picture behind the layer's card: `{ url, fit: cover/contain/stretch/tile, position }`. |
+| `background_image` | | Picture behind the layer's card: `{ url, fit: cover/contain/stretch/tile, position, refresh }`. `refresh` loads it again every N minutes and fades to the new one, for random or changing pictures. |
+| `background_opacity` | `1` | Fades only the background (colour, gradient or picture), not the card's content. |
+| `auto_color` | | `true` picks light or dark text from what is behind the layer (colours, gradients, and pictures whose server allows it). `difference` inverts the layer against what is behind it. |
+| `text_shadow` | | `true` adds a soft shadow behind text and icons for readability. |
+| `skew_x`, `skew_y` | | Free Transform slant, in degrees. |
+| `warp` | | Free Transform perspective: corner offsets `[tlx, tly, trx, try, brx, bry, blx, bly]` in % of the layer's size. |
+| `crop` | | `{ top, right, bottom, left }` in % hidden from each edge. |
+| `tap_action`, `hold_action`, `double_tap_action` | | Home Assistant actions (toggle, more-info, navigate, url, perform-action, assist) that make any layer a button. They take over from the card's own taps. `entity` sets the entity they use. |
 | `lock_scale` | | `{ width, height }` base size in px. The card is laid out at that size and zoomed to fill the layer, so resizing makes its contents bigger or smaller. Toggle it with ⤡ in the layers panel. |
 | `interactive` | `true` | `false` lets taps pass through to the layers below. |
 | `hidden` | `false` | Hides the layer. |
