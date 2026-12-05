@@ -3,6 +3,7 @@ import { bus, emit, type PatchDetail } from "./bus";
 import { convertUnit, moveItem, unitOf, type Unit } from "./geometry";
 import { PRESETS, presetSize } from "./presets";
 import { openExpanded } from "./expand";
+import { ANIMATIONS } from "./style";
 import { isBinding, type Binding, type BindableKey } from "./bind";
 import type { Condition, Hass, LayerCardConfig, LayerConfig, LayerSettings, Override } from "./types";
 import { EFFECTS, layerEffects, newEffect, param, type Effect, type EffectType, type ParamDef } from "./effects";
@@ -562,6 +563,83 @@ export class LayerCardEditor extends LitElement {
     </label>`;
   }
 
+  private _renderMotion(i: number, l: LayerConfig): TemplateResult {
+    const a = l.animation;
+    return html`<div class="section">
+      <div class="grid2">
+        <label>Animation
+          <select @change=${(e: Event) => {
+            const v = (e.target as HTMLSelectElement).value;
+            this._patchLayer(i, { animation: v === "none" ? undefined : ({ type: v } as LayerConfig["animation"]) });
+          }}>
+            <option value="none" ?selected=${!a}>None</option>
+            ${Object.entries(ANIMATIONS).map(([k, d]) => html`<option value=${k} ?selected=${a?.type === k}>${d.label}</option>`)}
+          </select>
+        </label>
+        <label>Smooth changes
+          <span class="pair"><input type="number" min="0" step="50" .value=${l.transition ? String(l.transition) : ""} placeholder="off"
+            @change=${(e: Event) => {
+              const v = Number((e.target as HTMLInputElement).value);
+              this._patchLayer(i, { transition: v > 0 ? v : undefined });
+            }} /><span class="muted">ms</span></span>
+        </label>
+      </div>
+      ${a && ANIMATIONS[a.type]
+        ? this._range("Loop length", Number(a.duration ?? ANIMATIONS[a.type].duration), 0.1, 10, 0.1, "s", (n) =>
+            this._patchLayer(i, { animation: { ...a, duration: n } }))
+        : nothing}
+      <div class="muted">Tip: add the animation in a conditional override to run it only while, say, the fan is on.</div>
+    </div>`;
+  }
+
+  private _renderShape(i: number, l: LayerConfig): TemplateResult {
+    const m = l.mask;
+    const setMask = (patch: Partial<NonNullable<LayerConfig["mask"]>> | undefined) =>
+      this._patchLayer(i, { mask: patch === undefined ? undefined : ({ ...(m ?? { type: "linear" }), ...patch } as LayerConfig["mask"]) });
+    const blends = ["normal", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light",
+      "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity"];
+    return html`<div class="section">
+      <div class="grid2">
+        <label>Corner radius
+          <span class="pair"><input type="number" min="0" .value=${l.radius === undefined ? "" : String(parseFloat(String(l.radius)))} placeholder="card default"
+            @change=${(e: Event) => {
+              const v = (e.target as HTMLInputElement).value;
+              this._patchLayer(i, { radius: v === "" ? undefined : Number(v) });
+            }} /><span class="muted">px</span></span>
+        </label>
+        <label>Blend mode
+          <select @change=${(e: Event) => {
+            const v = (e.target as HTMLSelectElement).value;
+            this._patchLayer(i, { blend_mode: v === "normal" ? undefined : v });
+          }}>
+            ${blends.map((b) => html`<option value=${b} ?selected=${(l.blend_mode ?? "normal") === b}>${b.replace("-", " ")}</option>`)}
+          </select>
+        </label>
+      </div>
+      <label>Mask
+        <select @change=${(e: Event) => {
+          const v = (e.target as HTMLSelectElement).value;
+          if (v === "none") setMask(undefined);
+          else this._patchLayer(i, { mask: { ...(m ?? {}), type: v } as LayerConfig["mask"] });
+        }}>
+          ${[["none", "None"], ["linear", "Fade in a direction"], ["radial", "Fade from the centre"], ["circle", "Circle"], ["ellipse", "Ellipse"], ["image", "Picture (uses its transparency)"]].map(
+            ([v, t]) => html`<option value=${v} ?selected=${(m?.type ?? "none") === v}>${t}</option>`,
+          )}
+        </select>
+      </label>
+      ${m && (m.type === "linear" || m.type === "radial")
+        ? html`${m.type === "linear" ? this._range("Direction", Number(m.angle ?? 180), 0, 360, 1, "°", (n) => setMask({ angle: n })) : nothing}
+            ${this._range("Fade starts", Number(m.start ?? 50), 0, 100, 1, "%", (n) => setMask({ start: n }))}
+            ${this._range("Fade ends", Number(m.end ?? 100), 0, 100, 1, "%", (n) => setMask({ end: n }))}
+            <label class="check"><input type="checkbox" .checked=${!!m.invert} @change=${(e: Event) => setMask({ invert: (e.target as HTMLInputElement).checked || undefined })} /> Invert</label>`
+        : nothing}
+      ${m?.type === "image"
+        ? html`<label>Picture URL <input type="text" .value=${m.url ?? ""} placeholder="/local/mask.png"
+            @change=${(e: Event) => setMask({ url: (e.target as HTMLInputElement).value.trim() || undefined })} /></label>`
+        : nothing}
+    </div>`;
+  }
+
   // ---------- values from entities ----------
 
   private _linkBtn(i: number, key: BindableKey): TemplateResult {
@@ -815,6 +893,8 @@ export class LayerCardEditor extends LitElement {
           : html`<div class="with-link">${this._colorField("Text and icon colour", l.color, (v) => this._patchLayer(i, { color: v }))}${this._linkBtn(i, "color")}</div>`}
       </div>
       <datalist id="lc-entities">${Object.keys(this._hass?.states ?? {}).map((id) => html`<option value=${id}></option>`)}</datalist>
+      ${this._renderShape(i, l)}
+      ${this._renderMotion(i, l)}
       ${this._renderEffects(i, l)}
       <div class="section">
         <label class="check"><input type="checkbox" .checked=${l.interactive !== false}

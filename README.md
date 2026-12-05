@@ -97,6 +97,11 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | `shadow` | | `{ x, y, blur, color }`, a CSS drop-shadow string, or `none`. Follows the card's shape. |
 | `blur` | `0` | Blurs the layer itself, in px. |
 | `backdrop_blur` | `0` | Frosted-glass blur of the layers behind, in px. |
+| `radius` | | Corner radius in px (or any CSS length). Clips the layer's content to rounded corners. |
+| `blend_mode` | `normal` | How the layer mixes with what is under it: `multiply`, `screen`, `overlay`, `darken`, `lighten`, `color-dodge`, `color-burn`, `hard-light`, `soft-light`, `difference`, `exclusion`, `hue`, `saturation`, `color`, `luminosity`. |
+| `mask` | | Fade or cut out part of the layer. `type`: `linear` (with `angle`), `radial`, `circle`, `ellipse` or `image` (with `url`). `start` and `end` set where the fade runs, in %. `invert: true` swaps the parts. Masks also clip the layer's shadow. |
+| `transition` | | Milliseconds for changes to ease in, such as a value from an entity or an override switching on. |
+| `animation` | | A loop: `type` is `spin`, `spin_reverse`, `pulse`, `breathe`, `float`, `bounce`, `shake`, `wobble` or `blink`; `duration` is seconds per loop. Put it in an override to run it only sometimes. |
 | `interactive` | `true` | `false` lets taps pass through to the layers below. |
 | `hidden` | `false` | Hides the layer. |
 | `locked` | `false` | Editor only: stops the layer being dragged. |

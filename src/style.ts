@@ -1,12 +1,12 @@
 import { checkConditions, type MediaMatcher } from "./conditions";
-import type { Hass, LayerConfig, LayerSettings, ResolvedSettings, ShadowConfig } from "./types";
+import type { Hass, LayerConfig, LayerSettings, MaskConfig, ResolvedSettings, ShadowConfig } from "./types";
 import { toCssLength } from "./units";
 import { effectFilter, layerEffects, param } from "./effects";
 import { resolveBindings } from "./bind";
 
 const SETTING_KEYS: (keyof LayerSettings)[] = [
   "x", "y", "width", "height", "rotation", "opacity", "background", "color", "tint", "effects",
-  "shadow", "blur", "backdrop_blur", "interactive", "hidden", "css",
+  "shadow", "blur", "backdrop_blur", "blend_mode", "radius", "mask", "transition", "animation", "interactive", "hidden", "css",
 ];
 
 /** Base settings, then overrides: for each setting the first matching rule wins. */
@@ -79,6 +79,21 @@ export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number
     push("--card-background-color", bg);
   }
 
+  if (s.blend_mode && s.blend_mode !== "normal") push("mix-blend-mode", s.blend_mode);
+  if (s.radius !== undefined && s.radius !== "" && s.radius !== 0) {
+    const r = typeof s.radius === "number" ? `${s.radius}px` : String(s.radius);
+    push("border-radius", r);
+    push("overflow", "hidden");
+    push("--ha-card-border-radius", r);
+  }
+  if (s.transition && Number(s.transition) > 0) {
+    const ms = Number(s.transition);
+    push("transition", ["left", "top", "width", "height", "transform", "opacity", "filter", "color", "background"].map((p) => `${p} ${ms}ms ease`).join(", "));
+  }
+  const anim = animationCss(s.animation);
+  if (anim) push("animation", anim);
+  const m = maskCss(s.mask);
+  for (const [k, v] of m) push(k, v);
   if (s.interactive === false) push("pointer-events", "none");
   if (!visible || s.hidden) push("display", "none");
   let out = decl.join("; ");
@@ -91,4 +106,57 @@ export function computeLayer(layer: LayerConfig, index: number, hass: Hass, matc
   const visible = checkConditions(layer.visibility, hass, matchMedia);
   const settings = resolveBindings(resolveSettings(layer, hass, matchMedia), hass) as ResolvedSettings;
   return { visible, settings, effects: layerEffects(settings), style: layerStyle(settings, visible, index + 1, `lc-fx-${index}`), autoHeight: toCssLength(settings.height, "auto") === "auto" };
+}
+
+/** CSS declarations for a layer mask. */
+export function maskCss(m: MaskConfig | undefined): [string, string][] {
+  if (!m || !m.type) return [];
+  const a = m.invert ? "transparent" : "#000";
+  const b = m.invert ? "#000" : "transparent";
+  const start = Number(m.start ?? 50);
+  const end = Number(m.end ?? 100);
+  const img = (v: string): [string, string][] => [
+    ["-webkit-mask-image", v],
+    ["mask-image", v],
+  ];
+  switch (m.type) {
+    case "linear":
+      return img(`linear-gradient(${Number(m.angle ?? 180)}deg, ${a} ${start}%, ${b} ${end}%)`);
+    case "radial":
+      return img(`radial-gradient(closest-side, ${a} ${start}%, ${b} ${end}%)`);
+    case "circle":
+      return [["clip-path", "circle(50% at 50% 50%)"]];
+    case "ellipse":
+      return [["clip-path", "ellipse(50% 50% at 50% 50%)"]];
+    case "image":
+      if (!m.url) return [];
+      return [
+        ...img(`url("${m.url.replace(/"/g, "%22")}")`),
+        ["-webkit-mask-size", "100% 100%"],
+        ["mask-size", "100% 100%"],
+        ["-webkit-mask-repeat", "no-repeat"],
+        ["mask-repeat", "no-repeat"],
+      ];
+  }
+  return [];
+}
+
+export const ANIMATIONS: Record<string, { label: string; duration: number }> = {
+  spin: { label: "Spin", duration: 2 },
+  spin_reverse: { label: "Spin backwards", duration: 2 },
+  pulse: { label: "Pulse", duration: 1.2 },
+  breathe: { label: "Breathe (fade in and out)", duration: 3 },
+  float: { label: "Float up and down", duration: 3 },
+  bounce: { label: "Bounce", duration: 1 },
+  shake: { label: "Shake", duration: 0.5 },
+  wobble: { label: "Wobble", duration: 1.5 },
+  blink: { label: "Blink", duration: 1 },
+};
+
+/** The CSS animation shorthand for a loop; the keyframes live in the card's styles as lc-<type>. */
+export function animationCss(a: { type?: string; duration?: number } | undefined): string | undefined {
+  if (!a?.type || a.type === "none" || !ANIMATIONS[a.type]) return undefined;
+  const d = Number(a.duration) > 0 ? Number(a.duration) : ANIMATIONS[a.type].duration;
+  const ease = a.type.startsWith("spin") ? "linear" : "ease-in-out";
+  return `lc-${a.type} ${d}s ${ease} infinite`;
 }

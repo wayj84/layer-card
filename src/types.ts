@@ -61,9 +61,38 @@ export interface LayerSettings {
   shadow?: ShadowConfig | string;
   blur?: Length;
   backdrop_blur?: Length;
+  /** How the layer mixes with the layers under it (CSS mix-blend-mode), e.g. multiply, screen, overlay. */
+  blend_mode?: string;
+  /** Rounds the layer's corners and clips its content; a bare number is px. */
+  radius?: Length;
+  /** Smooth changes: milliseconds for position, size, rotation, opacity and colour changes to ease in. */
+  transition?: number;
+  /** A looping animation, such as a spinning fan or a pulsing alert. Make it conditional with an override. */
+  animation?: AnimationConfig;
+  /** Fades or cuts out part of the layer. */
+  mask?: MaskConfig;
   interactive?: boolean;
   hidden?: boolean;
   css?: string;
+}
+
+export interface AnimationConfig {
+  type: "spin" | "spin_reverse" | "pulse" | "breathe" | "float" | "bounce" | "shake" | "blink" | "wobble" | "none";
+  /** Seconds for one loop. */
+  duration?: number;
+}
+
+export interface MaskConfig {
+  /** linear: fade along a direction; radial: fade from the centre out; circle/ellipse: cut to that shape; image: use a picture's transparency. */
+  type: "linear" | "radial" | "circle" | "ellipse" | "image";
+  /** Direction for linear, in degrees (180 = fades towards the bottom). */
+  angle?: number;
+  /** Where the fade starts and ends, in % (default 50 and 100). */
+  start?: number;
+  end?: number;
+  /** Swap the shown and hidden parts. */
+  invert?: boolean;
+  url?: string;
 }
 
 /** Settings after bindings have been replaced by their current values. */

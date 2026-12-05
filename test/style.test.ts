@@ -79,3 +79,19 @@ describe("computeLayer", () => {
     expect(computeLayer(l, 0, hass("off")).visible).toBe(false);
   });
 });
+
+import { maskCss } from "../src/style";
+describe("shape and blending", () => {
+  it("adds radius, blend mode and masks", () => {
+    const st = layerStyle({ radius: 12, blend_mode: "multiply", mask: { type: "linear", angle: 90, start: 40, end: 90 } }, true, 1);
+    expect(st).toContain("border-radius: 12px");
+    expect(st).toContain("--ha-card-border-radius: 12px");
+    expect(st).toContain("mix-blend-mode: multiply");
+    expect(st).toContain("mask-image: linear-gradient(90deg, #000 40%, transparent 90%)");
+  });
+  it("inverts and cuts shapes", () => {
+    expect(maskCss({ type: "radial", invert: true })[0][1]).toBe("radial-gradient(closest-side, transparent 50%, #000 100%)");
+    expect(maskCss({ type: "circle" })).toEqual([["clip-path", "circle(50% at 50% 50%)"]]);
+    expect(maskCss({ type: "image" })).toEqual([]);
+  });
+});

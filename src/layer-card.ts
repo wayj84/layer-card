@@ -13,7 +13,7 @@ import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.10.0";
+export const CARD_VERSION = "0.11.0";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -584,6 +584,83 @@ export class LayerCard extends LitElement {
     .layer.auto-height > * {
       display: block;
       width: 100%;
+    }
+    ha-card.editing .layer {
+      transition: none !important;
+    }
+    @keyframes lc-spin {
+      to {
+        rotate: 360deg;
+      }
+    }
+    @keyframes lc-spin_reverse {
+      to {
+        rotate: -360deg;
+      }
+    }
+    @keyframes lc-pulse {
+      0%, 100% {
+        scale: 1;
+      }
+      50% {
+        scale: 1.08;
+      }
+    }
+    @keyframes lc-breathe {
+      0%, 100% {
+        opacity: 1;
+      }
+      50% {
+        opacity: 0.35;
+      }
+    }
+    @keyframes lc-float {
+      0%, 100% {
+        translate: 0 0;
+      }
+      50% {
+        translate: 0 -6%;
+      }
+    }
+    @keyframes lc-bounce {
+      0%, 100% {
+        translate: 0 0;
+        animation-timing-function: cubic-bezier(0.3, 0, 0.7, 0);
+      }
+      50% {
+        translate: 0 -15%;
+        animation-timing-function: cubic-bezier(0.3, 1, 0.7, 1);
+      }
+    }
+    @keyframes lc-shake {
+      0%, 100% {
+        translate: 0 0;
+      }
+      25% {
+        translate: -3px 0;
+      }
+      75% {
+        translate: 3px 0;
+      }
+    }
+    @keyframes lc-wobble {
+      0%, 100% {
+        rotate: 0deg;
+      }
+      25% {
+        rotate: -6deg;
+      }
+      75% {
+        rotate: 6deg;
+      }
+    }
+    @keyframes lc-blink {
+      0%, 49% {
+        opacity: 1;
+      }
+      50%, 100% {
+        opacity: 0;
+      }
     }
     .defs {
       position: absolute;
