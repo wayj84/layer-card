@@ -176,3 +176,10 @@ npm run build   # writes dist/layer-card.js
 ```
 
 To release, bump `version` in `package.json` and push to `main`. GitHub Actions tests, builds and publishes a GitHub release with `layer-card.js` attached, which HACS installs.
+
+## Browser support
+
+Built and tested in Chrome (desktop and the Home Assistant app on Android). Safari and the iOS app are untested but
+covered as far as possible: SVG effects are also placed in the page (Safari can't find them inside a card), and masks
+and backdrop blur use the `-webkit-` forms too. The Dropper button only shows in browsers that have an eyedropper
+(Chrome and Edge); Safari's own colour picker has one built in. Please open an issue if something looks wrong in Safari.

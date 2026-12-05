@@ -102,10 +102,10 @@ export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number
 }
 
 /** Full computation for one layer: visibility + resolved style string. */
-export function computeLayer(layer: LayerConfig, index: number, hass: Hass, matchMedia?: MediaMatcher) {
+export function computeLayer(layer: LayerConfig, index: number, hass: Hass, matchMedia?: MediaMatcher, fxPrefix = "lc-fx") {
   const visible = checkConditions(layer.visibility, hass, matchMedia);
   const settings = resolveBindings(resolveSettings(layer, hass, matchMedia), hass) as ResolvedSettings;
-  return { visible, settings, effects: layerEffects(settings), style: layerStyle(settings, visible, index + 1, `lc-fx-${index}`), autoHeight: toCssLength(settings.height, "auto") === "auto" };
+  return { visible, settings, effects: layerEffects(settings), style: layerStyle(settings, visible, index + 1, `${fxPrefix}-${index}`), autoHeight: toCssLength(settings.height, "auto") === "auto" };
 }
 
 /** CSS declarations for a layer mask. */

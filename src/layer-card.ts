@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing, type PropertyValues } from "lit";
+import { LitElement, css, html, nothing, render as litRender, svg, type PropertyValues } from "lit";
 import { effectSvg, isSvgEffect } from "./effects";
 import { collectMediaQueries, hasTimeCondition, type MediaMatcher } from "./conditions";
 import "./editor";
@@ -13,7 +13,7 @@ import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.15.0";
+export const CARD_VERSION = "0.16.0";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -49,6 +49,8 @@ export function validateConfig(config: unknown): LayerCardConfig {
   toCssLength(c.height);
   return c;
 }
+
+let fxCounter = 0;
 
 export class LayerCard extends LitElement {
   static properties = {
@@ -88,6 +90,10 @@ export class LayerCard extends LitElement {
   private _layoutW = 0;
   private _offsetX = 0;
   private _expandBaseW = 0;
+  /** Unique per card, so filter ids never clash once copied into the page. */
+  private _fxPrefix = `lc-fx${++fxCounter}`;
+  /** Copy of the SVG filters in the page itself: Safari does not find url(#id) filters inside a shadow root. */
+  private _pageDefs?: SVGSVGElement;
   private _hostRo?: ResizeObserver;
   private _editTimer?: number;
 
@@ -179,6 +185,8 @@ export class LayerCard extends LitElement {
     b.removeEventListener("multi", this._onBusMulti);
     b.removeEventListener("state", this._onBusState);
     this._stopEditTimer();
+    this._pageDefs?.remove();
+    this._pageDefs = undefined;
   }
 
   // ---------- editing in Home Assistant's preview ----------
@@ -361,7 +369,7 @@ export class LayerCard extends LitElement {
     const hass = this._hass ?? ({ states: {} } as Hass);
     let views: LayerView[];
     try {
-      views = this._config.layers.map((l, i) => computeLayer(l, i, hass, this._matcher));
+      views = this._config.layers.map((l, i) => computeLayer(l, i, hass, this._matcher, this._fxPrefix));
     } catch (e) {
       this._error = (e as Error).message;
       this.requestUpdate();
@@ -467,7 +475,31 @@ export class LayerCard extends LitElement {
     this._clockTimer = undefined;
   }
 
+  private _syncPageDefs(): void {
+    const used = this.isConnected && this._views.some((v) => v.effects.some((e) => e.enabled !== false && isSvgEffect(e)));
+    if (!used) {
+      this._pageDefs?.remove();
+      this._pageDefs = undefined;
+      return;
+    }
+    if (!this._pageDefs) {
+      this._pageDefs = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      this._pageDefs.setAttribute("aria-hidden", "true");
+      this._pageDefs.setAttribute("width", "0");
+      this._pageDefs.setAttribute("height", "0");
+      this._pageDefs.style.cssText = "position:absolute;width:0;height:0;overflow:hidden";
+      document.body.appendChild(this._pageDefs);
+    }
+    litRender(
+      svg`${this._views.map((v, i) =>
+        v.effects.map((e, j) => (e.enabled !== false ? effectSvg(e, `${this._fxPrefix}-${i}-${j}`) ?? nothing : nothing)),
+      )}`,
+      this._pageDefs,
+    );
+  }
+
   protected updated(changed: PropertyValues): void {
+    this._syncPageDefs();
     if (!this._sizeRo) {
       const canvas = this.renderRoot?.querySelector(".canvas");
       if (canvas) {
@@ -514,7 +546,7 @@ export class LayerCard extends LitElement {
           ${this._views.some((v) => v.effects.some((e) => e.enabled !== false && isSvgEffect(e)))
             ? html`<svg class="defs" width="0" height="0" aria-hidden="true">
                 ${this._views.map((v, i) =>
-                  v.effects.map((e, j) => (e.enabled !== false ? effectSvg(e, `lc-fx-${i}-${j}`) ?? nothing : nothing)),
+                  v.effects.map((e, j) => (e.enabled !== false ? effectSvg(e, `${this._fxPrefix}-${i}-${j}`) ?? nothing : nothing)),
                 )}
               </svg>`
             : nothing}
