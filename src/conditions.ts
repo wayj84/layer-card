@@ -138,3 +138,19 @@ export function collectMediaQueries(list: Condition[] | undefined, out: Set<stri
 export function hasTimeCondition(list: Condition[] | undefined): boolean {
   return (list ?? []).some((c) => c.condition === "time" || hasTimeCondition(c.conditions));
 }
+
+/**
+ * Every entity the conditions read, so the card can skip work when an unrelated entity changes.
+ * Returns false when a condition needs the whole state list (location looks through every person).
+ */
+export function collectEntities(list: Condition[] | undefined, out: Set<string>): boolean {
+  for (const c of list ?? []) {
+    if (!c) continue;
+    if (c.condition === "location") return false;
+    for (const e of [c.entity, c.entity_id]) if (typeof e === "string" && e) out.add(e);
+    for (const v of [...asList(c.state), ...asList(c.state_not), c.above, c.below])
+      if (typeof v === "string" && v.includes(".")) out.add(v);
+    if (c.conditions && !collectEntities(c.conditions, out)) return false;
+  }
+  return true;
+}

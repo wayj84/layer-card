@@ -90,3 +90,15 @@ describe("screen, user and logic", () => {
     expect([...q].sort()).toEqual(["(a)", "(b)"]);
   });
 });
+
+import { collectEntities } from "../src/conditions";
+describe("collectEntities", () => {
+  it("finds entities in nested conditions and entity-valued states", () => {
+    const out = new Set<string>();
+    expect(collectEntities([{ condition: "or", conditions: [{ condition: "state", entity: "light.a", state: "input_select.mode" }, { condition: "numeric_state", entity: "sensor.t", above: "input_number.min" }] }], out)).toBe(true);
+    expect([...out].sort()).toEqual(["input_number.min", "input_select.mode", "light.a", "sensor.t"]);
+  });
+  it("gives up on location", () => {
+    expect(collectEntities([{ condition: "location", locations: ["home"] }], new Set())).toBe(false);
+  });
+});

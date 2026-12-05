@@ -19,6 +19,8 @@ export interface EditBus extends EventTarget {
   /** Editor view aids: grid spacing in px (0 = off) and rulers. */
   grid: number;
   rulers: boolean;
+  /** Layer cards on the page that are not previews, so the editor can find its card without walking the DOM. */
+  cards: Set<HTMLElement & { configJson: string }>;
   /** Width of this card on the dashboard behind the dialog, 0 if not found. */
   dashWidth: number;
   /** Width mode chosen in the editor. */
@@ -45,6 +47,7 @@ export function bus(): EditBus {
     t.active = 0;
     t.selected = -1;
     t.multi = [];
+    t.cards = new Set();
     let saved: { grid?: number; rulers?: boolean } = {};
     try {
       saved = JSON.parse(localStorage.getItem("layer-card-view") ?? "{}");

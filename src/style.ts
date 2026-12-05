@@ -92,6 +92,7 @@ export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number
   }
   const anim = animationCss(s.animation);
   if (anim) push("animation", anim);
+  if (anim) push("will-change", "rotate, scale, translate, opacity");
   const m = maskCss(s.mask);
   for (const [k, v] of m) push(k, v);
   if (s.interactive === false) push("pointer-events", "none");

@@ -84,6 +84,26 @@ export class LayerCardEditor extends LitElement {
     this._publish();
   }
 
+  // ---------- render throttling while dragging ----------
+
+  private _live = false;
+  private _lastRender = 0;
+  private _trail?: number;
+
+  protected shouldUpdate(): boolean {
+    const now = performance.now();
+    if (this._live && now - this._lastRender < 150) {
+      if (!this._trail)
+        this._trail = window.setTimeout(() => {
+          this._trail = undefined;
+          this.requestUpdate();
+        }, 160);
+      return false;
+    }
+    this._lastRender = now;
+    return true;
+  }
+
   // ---------- undo and redo ----------
 
   private _undo: string[] = [];
@@ -195,6 +215,8 @@ export class LayerCardEditor extends LitElement {
   private _onBusPatch = (e: Event): void => {
     const d = (e as CustomEvent<PatchDetail>).detail;
     if (!this._config || !this._layers[d.index]) return;
+    // While a drag is running the form only needs to catch up a few times a second.
+    this._live = !d.commit;
     const changes = [{ index: d.index, patch: d.patch }, ...(d.more ?? [])].filter((c) => Object.keys(c.patch).length && this._layers[c.index]);
     if (changes.length) {
       const layers = [...this._layers];
@@ -478,21 +500,11 @@ export class LayerCardEditor extends LitElement {
    * the layers out at the same size. Prefers the card whose config matches the one being edited.
    */
   private _detectDashWidth(): void {
+    // Dashboard cards register themselves on the bus, so there is no need to search the page.
     const found: { json: string; w: number }[] = [];
-    const walk = (root: Document | ShadowRoot) => {
-      root.querySelectorAll("*").forEach((el) => {
-        if (el.tagName === "LAYER-CARD" && !(el as unknown as { preview?: boolean }).preview) {
-          const w = el.getBoundingClientRect().width;
-          const cfg = (el as unknown as { _config?: unknown })._config;
-          if (w > 0) found.push({ json: JSON.stringify(cfg), w });
-        }
-        if (el.shadowRoot && el !== this) walk(el.shadowRoot);
-      });
-    };
-    try {
-      walk(document);
-    } catch {
-      return;
+    for (const el of bus().cards) {
+      const w = el.isConnected ? el.getBoundingClientRect().width : 0;
+      if (w > 0) found.push({ json: el.configJson, w });
     }
     const match = found.find((f) => f.json === this._origJson) ?? (found.length === 1 ? found[0] : undefined);
     const w = Math.round(match?.w ?? 0);

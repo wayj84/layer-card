@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing, render as litRender, svg, type PropertyValues } from "lit";
 import { effectSvg, isSvgEffect } from "./effects";
-import { collectMediaQueries, hasTimeCondition, type MediaMatcher } from "./conditions";
+import { collectEntities, collectMediaQueries, hasTimeCondition, type MediaMatcher } from "./conditions";
 import "./editor";
 import "./overlay";
 import type { OverlayLayer } from "./overlay";
@@ -13,7 +13,7 @@ import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.16.0";
+export const CARD_VERSION = "0.17.0";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -124,6 +124,8 @@ export class LayerCard extends LitElement {
   setConfig(config: unknown): void {
     const c = validateConfig(config);
     this._config = c;
+    this._configJson = JSON.stringify(c);
+    this._deps = this._collectDeps(c);
     this._checkEditing();
     this._syncSlots();
     this._listenMedia();
@@ -131,11 +133,44 @@ export class LayerCard extends LitElement {
   }
 
   set hass(hass: Hass) {
+    const prev = this._hass;
     this._hass = hass;
-    this._checkEditMode();
     if (this._editing && !this.expanded && isExpandedOpen()) setExpandedHass(hass);
-    for (const s of this._slots) if (s.el) s.el.hass = hass;
-    this._recompute(false);
+    // Hidden layers catch up when they show again (see _recompute), like Home Assistant's conditional card.
+    this._slots.forEach((s, i) => {
+      if (s.el && this._views[i]?.visible !== false) s.el.hass = hass;
+    });
+    if (this._depsChanged(prev, hass)) this._recompute(false);
+  }
+
+  /** Entities the layers' conditions and bindings read; undefined means "check on every update". */
+  private _deps?: string[];
+  private _configJson = "";
+  /** The config as JSON, for the editor to recognise this card on the dashboard. */
+  get configJson(): string {
+    return this._configJson;
+  }
+
+  private _collectDeps(c: LayerCardConfig): string[] | undefined {
+    const out = new Set<string>();
+    for (const l of c.layers) {
+      if (!collectEntities(l.visibility, out)) return undefined;
+      for (const o of l.overrides ?? []) {
+        if (!collectEntities(o.conditions, out)) return undefined;
+        for (const v of Object.values(o.set ?? {})) if (isBinding(v)) out.add(v.entity);
+      }
+      for (const k of BINDABLE) {
+        const v = l[k];
+        if (isBinding(v)) out.add(v.entity);
+      }
+    }
+    return [...out];
+  }
+
+  private _depsChanged(prev: Hass | undefined, next: Hass): boolean {
+    if (!prev || !this._deps || prev.user !== next.user) return true;
+    for (const id of this._deps) if (prev.states[id] !== next.states[id]) return true;
+    return false;
   }
 
   get hass(): Hass | undefined {
@@ -164,6 +199,7 @@ export class LayerCard extends LitElement {
     window.addEventListener("popstate", this._checkEditMode);
     this._listenMedia();
     const b = bus();
+    if (!this.preview) b.cards.add(this);
     b.addEventListener("select", this._onBusSelect);
     b.addEventListener("multi", this._onBusMulti);
     b.addEventListener("state", this._onBusState);
@@ -181,6 +217,7 @@ export class LayerCard extends LitElement {
     this._sizeRo = undefined;
     this._unlistenMedia();
     const b = bus();
+    b.cards.delete(this);
     b.removeEventListener("select", this._onBusSelect);
     b.removeEventListener("multi", this._onBusMulti);
     b.removeEventListener("state", this._onBusState);
@@ -216,7 +253,7 @@ export class LayerCard extends LitElement {
         closeExpanded();
         return;
       }
-      if (b.configJson && b.configJson !== JSON.stringify(this._config)) {
+      if (b.configJson && b.configJson !== this._configJson) {
         try {
           this.setConfig(JSON.parse(b.configJson));
         } catch {
@@ -234,13 +271,13 @@ export class LayerCard extends LitElement {
   /** Only the preview whose config matches the open editor's gets the handles. */
   private _checkEditing(): void {
     const b = bus();
-    const on = !!this.preview && b.active > 0 && !!this._config && b.configJson === JSON.stringify(this._config);
+    const on = !!this.preview && b.active > 0 && !!this._config && b.configJson === this._configJson;
     if (on !== this._editing) {
       this._editing = on;
       if (on) {
         this._selected = b.selected;
         this._multi = b.multi;
-        this._editTimer = window.setInterval(() => this._measureEdit(), 300);
+        this._editTimer = window.setInterval(() => this._measureEdit(), 1000);
       } else {
         this._stopEditTimer();
       }
@@ -337,7 +374,8 @@ export class LayerCard extends LitElement {
       const layers = [...this._config.layers];
       for (const c of changes) layers[c.index] = { ...layers[c.index], ...c.patch };
       this._config = { ...this._config, layers };
-      bus().configJson = JSON.stringify(this._config);
+      this._configJson = JSON.stringify(this._config);
+      bus().configJson = this._configJson;
       this._recompute(true);
     }
     emit("patch", d);
@@ -379,6 +417,11 @@ export class LayerCard extends LitElement {
     const key = JSON.stringify(views.map((v) => [v.visible, v.style, v.effects]));
     if (force || key !== this._viewKey) {
       this._viewKey = key;
+      // Layers that just became visible get the hass they missed while hidden.
+      if (this._hass) views.forEach((v, i) => {
+        const el = this._slots[i]?.el;
+        if (v.visible && el && (force || this._views[i]?.visible === false)) el.hass = this._hass;
+      });
       this._views = views;
     }
   }
@@ -512,6 +555,8 @@ export class LayerCard extends LitElement {
       }
     }
     if (changed.has("preview")) {
+      if (this.preview) bus().cards.delete(this);
+      else if (this.isConnected) bus().cards.add(this);
       for (const s of this._slots) if (s.el) s.el.preview = this.preview;
       this._checkEditing();
     }
