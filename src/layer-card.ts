@@ -20,7 +20,7 @@ import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.20.4";
+export const CARD_VERSION = "0.20.5";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -212,7 +212,11 @@ export class LayerCard extends LitElement {
 
   /** Camera streams stop while any Layer Card editor is open, and while the card is off screen or the tab is hidden. */
   private _editorOpen = false;
-  private _showAll = false;
+  private _showAll = bus().showAll;
+  /** Children are in preview mode (which shows all their conditional cards) only while the editor's conditions switch is off. */
+  private _childPreview(): boolean {
+    return this.preview && bus().showAll;
+  }
   private _offscreen = false;
   private _io?: IntersectionObserver;
   private _camerasPaused(): boolean {
@@ -303,12 +307,15 @@ export class LayerCard extends LitElement {
       this._editorOpen = editing;
       if (this._config?.layers.some((l) => cameraOf(l))) this.requestUpdate();
     }
+    if (bus().showAll !== this._showAll) {
+      this._showAll = bus().showAll;
+      // Cards inside layers (stacks, conditional cards, per-card visibility) follow the same switch:
+      // Home Assistant shows every conditional card to a card in preview mode.
+      for (const sl of this._slots) if (sl.el) sl.el.preview = this._childPreview();
+      if (this.expanded) this._recompute(true);
+    }
     if (this.expanded) {
       const b = bus();
-      if (b.showAll !== this._showAll) {
-        this._showAll = b.showAll;
-        this._recompute(true);
-      }
       if (b.active === 0) {
         closeExpanded();
         return;
@@ -629,7 +636,7 @@ export class LayerCard extends LitElement {
       const helpers = await this._getHelpers();
       const el = helpers.createCardElement(layer.card);
       if (this._hass) el.hass = this._hass;
-      if (this.preview) el.preview = true;
+      el.preview = this._childPreview();
       el.addEventListener(
         "ll-rebuild",
         (ev) => {
@@ -743,7 +750,7 @@ export class LayerCard extends LitElement {
     if (changed.has("preview")) {
       if (this.preview) bus().cards.delete(this);
       else if (this.isConnected) bus().cards.add(this);
-      for (const s of this._slots) if (s.el) s.el.preview = this.preview;
+      for (const s of this._slots) if (s.el) s.el.preview = this._childPreview();
       this._checkEditing();
     }
     if (this._editing) requestAnimationFrame(() => this._measureEdit());
