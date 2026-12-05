@@ -18,7 +18,7 @@ type WorkCard = HTMLElement & {
   zoomBy(f: number, x?: number, y?: number): void;
   panBy(dx: number, dy: number): void;
 };
-type WorkEditor = HTMLElement & { hass?: Hass; setConfig(c: unknown): void; workspace?: boolean };
+type WorkEditor = HTMLElement & { hass?: Hass; setConfig(c: unknown): void; workspace?: boolean; lovelace?: unknown };
 type Tool = "move" | "hand" | "zoom";
 
 let dialog: HTMLDialogElement | undefined;
@@ -73,18 +73,17 @@ export function closeExpanded(): void {
   dialog?.close();
 }
 
-export function openExpanded(hass: Hass | undefined): void {
+/**
+ * Opens the workspace. `host` is where it is placed in the page: inside Home Assistant's card editor, so
+ * Home Assistant's own card editor and card picker in it can reach the dashboard and entity data they
+ * look up through their ancestors. `lovelace` is the dashboard object the card picker needs.
+ */
+export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unknown): void {
   const b = bus();
   if (!b.configJson || dialog?.open) return;
-  if (!document.getElementById("lc-ws-style")) {
-    const st = document.createElement("style");
-    st.id = "lc-ws-style";
-    st.textContent = STYLE;
-    document.head.appendChild(st);
-  }
   dialog = document.createElement("dialog");
   dialog.className = "lc-ws";
-  dialog.innerHTML = `<div class="ws">
+  dialog.innerHTML = `<style>${STYLE}</style><div class="ws">
     <div class="opts">
       <span class="title">Layer Card</span>
       <button data-a="undo" title="Undo (Ctrl+Z)">↶</button>
@@ -125,6 +124,7 @@ export function openExpanded(hass: Hass | undefined): void {
 
   editor = document.createElement("layer-card-editor") as WorkEditor;
   editor.workspace = true;
+  if (lovelace) editor.lovelace = lovelace;
   if (hass) editor.hass = hass;
   editor.setConfig(JSON.parse(b.configJson));
   dialog.querySelector(".side")!.appendChild(editor);
@@ -268,6 +268,12 @@ export function openExpanded(hass: Hass | undefined): void {
     d?.remove();
     b.dispatchEvent(new CustomEvent("state"));
   });
-  document.body.appendChild(dialog);
+  // Changes from Home Assistant's editors inside are handled by the workspace; never let them reach
+  // Home Assistant's own dialog, which would read them as the whole card's config.
+  dialog.addEventListener("config-changed", (e) => e.stopPropagation());
+  // Keys pressed in the workspace (Esc above all) must not reach Home Assistant's editor dialog behind it.
+  dialog.addEventListener("keydown", (e) => e.stopPropagation());
+  dialog.addEventListener("keyup", (e) => e.stopPropagation());
+  (host ?? document.body).appendChild(dialog);
   dialog.showModal();
 }

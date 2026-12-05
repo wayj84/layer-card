@@ -687,7 +687,7 @@ export class LayerCardEditor extends LitElement {
       const d = this._config.design;
       const n = this._config.layers.length;
       return html`<div class="launcher">
-        <button class="edit-btn" @click=${() => openExpanded(this.hass)}>Edit</button>
+        <button class="edit-btn" @click=${() => openExpanded(this.hass, this.renderRoot, this.lovelace)}>Edit</button>
         <div class="muted">${n} layer${n === 1 ? "" : "s"}${d ? html` · canvas ${d.width} × ${d.height} px` : " · fluid canvas"}</div>
       </div>`;
     }
