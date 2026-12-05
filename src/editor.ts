@@ -56,6 +56,7 @@ export class LayerCardEditor extends LitElement {
     _guides: { state: true },
     _panel: { state: true },
     _haReady: { state: true },
+    _pickerReady: { state: true },
   };
 
   lovelace?: unknown;
@@ -67,6 +68,7 @@ export class LayerCardEditor extends LitElement {
   private _guides: { x: number[]; y: number[] } = { x: [], y: [] };
   private _panel: "settings" | "card" | "picker" = "settings";
   private _haReady = false;
+  private _pickerReady = false;
   private _drag?: DragState;
   private _dragRow?: number;
   private _preview?: PreviewCard;
@@ -104,17 +106,26 @@ export class LayerCardEditor extends LitElement {
 
   /** Home Assistant's own card editor and picker have no public API; loading a stack card's editor defines them. */
   private async _loadHaEditors(): Promise<void> {
+    // The card editor dialog may already have defined the element editor but not the picker,
+    // so load the stack editor (which imports both) unless both exist.
     try {
-      if (!customElements.get("hui-card-element-editor") && window.loadCardHelpers) {
+      const missing = () => !customElements.get("hui-card-element-editor") || !customElements.get("hui-card-picker");
+      if (missing() && window.loadCardHelpers) {
         const helpers = await window.loadCardHelpers();
         const stack = helpers.createCardElement({ type: "vertical-stack", cards: [] });
-        const ctor = stack.constructor as unknown as { getConfigElement?: () => Promise<unknown> };
+        let ctor = stack.constructor as unknown as { getConfigElement?: () => Promise<unknown> };
+        if (!ctor.getConfigElement) {
+          // The stack card may still be loading; wait for its element to be defined.
+          await customElements.whenDefined("hui-vertical-stack-card");
+          ctor = customElements.get("hui-vertical-stack-card") as unknown as typeof ctor;
+        }
         await ctor.getConfigElement?.();
       }
     } catch {
       /* fall back to YAML */
     }
     this._haReady = !!customElements.get("hui-card-element-editor");
+    this._pickerReady = !!customElements.get("hui-card-picker");
   }
 
   // ---------- config helpers ----------
@@ -315,7 +326,7 @@ export class LayerCardEditor extends LitElement {
     ];
     this._selected = layers.length - 1;
     this._setLayers(layers);
-    this._panel = this._haReady ? "picker" : "settings";
+    this._panel = "picker";
   }
 
   private _duplicate(i: number): void {
@@ -489,9 +500,7 @@ export class LayerCardEditor extends LitElement {
         <div class="tabs">
           <button class=${this._panel === "settings" ? "active" : ""} @click=${() => (this._panel = "settings")}>Layer</button>
           <button class=${this._panel === "card" ? "active" : ""} @click=${() => (this._panel = "card")}>Card</button>
-          ${this._haReady
-            ? html`<button class=${this._panel === "picker" ? "active" : ""} @click=${() => (this._panel = "picker")}>Change card</button>`
-            : nothing}
+          <button class=${this._panel === "picker" ? "active" : ""} @click=${() => (this._panel = "picker")}>Change card</button>
         </div>
         ${this._panel === "settings" ? this._renderSettings(i, l) : this._panel === "card" ? this._renderCardEditor(i, l) : this._renderPicker(i)}
       </div>
@@ -695,16 +704,42 @@ export class LayerCardEditor extends LitElement {
   }
 
   private _renderPicker(i: number): TemplateResult {
-    return html`<hui-card-picker
-      .hass=${this._hass}
-      .lovelace=${this.lovelace}
-      @config-changed=${(e: CustomEvent) => {
-        e.stopPropagation();
-        if (!e.detail?.config) return;
-        this._patchLayer(i, { card: e.detail.config });
-        this._panel = "card";
-      }}
-    ></hui-card-picker>`;
+    const setType = (type: string) => {
+      const t = type.trim();
+      if (!t) return;
+      const card = t === "custom:layer-card" ? { type: t, layers: [] } : { type: t };
+      this._patchLayer(i, { card: card as LayerConfig["card"] });
+      this._panel = "card";
+    };
+    const quick = ["tile", "entity", "button", "picture", "picture-entity", "markdown", "clock", "weather-forecast", "gauge", "sensor"];
+    return html`
+      <div class="quick">
+        <div class="muted">Pick a card type, or type any card's type (custom cards start with custom:)</div>
+        <div class="row">
+          ${quick.map((t) => html`<button @click=${() => setType(t)}>${t}</button>`)}
+        </div>
+        <div class="pair">
+          <input type="text" list="lc-custom-types" placeholder="e.g. custom:mushroom-template-card"
+            @keydown=${(e: KeyboardEvent) => e.key === "Enter" && setType((e.target as HTMLInputElement).value)} />
+          <datalist id="lc-custom-types">
+            ${(window.customCards ?? []).map((c) => html`<option value=${`custom:${String(c.type)}`}>${String(c.name ?? c.type)}</option>`)}
+          </datalist>
+          <button @click=${(e: Event) => setType(((e.target as HTMLElement).previousElementSibling?.previousElementSibling as HTMLInputElement)?.value ?? "")}>Use</button>
+        </div>
+      </div>
+      ${this._pickerReady && this.lovelace
+        ? html`<hui-card-picker
+            .hass=${this._hass}
+            .lovelace=${this.lovelace}
+            @config-changed=${(e: CustomEvent) => {
+              e.stopPropagation();
+              if (!e.detail?.config) return;
+              this._patchLayer(i, { card: e.detail.config });
+              this._panel = "card";
+            }}
+          ></hui-card-picker>`
+        : nothing}
+    `;
   }
 
   static styles = css`
@@ -999,6 +1034,15 @@ export class LayerCardEditor extends LitElement {
     }
     .empty {
       padding: 8px;
+    }
+    .quick {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .quick .pair input {
+      flex: 1;
     }
   `;
 }
