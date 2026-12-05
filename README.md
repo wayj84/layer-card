@@ -30,6 +30,8 @@ Add the card from the card picker (search for **Layer Card**). You arrange layer
 
 Press **⤢ Big view** on the preview (or **Open big editing view** in the editor) for a large editing window. It edits the same card, so changes show up in the editor and the small preview straight away. Press **Done** or Esc to close it.
 
+**Several layers at once:** Shift or Ctrl click layers in the preview or the list to select several. Drag one to move them all, or use the arrange buttons to align edges and centres or spread them out evenly. **Group** gives them a shared `group` name, so a click on any of them picks the whole group (Alt click picks one).
+
 **Undo** and **Redo** buttons (or Ctrl+Z, and Ctrl+Shift+Z or Ctrl+Y) step back and forward through your changes. A whole drag counts as one step.
 
 ## Example
@@ -102,6 +104,7 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | `mask` | | Fade or cut out part of the layer. `type`: `linear` (with `angle`), `radial`, `circle`, `ellipse` or `image` (with `url`). `start` and `end` set where the fade runs, in %. `invert: true` swaps the parts. Masks also clip the layer's shadow. |
 | `transition` | | Milliseconds for changes to ease in, such as a value from an entity or an override switching on. |
 | `animation` | | A loop: `type` is `spin`, `spin_reverse`, `pulse`, `breathe`, `float`, `bounce`, `shake`, `wobble` or `blink`; `duration` is seconds per loop. Put it in an override to run it only sometimes. |
+| `group` | | Layers with the same group name are selected and moved together in the editor. |
 | `interactive` | `true` | `false` lets taps pass through to the layers below. |
 | `hidden` | `false` | Hides the layer. |
 | `locked` | `false` | Editor only: stops the layer being dragged. |

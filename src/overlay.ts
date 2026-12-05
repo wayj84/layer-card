@@ -16,6 +16,8 @@ interface DragState {
   rect: Rect;
   layer: OverlayLayer;
   pointerId: number;
+  /** The rest of a multi-selection, moved by the same amount. */
+  others: { index: number; rect: Rect; layer: OverlayLayer }[];
 }
 
 /**
@@ -31,6 +33,7 @@ export class LayerCardOverlay extends LitElement {
     H: { type: Number },
     scale: { type: Number },
     selected: { type: Number },
+    multi: { attribute: false },
     _guides: { state: true },
   };
 
@@ -40,6 +43,8 @@ export class LayerCardOverlay extends LitElement {
   H = 0;
   scale = 1;
   selected = -1;
+  /** Every selected layer when more than one is selected. */
+  multi: number[] = [];
   private _guides: { x: number[]; y: number[] } = { x: [], y: [] };
   private _drag?: DragState;
 
@@ -64,15 +69,40 @@ export class LayerCardOverlay extends LitElement {
     }
   }
 
+  private _setMulti(m: number[]) {
+    const next = m.length > 1 ? [...new Set(m)].sort((a, b) => a - b) : [];
+    if (JSON.stringify(next) === JSON.stringify(this.multi)) return;
+    this.multi = next;
+    this._emit("lc-multi", next);
+  }
+
   private _start(e: PointerEvent, index: number, mode: Mode) {
     e.stopPropagation();
     e.preventDefault();
+    if (mode === "move" && (e.shiftKey || e.ctrlKey || e.metaKey)) {
+      // Shift or Ctrl click adds or removes a layer from the selection.
+      const cur = this.multi.length ? this.multi : this.selected >= 0 ? [this.selected] : [];
+      const next = cur.includes(index) ? cur.filter((i) => i !== index) : [...cur, index];
+      this._setMulti(next);
+      this._select(next.includes(index) ? index : (next[next.length - 1] ?? -1));
+      return;
+    }
+    if (mode === "move" && !this.multi.includes(index)) {
+      const g = this.layers[index]?.group;
+      // Clicking a grouped layer picks the whole group; Alt picks just that layer.
+      this._setMulti(g && !e.altKey ? this.layers.flatMap((l, i) => (l.group === g ? [i] : [])) : []);
+    }
     this._select(index);
     (this.renderRoot.querySelector(".overlay") as HTMLElement)?.focus();
     const layer = this.layers[index];
     if (!layer || layer.locked) return;
     (this.renderRoot.querySelector(".overlay") as HTMLElement).setPointerCapture(e.pointerId);
-    this._drag = { index, mode, startX: e.clientX, startY: e.clientY, rect: { ...this.rects[index] }, layer: { ...layer }, pointerId: e.pointerId };
+    const others = mode === "move"
+      ? this.multi
+          .filter((i) => i !== index && this.layers[i] && !this.layers[i].locked && this.rects[i]?.width)
+          .map((i) => ({ index: i, rect: { ...this.rects[i] }, layer: { ...this.layers[i] } }))
+      : [];
+    this._drag = { index, mode, startX: e.clientX, startY: e.clientY, rect: { ...this.rects[index] }, layer: { ...layer }, pointerId: e.pointerId, others };
   }
 
   private _move = (e: PointerEvent) => {
@@ -92,8 +122,9 @@ export class LayerCardOverlay extends LitElement {
       if (!e.altKey) {
         const xs = [0, W / 2, W];
         const ys = [0, H / 2, H];
+        const moving = new Set([d.index, ...d.others.map((o) => o.index)]);
         this.rects.forEach((o, i) => {
-          if (i === d.index || !o.width) return;
+          if (moving.has(i) || !o.width) return;
           xs.push(o.left, o.left + o.width / 2, o.left + o.width);
           ys.push(o.top, o.top + o.height / 2, o.top + o.height);
         });
@@ -104,6 +135,14 @@ export class LayerCardOverlay extends LitElement {
       } else this._guides = { x: [], y: [] };
       patch.x = fromPx(left, W, l.x);
       patch.y = fromPx(top, H, l.y);
+      const mx = left - r.left;
+      const my = top - r.top;
+      const more = d.others.map((o) => ({
+        index: o.index,
+        patch: this._strip(o.index, { x: fromPx(o.rect.left + mx, W, o.layer.x), y: fromPx(o.rect.top + my, H, o.layer.y) }),
+      }));
+      this._emit("lc-patch", { index: d.index, patch, commit: false, more });
+      return;
     } else if (d.mode === "rotate") {
       const o = (this.renderRoot.querySelector(".overlay") as HTMLElement).getBoundingClientRect();
       const cx = o.left + (r.left + r.width / 2) * s;
@@ -144,8 +183,17 @@ export class LayerCardOverlay extends LitElement {
     if (!d || e.pointerId !== d.pointerId) return;
     this._drag = undefined;
     this._guides = { x: [], y: [] };
-    this._emit("lc-patch", { index: d.index, patch: {}, commit: true });
+    this._emit("lc-patch", { index: d.index, patch: {}, commit: true, more: d.others.map((o) => ({ index: o.index, patch: {} })) });
   };
+
+  /** Drops settings that follow an entity from a patch. */
+  private _strip(index: number, patch: Partial<LayerSettings>): Partial<LayerSettings> {
+    const bound = this.layers[index]?._bound;
+    if (!bound?.length) return patch;
+    const out: Record<string, unknown> = { ...patch };
+    for (const k of bound) delete out[k];
+    return out as Partial<LayerSettings>;
+  }
 
   /** Arrow keys nudge the selected layer by 1 (Shift: 10) in its own unit. */
   private _key = (e: KeyboardEvent) => {
@@ -159,16 +207,17 @@ export class LayerCardOverlay extends LitElement {
       const out = Number((n + by).toFixed(1));
       return typeof v === "string" ? `${out}%` : out;
     };
-    const map: Record<string, Partial<LayerSettings>> = {
-      ArrowLeft: { x: nudge(l.x, -step) },
-      ArrowRight: { x: nudge(l.x, step) },
-      ArrowUp: { y: nudge(l.y, -step) },
-      ArrowDown: { y: nudge(l.y, step) },
-    };
-    if (!map[e.key]) return;
+    const dir: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    const d = dir[e.key];
+    if (!d) return;
     e.preventDefault();
     e.stopPropagation();
-    this._emit("lc-patch", { index: i, patch: map[e.key], commit: true });
+    const patchFor = (ly: OverlayLayer): Partial<LayerSettings> =>
+      d[0] ? { x: nudge(ly.x, d[0] * step) } : { y: nudge(ly.y, d[1] * step) };
+    const more = this.multi
+      .filter((j) => j !== i && this.layers[j] && !this.layers[j].locked)
+      .map((j) => ({ index: j, patch: this._strip(j, patchFor(this.layers[j])) }));
+    this._emit("lc-patch", { index: i, patch: patchFor(l), commit: true, more });
   };
 
   protected render() {
@@ -181,14 +230,17 @@ export class LayerCardOverlay extends LitElement {
       @pointerup=${this._up}
       @pointercancel=${this._up}
       @keydown=${this._key}
-      @pointerdown=${() => this._select(-1)}
+      @pointerdown=${() => {
+        this._setMulti([]);
+        this._select(-1);
+      }}
     >
       ${this.layers.map((l, i) => {
         const r = this.rects[i];
         if (!r || !r.width) return nothing;
         const sel = i === this.selected;
         return html`<div
-          class="box ${sel ? "selected" : ""} ${l.locked ? "locked" : ""}"
+          class="box ${sel ? "selected" : ""} ${this.multi.includes(i) ? "multi" : ""} ${l.locked ? "locked" : ""}"
           style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;z-index:${i + 1};transform:rotate(${Number(l.rotation ?? 0)}deg)"
           title=${l.name ?? l.card.type}
           @pointerdown=${(e: PointerEvent) => this._start(e, i, "move")}
@@ -233,6 +285,9 @@ export class LayerCardOverlay extends LitElement {
     .box.locked {
       cursor: default;
       border-style: dotted;
+    }
+    .box.multi {
+      border: calc(2px * var(--inv, 1)) dashed var(--lc-accent);
     }
     .box.selected {
       border: calc(2px * var(--inv, 1)) solid var(--lc-accent);

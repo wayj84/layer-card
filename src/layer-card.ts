@@ -13,7 +13,7 @@ import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.11.0";
+export const CARD_VERSION = "0.12.0";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -60,6 +60,7 @@ export class LayerCard extends LitElement {
     _editMode: { state: true },
     _editing: { state: true },
     _selected: { state: true },
+    _multi: { state: true },
     _rects: { state: true },
     _scale: { state: true },
     _canvasH: { state: true },
@@ -80,6 +81,7 @@ export class LayerCard extends LitElement {
   /** True when this is the preview beside an open Layer Card editor: shows drag handles. */
   private _editing = false;
   private _selected = -1;
+  private _multi: number[] = [];
   private _rects: Rect[] = [];
   private _scale = 1;
   private _canvasH = 0;
@@ -157,6 +159,7 @@ export class LayerCard extends LitElement {
     this._listenMedia();
     const b = bus();
     b.addEventListener("select", this._onBusSelect);
+    b.addEventListener("multi", this._onBusMulti);
     b.addEventListener("state", this._onBusState);
     this._checkEditing();
   }
@@ -173,6 +176,7 @@ export class LayerCard extends LitElement {
     this._unlistenMedia();
     const b = bus();
     b.removeEventListener("select", this._onBusSelect);
+    b.removeEventListener("multi", this._onBusMulti);
     b.removeEventListener("state", this._onBusState);
     this._stopEditTimer();
   }
@@ -182,6 +186,19 @@ export class LayerCard extends LitElement {
   private _onBusSelect = (e: Event): void => {
     if (!this._editing) return;
     this._selected = (e as CustomEvent<number>).detail;
+  };
+
+  private _onBusMulti = (e: Event): void => {
+    if (!this._editing) return;
+    this._multi = (e as CustomEvent<number[]>).detail ?? [];
+  };
+
+  private _onOverlayMulti = (e: Event): void => {
+    e.stopPropagation();
+    const m = (e as CustomEvent<number[]>).detail;
+    this._multi = m;
+    bus().multi = m;
+    emit("multi", m);
   };
 
   private _onBusState = (): void => {
@@ -211,6 +228,7 @@ export class LayerCard extends LitElement {
       this._editing = on;
       if (on) {
         this._selected = b.selected;
+        this._multi = b.multi;
         this._editTimer = window.setInterval(() => this._measureEdit(), 300);
       } else {
         this._stopEditTimer();
@@ -303,9 +321,10 @@ export class LayerCard extends LitElement {
     e.stopPropagation();
     const d = (e as CustomEvent<PatchDetail>).detail;
     if (!this._config) return;
-    if (Object.keys(d.patch).length) {
+    const changes = [{ index: d.index, patch: d.patch }, ...(d.more ?? [])].filter((c) => Object.keys(c.patch).length && this._config!.layers[c.index]);
+    if (changes.length) {
       const layers = [...this._config.layers];
-      layers[d.index] = { ...layers[d.index], ...d.patch };
+      for (const c of changes) layers[c.index] = { ...layers[c.index], ...c.patch };
       this._config = { ...this._config, layers };
       bus().configJson = JSON.stringify(this._config);
       this._recompute(true);
@@ -515,6 +534,8 @@ export class LayerCard extends LitElement {
               .H=${this._canvasH}
               .scale=${this._scale}
               .selected=${this._selected}
+              .multi=${this._multi}
+              @lc-multi=${this._onOverlayMulti}
               @lc-patch=${this._onOverlayPatch}
               @lc-select=${this._onOverlaySelect}
             ></layer-card-overlay>`

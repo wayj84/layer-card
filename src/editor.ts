@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 import { bus, emit, type PatchDetail } from "./bus";
-import { convertUnit, moveItem, unitOf, type Unit } from "./geometry";
+import { alignRects, convertUnit, distributeRects, fromPx, moveItem, unitOf, type AlignMode, type Unit } from "./geometry";
 import { PRESETS, presetSize } from "./presets";
 import { openExpanded } from "./expand";
 import { ANIMATIONS } from "./style";
@@ -29,6 +29,7 @@ export class LayerCardEditor extends LitElement {
     lovelace: { attribute: false },
     _config: { state: true },
     _selected: { state: true },
+    _multi: { state: true },
     _panel: { state: true },
     _haReady: { state: true },
     _pickerReady: { state: true },
@@ -44,6 +45,7 @@ export class LayerCardEditor extends LitElement {
   private _hass?: Hass;
   private _config?: LayerCardConfig;
   private _selected = -1;
+  private _multi: number[] = [];
   private _panel: "settings" | "card" | "picker" = "settings";
   private _haReady = false;
   private _pickerReady = false;
@@ -149,6 +151,7 @@ export class LayerCardEditor extends LitElement {
     b.customWidth = this._customWidth;
     b.addEventListener("patch", this._onBusPatch);
     b.addEventListener("select", this._onBusSelect);
+    b.addEventListener("multi", this._onBusMulti);
     b.addEventListener("measured", this._onBusMeasured);
     this._detectDashWidth();
     this._timer = window.setInterval(() => this._detectDashWidth(), 2000);
@@ -165,6 +168,7 @@ export class LayerCardEditor extends LitElement {
     }
     b.removeEventListener("patch", this._onBusPatch);
     b.removeEventListener("select", this._onBusSelect);
+    b.removeEventListener("multi", this._onBusMulti);
     b.removeEventListener("measured", this._onBusMeasured);
     if (this._timer) window.clearInterval(this._timer);
     window.removeEventListener("keydown", this._onKey, true);
@@ -182,8 +186,12 @@ export class LayerCardEditor extends LitElement {
   private _onBusPatch = (e: Event): void => {
     const d = (e as CustomEvent<PatchDetail>).detail;
     if (!this._config || !this._layers[d.index]) return;
-    if (Object.keys(d.patch).length) this._patchLayer(d.index, d.patch, d.commit);
-    else if (d.commit) this._fireChanged(this._config);
+    const changes = [{ index: d.index, patch: d.patch }, ...(d.more ?? [])].filter((c) => Object.keys(c.patch).length && this._layers[c.index]);
+    if (changes.length) {
+      const layers = [...this._layers];
+      for (const c of changes) layers[c.index] = clean({ ...layers[c.index], ...c.patch });
+      this._setLayers(layers, d.commit);
+    } else if (d.commit) this._fireChanged(this._config);
   };
 
   private _onBusSelect = (e: Event): void => {
@@ -193,6 +201,69 @@ export class LayerCardEditor extends LitElement {
       if (this._panel === "picker") this._panel = "settings";
     }
   };
+
+  private _onBusMulti = (e: Event): void => {
+    this._multi = (e as CustomEvent<number[]>).detail ?? [];
+  };
+
+  private _setMulti(m: number[]): void {
+    const next = m.length > 1 ? [...new Set(m)].sort((a, b) => a - b) : [];
+    this._multi = next;
+    bus().multi = next;
+    emit("multi", next);
+  }
+
+  /** Lines the selected layers up, or spreads them out evenly, keeping each value in its own unit. */
+  private _arrange(how: AlignMode | "dist-x" | "dist-y"): void {
+    const b = bus();
+    const idx = this._multi.filter((i) => this._layers[i] && !this._layers[i].locked && b.rects[i]?.width);
+    if (idx.length < 2) return;
+    const rects = idx.map((i) => b.rects[i]);
+    const out = how === "dist-x" ? distributeRects(rects, "x") : how === "dist-y" ? distributeRects(rects, "y") : alignRects(rects, how);
+    const layers = [...this._layers];
+    idx.forEach((i, k) => {
+      const l = layers[i];
+      const patch: Partial<LayerConfig> = {};
+      if (out[k].left !== rects[k].left && !isBinding(l.x)) patch.x = fromPx(out[k].left, b.canvas.width, l.x as LayerConfig["x"] & (string | number));
+      if (out[k].top !== rects[k].top && !isBinding(l.y)) patch.y = fromPx(out[k].top, b.canvas.height, l.y as LayerConfig["y"] & (string | number));
+      layers[i] = { ...l, ...patch };
+    });
+    this._setLayers(layers);
+  }
+
+  private _group(): void {
+    const used = new Set(this._layers.map((l) => l.group).filter(Boolean));
+    let n = 1;
+    while (used.has(`Group ${n}`)) n++;
+    const name = `Group ${n}`;
+    this._setLayers(this._layers.map((l, i) => (this._multi.includes(i) ? { ...l, group: name } : l)));
+  }
+
+  private _ungroup(): void {
+    const sel = this._multi.length ? this._multi : [this._selected];
+    const groups = new Set(sel.map((i) => this._layers[i]?.group).filter(Boolean));
+    this._setLayers(this._layers.map((l) => (l.group && groups.has(l.group) ? clean({ ...l, group: undefined }) : l)));
+  }
+
+  private _renderArrange(): TemplateResult {
+    const m = this._multi;
+    const anyGroup = (m.length ? m : [this._selected]).some((i) => this._layers[i]?.group);
+    if (m.length < 2 && !anyGroup) return html``;
+    const btn = (how: AlignMode | "dist-x" | "dist-y", icon: string, title: string, need = 2) =>
+      html`<button title=${title} ?disabled=${m.length < need} @click=${() => this._arrange(how)}>${icon}</button>`;
+    return html`<div class="arrange">
+      ${m.length >= 2 ? html`<div class="muted">${m.length} layers selected</div>` : nothing}
+      <div class="arrange-row">
+        ${btn("left", "⇤", "Align left edges")}${btn("hcenter", "↔", "Align centres across")}${btn("right", "⇥", "Align right edges")}
+        ${btn("top", "⤒", "Align top edges")}${btn("vcenter", "↕", "Align middles")}${btn("bottom", "⤓", "Align bottom edges")}
+        ${btn("dist-x", "⋯", "Spread out evenly across", 3)}${btn("dist-y", "⋮", "Spread out evenly down", 3)}
+      </div>
+      <div class="arrange-row">
+        ${m.length >= 2 ? html`<button @click=${() => this._group()}>Group</button>` : nothing}
+        ${anyGroup ? html`<button @click=${() => this._ungroup()}>Ungroup</button>` : nothing}
+      </div>
+    </div>`;
+  }
 
   private _onBusMeasured = (): void => {
     this._measured++;
@@ -288,6 +359,7 @@ export class LayerCardEditor extends LitElement {
   // ---------- layer list actions ----------
 
   private _addLayer(): void {
+    if (this._multi.length) this._setMulti([]);
     const layers = [
       ...this._layers,
       { name: `Layer ${this._layers.length + 1}`, card: { type: "markdown", content: "New layer" }, x: 10, y: 10, width: 40, height: "auto" } as LayerConfig,
@@ -298,6 +370,7 @@ export class LayerCardEditor extends LitElement {
   }
 
   private _duplicate(i: number): void {
+    if (this._multi.length) this._setMulti([]);
     const copy = JSON.parse(JSON.stringify(this._layers[i])) as LayerConfig;
     copy.name = `${copy.name ?? "Layer"} copy`;
     const layers = [...this._layers];
@@ -307,12 +380,15 @@ export class LayerCardEditor extends LitElement {
   }
 
   private _delete(i: number): void {
-    const layers = this._layers.filter((_, j) => j !== i);
+    const gone = this._multi.length ? this._multi : [i];
+    if (this._multi.length) this._setMulti([]);
+    const layers = this._layers.filter((_, j) => !gone.includes(j));
     this._setLayers(layers);
     this._select(Math.min(i, layers.length - 1));
   }
 
   private _move(from: number, to: number): void {
+    if (this._multi.length) this._setMulti([]);
     if (to < 0 || to >= this._layers.length || from === to) return;
     this._setLayers(moveItem(this._layers, from, to));
     this._select(to);
@@ -475,7 +551,7 @@ export class LayerCardEditor extends LitElement {
           ${order.map((i) => {
             const l = this._layers[i];
             return html`<div
-              class="layer-row ${i === sel ? "selected" : ""}"
+              class="layer-row ${i === sel ? "selected" : ""} ${this._multi.includes(i) && i !== sel ? "multi" : ""}"
               draggable="true"
               @dragstart=${() => (this._dragRow = i)}
               @dragover=${(e: DragEvent) => e.preventDefault()}
@@ -484,13 +560,22 @@ export class LayerCardEditor extends LitElement {
                 if (this._dragRow !== undefined) this._move(this._dragRow, i);
                 this._dragRow = undefined;
               }}
-              @click=${() => {
-                this._select(i);
+              @click=${(e: MouseEvent) => {
+                if (e.shiftKey || e.ctrlKey || e.metaKey) {
+                  const cur = this._multi.length ? this._multi : sel >= 0 ? [sel] : [];
+                  const next = cur.includes(i) ? cur.filter((j) => j !== i) : [...cur, i];
+                  this._setMulti(next);
+                  this._select(next.includes(i) ? i : (next[next.length - 1] ?? -1));
+                } else {
+                  this._setMulti(l.group && !e.altKey ? this._layers.flatMap((x, j) => (x.group === l.group ? [j] : [])) : []);
+                  this._select(i);
+                }
                 if (this._panel === "picker") this._panel = "settings";
               }}
             >
               <span class="grip" title="Drag to reorder">⋮⋮</span>
               <span class="name ${l.hidden ? "dim" : ""}">${l.name ?? l.card.type}</span>
+              ${l.group ? html`<span class="group-tag" title="Group">${l.group}</span>` : nothing}
               <button class="icon ${l.hidden ? "off" : ""}" title=${l.hidden ? "Show" : "Hide"}
                 @click=${(e: Event) => { e.stopPropagation(); this._patchLayer(i, { hidden: l.hidden ? undefined : true }); }}>
                 ${l.hidden ? "◌" : "◉"}
@@ -510,6 +595,8 @@ export class LayerCardEditor extends LitElement {
           <button ?disabled=${sel <= 0} @click=${() => this._move(sel, sel - 1)} title="Send backward">↓</button>
           <button class="danger" ?disabled=${sel < 0} @click=${() => this._delete(sel)}>Delete</button>
         </div>
+        ${this._renderArrange()}
+        <div class="muted small-hint">Shift or Ctrl click to select several layers.</div>
       </div>
     `;
   }
@@ -851,6 +938,13 @@ export class LayerCardEditor extends LitElement {
       <div class="section">
         <label>Name <input type="text" .value=${l.name ?? ""}
           @change=${(e: Event) => this._patchLayer(i, { name: (e.target as HTMLInputElement).value || undefined })} /></label>
+        ${l.group
+          ? html`<label>Group <input type="text" .value=${l.group} @change=${(e: Event) => {
+              const v = (e.target as HTMLInputElement).value.trim();
+              const old = l.group;
+              this._setLayers(this._layers.map((x) => (x.group === old ? clean({ ...x, group: v || undefined }) : x)));
+            }} /></label>`
+          : nothing}
       </div>
       <div class="section grid2">
         ${this._lengthField(i, l, "x", "X")}
@@ -1311,6 +1405,14 @@ export class LayerCardEditor extends LitElement {
       padding: 0 4px;
       opacity: 0.55;
     }
+    label.len {
+      position: relative;
+    }
+    label.len .link-btn {
+      position: absolute;
+      right: 0;
+      top: 0;
+    }
     .link-btn:hover {
       opacity: 1;
     }
@@ -1347,6 +1449,37 @@ export class LayerCardEditor extends LitElement {
       width: 100%;
       box-sizing: border-box;
       font-family: monospace;
+    }
+    .layer-row.multi {
+      background: rgba(3, 169, 244, 0.12);
+    }
+    .group-tag {
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 8px;
+      background: var(--secondary-background-color, #eee);
+      color: var(--secondary-text-color);
+      white-space: nowrap;
+    }
+    .arrange {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .arrange-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .arrange-row button {
+      min-width: 32px;
+      padding: 4px 8px;
+      cursor: pointer;
+    }
+    .small-hint {
+      font-size: 11px;
+      margin-top: 6px;
     }
     .design-size {
       flex: 1 1 100%;

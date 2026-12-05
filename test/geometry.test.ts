@@ -52,3 +52,21 @@ describe("angleFrom and moveItem", () => {
     expect(moveItem(["a", "b", "c"], 2, 0)).toEqual(["c", "a", "b"]);
   });
 });
+
+import { alignRects, distributeRects } from "../src/geometry";
+describe("align and distribute", () => {
+  const rs = [
+    { left: 0, top: 0, width: 10, height: 10 },
+    { left: 50, top: 20, width: 20, height: 10 },
+    { left: 100, top: 40, width: 10, height: 30 },
+  ];
+  it("aligns", () => {
+    expect(alignRects(rs, "right").map((r) => r.left)).toEqual([100, 90, 100]);
+    expect(alignRects(rs, "vcenter").map((r) => r.top)).toEqual([30, 30, 20]);
+    expect(alignRects(rs, "hcenter").map((r) => r.left)).toEqual([50, 45, 50]);
+  });
+  it("distributes with equal gaps", () => {
+    const d = distributeRects([rs[2], rs[0], { ...rs[1], left: 20 }], "x");
+    expect(d.map((r) => r.left)).toEqual([100, 0, 45]);
+  });
+});

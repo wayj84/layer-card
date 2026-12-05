@@ -116,6 +116,8 @@ export interface LayerConfig extends LayerSettings {
   name?: string;
   card: Record<string, unknown> & { type: string };
   locked?: boolean;
+  /** Layers with the same group name are selected and moved together. */
+  group?: string;
   visibility?: Condition[];
   overrides?: Override[];
 }

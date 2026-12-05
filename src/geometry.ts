@@ -102,3 +102,43 @@ export function moveItem<T>(list: T[], from: number, to: number): T[] {
   out.splice(Math.max(0, Math.min(out.length, to)), 0, it);
   return out;
 }
+
+export type AlignMode = "left" | "hcenter" | "right" | "top" | "vcenter" | "bottom";
+
+/** New positions that line the rects up along one edge or centre of their combined bounds. */
+export function alignRects(rects: Rect[], mode: AlignMode): Rect[] {
+  if (!rects.length) return rects;
+  const minL = Math.min(...rects.map((r) => r.left));
+  const maxR = Math.max(...rects.map((r) => r.left + r.width));
+  const minT = Math.min(...rects.map((r) => r.top));
+  const maxB = Math.max(...rects.map((r) => r.top + r.height));
+  return rects.map((r) => {
+    switch (mode) {
+      case "left": return { ...r, left: minL };
+      case "right": return { ...r, left: maxR - r.width };
+      case "hcenter": return { ...r, left: (minL + maxR) / 2 - r.width / 2 };
+      case "top": return { ...r, top: minT };
+      case "bottom": return { ...r, top: maxB - r.height };
+      case "vcenter": return { ...r, top: (minT + maxB) / 2 - r.height / 2 };
+    }
+  });
+}
+
+/** Spreads the rects out so the gaps between them are equal; the outermost two stay put. */
+export function distributeRects(rects: Rect[], axis: "x" | "y"): Rect[] {
+  if (rects.length < 3) return rects;
+  const pos = axis === "x" ? "left" : "top";
+  const size = axis === "x" ? "width" : "height";
+  const order = rects.map((r, i) => ({ r, i })).sort((a, b) => a.r[pos] - b.r[pos]);
+  const first = order[0].r;
+  const last = order[order.length - 1].r;
+  const total = order.reduce((n, o) => n + o.r[size], 0);
+  const gap = (last[pos] + last[size] - first[pos] - total) / (order.length - 1);
+  const out = [...rects];
+  let at = first[pos];
+  for (const o of order) {
+    out[o.i] = { ...o.r, [pos]: at };
+    at += o.r[size] + gap;
+  }
+  return out;
+}

@@ -14,6 +14,8 @@ export interface EditBus extends EventTarget {
   /** Config JSON when the editor opened, to find the same card on the dashboard. */
   origJson?: string;
   selected: number;
+  /** Every selected layer, the primary one included, when more than one is selected. */
+  multi: number[];
   /** Width of this card on the dashboard behind the dialog, 0 if not found. */
   dashWidth: number;
   /** Width mode chosen in the editor. */
@@ -29,6 +31,8 @@ export interface PatchDetail {
   patch: Partial<LayerSettings>;
   /** false while dragging; true once, when the drag ends. */
   commit: boolean;
+  /** More layers changed by the same action, such as the rest of a multi-selection being dragged. */
+  more?: { index: number; patch: Partial<LayerSettings> }[];
 }
 
 export function bus(): EditBus {
@@ -37,6 +41,7 @@ export function bus(): EditBus {
     const t = new EventTarget() as EditBus;
     t.active = 0;
     t.selected = -1;
+    t.multi = [];
     t.dashWidth = 0;
     t.widthMode = "auto";
     t.customWidth = 1200;
@@ -47,6 +52,6 @@ export function bus(): EditBus {
   return w.__layerCardBus;
 }
 
-export function emit(type: "patch" | "select" | "state" | "measured", detail?: unknown): void {
+export function emit(type: "patch" | "select" | "multi" | "state" | "measured", detail?: unknown): void {
   bus().dispatchEvent(new CustomEvent(type, { detail }));
 }
