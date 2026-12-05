@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 import { bus, emit, type PatchDetail } from "./bus";
 import { convertUnit, moveItem, unitOf, type Unit } from "./geometry";
 import { PRESETS, presetSize } from "./presets";
+import { openExpanded } from "./expand";
 import type { Condition, Hass, LayerCardConfig, LayerConfig, LayerSettings, Override } from "./types";
 import { EFFECTS, layerEffects, newEffect, param, type Effect, type EffectType, type ParamDef } from "./effects";
 
@@ -259,6 +260,7 @@ export class LayerCardEditor extends LitElement {
       <div class="editor">
         ${this._renderCardSettings()}
         ${this._config.design ? nothing : this._renderWidthControl()}
+        <button class="big-view" @click=${() => openExpanded(this.hass)}>⤢ Open big editing view</button>
         <div class="hint">
           Drag layers in the preview: drag to move, corners resize (Shift keeps the shape), the round handle rotates
           (Shift snaps to 15°), Alt turns snapping off, arrow keys nudge.
@@ -1013,6 +1015,18 @@ export class LayerCardEditor extends LitElement {
     }
     .card-settings label {
       flex: 1 1 120px;
+    }
+    .big-view {
+      display: block;
+      width: 100%;
+      margin: 8px 0;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid var(--primary-color, #03a9f4);
+      background: transparent;
+      color: var(--primary-color, #03a9f4);
+      font: 500 14px var(--ha-font-family-body, sans-serif);
+      cursor: pointer;
     }
     .design-size {
       flex: 1 1 100%;

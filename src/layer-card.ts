@@ -3,6 +3,7 @@ import { effectSvg, isSvgEffect } from "./effects";
 import { collectMediaQueries, hasTimeCondition, type MediaMatcher } from "./conditions";
 import "./editor";
 import "./overlay";
+import { closeExpanded, isExpandedOpen, openExpanded, setExpandedHass } from "./expand";
 import { bus, emit, type PatchDetail } from "./bus";
 import { fitScale } from "./presets";
 import type { Rect } from "./geometry";
@@ -10,7 +11,7 @@ import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.7.0";
+export const CARD_VERSION = "0.8.0";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -50,6 +51,7 @@ export function validateConfig(config: unknown): LayerCardConfig {
 export class LayerCard extends LitElement {
   static properties = {
     preview: { type: Boolean, reflect: true },
+    expanded: { type: Boolean, reflect: true },
     _config: { state: true },
     _views: { state: true },
     _size: { state: true },
@@ -62,6 +64,8 @@ export class LayerCard extends LitElement {
   };
 
   preview = false;
+  /** True for the copy shown in the big editing view. */
+  expanded = false;
   private _config?: LayerCardConfig;
   private _hass?: Hass;
   private _views: LayerView[] = [];
@@ -79,6 +83,7 @@ export class LayerCard extends LitElement {
   private _canvasH = 0;
   private _layoutW = 0;
   private _offsetX = 0;
+  private _expandBaseW = 0;
   private _hostRo?: ResizeObserver;
   private _editTimer?: number;
 
@@ -118,6 +123,7 @@ export class LayerCard extends LitElement {
   set hass(hass: Hass) {
     this._hass = hass;
     this._checkEditMode();
+    if (this._editing && !this.expanded && isExpandedOpen()) setExpandedHass(hass);
     for (const s of this._slots) if (s.el) s.el.hass = hass;
     this._recompute(false);
   }
@@ -177,6 +183,20 @@ export class LayerCard extends LitElement {
   };
 
   private _onBusState = (): void => {
+    if (this.expanded) {
+      const b = bus();
+      if (b.active === 0) {
+        closeExpanded();
+        return;
+      }
+      if (b.configJson && b.configJson !== JSON.stringify(this._config)) {
+        try {
+          this.setConfig(JSON.parse(b.configJson));
+        } catch {
+          /* keep the last good config */
+        }
+      }
+    }
     this._checkEditing();
     if (this._editing) this._measureEdit();
   };
@@ -227,7 +247,19 @@ export class LayerCard extends LitElement {
     let layoutW = 0;
     let scale = 1;
     let offsetX = 0;
-    if (c.design && c.design.width > 0 && c.design.height > 0) {
+    if (this.expanded) {
+      // Big editing view: lay out at the design (or dashboard) width and scale to fill the dialog.
+      const box = this.parentElement;
+      const boxW = box?.clientWidth ? box.clientWidth - 48 : hostW;
+      const boxH = box?.clientHeight ? box.clientHeight - 48 : this._availHeight();
+      const hasDesign = !!(c.design && c.design.width > 0 && c.design.height > 0);
+      layoutW = hasDesign ? c.design!.width : this._wantedWidth() || this._expandBaseW || bus().canvas.width || boxW;
+      if (!this._expandBaseW) this._expandBaseW = layoutW;
+      const h = hasDesign ? c.design!.height : this._canvasH;
+      scale = Math.min(boxW / layoutW, h > 0 ? boxH / h : Infinity);
+      if (!isFinite(scale) || scale <= 0) scale = 1;
+      offsetX = Math.max(0, (hostW - layoutW * scale) / 2);
+    } else if (c.design && c.design.width > 0 && c.design.height > 0) {
       layoutW = c.design.width;
       scale = fitScale(c.design, hostW, this._availHeight(), c.fit ?? "width");
       offsetX = Math.max(0, (hostW - c.design.width * scale) / 2);
@@ -241,17 +273,17 @@ export class LayerCard extends LitElement {
     if (layoutW !== this._layoutW) this._layoutW = layoutW;
     if (Math.abs(scale - this._scale) > 0.0005) this._scale = scale;
     if (Math.abs(offsetX - this._offsetX) > 0.5) this._offsetX = offsetX;
-    const canvas = this.renderRoot.querySelector(".canvas") as HTMLElement | null;
+    const canvas = this.renderRoot?.querySelector(".canvas") as HTMLElement | null;
     if (canvas && canvas.clientHeight !== this._canvasH) this._canvasH = canvas.clientHeight;
   };
 
   private _measureEdit(): void {
     if (!this._editing) return;
-    const canvas = this.renderRoot.querySelector(".canvas") as HTMLElement | null;
+    const canvas = this.renderRoot?.querySelector(".canvas") as HTMLElement | null;
     if (!canvas) return;
     this._layout();
     const rects = (this._config?.layers ?? []).map((_, i) => {
-      const el = this.renderRoot.querySelector(`.layer[data-layer="${i}"]`) as HTMLElement | null;
+      const el = this.renderRoot?.querySelector(`.layer[data-layer="${i}"]`) as HTMLElement | null;
       if (!el || el.style.display === "none") return { left: 0, top: 0, width: 0, height: 0 };
       return { left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight };
     });
@@ -401,7 +433,7 @@ export class LayerCard extends LitElement {
 
   protected updated(changed: PropertyValues): void {
     if (!this._sizeRo) {
-      const canvas = this.renderRoot.querySelector(".canvas");
+      const canvas = this.renderRoot?.querySelector(".canvas");
       if (canvas) {
         this._sizeRo = new ResizeObserver(([e]) => {
           const w = Math.round(e.contentRect.width);
@@ -465,7 +497,7 @@ export class LayerCard extends LitElement {
           ? html`<layer-card-overlay
               .layers=${c.layers}
               .rects=${this._rects}
-              .W=${this._rects.length ? (this.renderRoot.querySelector(".canvas") as HTMLElement | null)?.clientWidth ?? 0 : 0}
+              .W=${this._rects.length ? (this.renderRoot?.querySelector(".canvas") as HTMLElement | null)?.clientWidth ?? 0 : 0}
               .H=${this._canvasH}
               .scale=${this._scale}
               .selected=${this._selected}
@@ -474,6 +506,11 @@ export class LayerCard extends LitElement {
             ></layer-card-overlay>`
           : nothing}
         </div>
+        ${this._editing && !this.expanded
+          ? html`<button class="expand-btn" title="Open the big editing view" @click=${() => openExpanded(this._hass)}>
+              ⤢ Big view
+            </button>`
+          : nothing}
       </ha-card>
     `;
   }
@@ -489,6 +526,24 @@ export class LayerCard extends LitElement {
     }
     ha-card.editing {
       overflow: visible;
+      position: relative;
+    }
+    .expand-btn {
+      position: absolute;
+      top: -14px;
+      right: 8px;
+      z-index: 10001;
+      padding: 3px 10px;
+      border-radius: 12px;
+      border: none;
+      font: 500 12px var(--ha-font-family-body, sans-serif);
+      background: var(--primary-color, #03a9f4);
+      color: var(--text-primary-color, #fff);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+      cursor: pointer;
+    }
+    :host([expanded]) ha-card {
+      box-shadow: 0 6px 30px rgba(0, 0, 0, 0.35);
     }
     .scaler {
       position: relative;

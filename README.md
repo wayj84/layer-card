@@ -27,6 +27,9 @@ Add the card from the card picker (search for **Layer Card**). You arrange layer
 - **Card tab:** Home Assistant's own editor for the layer's card. **Change card** opens the card picker.
 - **Dashboard edit mode:** the card shows its size in px in the corner.
 
+
+Press **⤢ Big view** on the preview (or **Open big editing view** in the editor) for a large editing window. It edits the same card, so changes show up in the editor and the small preview straight away. Press **Done** or Esc to close it.
+
 ## Example
 
 ```yaml
