@@ -21,6 +21,7 @@ A Home Assistant dashboard card that stacks other cards on top of each other as 
 Add the card from the card picker (search for **Layer Card**). The editor shows:
 
 - **Canvas:** drag a layer to move it, drag the corner and edge handles to resize (Shift keeps the shape), drag the round handle to rotate (Shift snaps to 15°). Layers snap to the canvas edges, its centre and other layers; hold Alt to turn snapping off. Arrow keys nudge the selected layer by 1 (Shift: 10).
+- **Preview at:** the canvas is laid out at the card's real width on your dashboard and shrunk to fit the editor, so layers look the same as on the dashboard. You can switch to the editor's width or a custom width.
 - **Layers panel:** top layer first. Drag rows to reorder, or use ↑ and ↓. Show or hide, lock or unlock, add, duplicate and delete layers.
 - **Layer tab:** position and size with a % or px switch, rotation, opacity, blur, backdrop blur, background, drop shadow, tap pass-through, visibility conditions, conditional overrides and extra CSS.
 - **Card tab:** Home Assistant's own editor for the layer's card. **Change card** opens the card picker.

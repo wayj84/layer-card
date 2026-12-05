@@ -57,6 +57,12 @@ export class LayerCardEditor extends LitElement {
     _panel: { state: true },
     _haReady: { state: true },
     _pickerReady: { state: true },
+    _scale: { state: true },
+    _dashWidth: { state: true },
+    _stageWidth: { state: true },
+    _contentH: { state: true },
+    _widthMode: { state: true },
+    _customWidth: { state: true },
   };
 
   lovelace?: unknown;
@@ -69,6 +75,15 @@ export class LayerCardEditor extends LitElement {
   private _panel: "settings" | "card" | "picker" = "settings";
   private _haReady = false;
   private _pickerReady = false;
+  /** How wide the editor renders the card before shrinking it to fit: the dashboard's width, the editor's, or a set px. */
+  private _widthMode: "auto" | "fit" | "custom" = "auto";
+  private _customWidth = 1200;
+  private _dashWidth = 0;
+  private _stageWidth = 0;
+  private _contentH = 0;
+  private _scale = 1;
+  private _origJson?: string;
+  private _tick = 0;
   private _drag?: DragState;
   private _dragRow?: number;
   private _preview?: PreviewCard;
@@ -86,6 +101,7 @@ export class LayerCardEditor extends LitElement {
 
   setConfig(config: LayerCardConfig): void {
     this._config = { ...config, layers: [...(config.layers ?? [])] };
+    if (this._origJson === undefined) this._origJson = JSON.stringify(config);
     if (this._selected >= this._config.layers.length) this._selected = this._config.layers.length - 1;
     this._updatePreview();
   }
@@ -173,13 +189,22 @@ export class LayerCardEditor extends LitElement {
 
   /** Reads each layer's real layout box from the preview card, so the overlay matches it exactly. */
   private _measure(): void {
-    const wrap = this.renderRoot.querySelector(".stage") as HTMLElement | null;
+    const stage = this.renderRoot.querySelector(".stage") as HTMLElement | null;
+    const wrap = this.renderRoot.querySelector(".scaler") as HTMLElement | null;
     const root = this._preview?.shadowRoot;
     const canvas = root?.querySelector(".canvas") as HTMLElement | null;
-    if (!wrap || !canvas) return;
+    if (!stage || !wrap || !canvas) return;
+    if (this._tick++ % 5 === 0) this._detectDashWidth();
+    const stageW = stage.clientWidth;
+    if (stageW && stageW !== this._stageWidth) this._stageWidth = stageW;
+    const scale = Math.min(1, stageW / this._designWidth()) || 1;
+    if (Math.abs(scale - this._scale) > 0.001) this._scale = scale;
+    const h = this._preview!.offsetHeight;
+    if (h !== this._contentH) this._contentH = h;
     const wr = wrap.getBoundingClientRect();
     const cr = canvas.getBoundingClientRect();
-    const c = { left: cr.left - wr.left, top: cr.top - wr.top, width: canvas.clientWidth, height: canvas.clientHeight };
+    const sc = this._scale;
+    const c = { left: (cr.left - wr.left) / sc, top: (cr.top - wr.top) / sc, width: canvas.clientWidth, height: canvas.clientHeight };
     const rects = this._layers.map((_, i) => {
       const el = root!.querySelector(`.layer[data-layer="${i}"]`) as HTMLElement | null;
       if (!el || el.style.display === "none") return { left: 0, top: 0, width: 0, height: 0 };
@@ -195,6 +220,39 @@ export class LayerCardEditor extends LitElement {
       this._ro = new ResizeObserver(() => this._measure());
       this._ro.observe(canvas);
     }
+  }
+
+  /** The px width the card is laid out at in the editor. */
+  private _designWidth(): number {
+    if (this._widthMode === "custom") return Math.max(100, this._customWidth);
+    if (this._widthMode === "auto" && this._dashWidth) return this._dashWidth;
+    return this._stageWidth || 400;
+  }
+
+  /**
+   * Finds this card on the dashboard behind the edit dialog and reads its width, so the editor can lay
+   * the layers out at the same size. Prefers the card whose config matches the one being edited.
+   */
+  private _detectDashWidth(): void {
+    const found: { el: HTMLElement; json: string; w: number }[] = [];
+    const walk = (root: Document | ShadowRoot) => {
+      root.querySelectorAll("*").forEach((el) => {
+        if (el.tagName === "LAYER-CARD" && el !== this._preview && !(el as PreviewCard).preview) {
+          const w = el.getBoundingClientRect().width;
+          const cfg = (el as unknown as { _config?: unknown })._config;
+          if (w > 0) found.push({ el: el as HTMLElement, json: JSON.stringify(cfg), w });
+        }
+        if (el.shadowRoot && el !== this) walk(el.shadowRoot);
+      });
+    };
+    try {
+      walk(document);
+    } catch {
+      return;
+    }
+    const match = found.find((f) => f.json === this._origJson) ?? (found.length === 1 ? found[0] : undefined);
+    const w = Math.round(match?.w ?? 0);
+    if (w !== this._dashWidth) this._dashWidth = w;
   }
 
   // ---------- canvas dragging ----------
@@ -224,8 +282,8 @@ export class LayerCardEditor extends LitElement {
   private _onPointerMove = (e: PointerEvent): void => {
     const d = this._drag;
     if (!d || e.pointerId !== d.pointerId) return;
-    const dx = e.clientX - d.startX;
-    const dy = e.clientY - d.startY;
+    const dx = (e.clientX - d.startX) / this._scale;
+    const dy = (e.clientY - d.startY) / this._scale;
     const r = d.rect;
     const l = d.layer;
     const patch: Partial<LayerSettings> = {};
@@ -241,7 +299,7 @@ export class LayerCardEditor extends LitElement {
           xs.push(o.left, o.left + o.width / 2, o.left + o.width);
           ys.push(o.top, o.top + o.height / 2, o.top + o.height);
         });
-        const s = snapRect({ left, top, width: r.width, height: r.height }, xs, ys, 6);
+        const s = snapRect({ left, top, width: r.width, height: r.height }, xs, ys, 6 / this._scale);
         left = s.left;
         top = s.top;
         this._guides = { x: s.guidesX, y: s.guidesY };
@@ -250,8 +308,8 @@ export class LayerCardEditor extends LitElement {
       patch.y = fromPx(top, d.H, l.y);
     } else if (d.mode === "rotate") {
       const overlay = (this.renderRoot.querySelector(".overlay") as HTMLElement).getBoundingClientRect();
-      const cx = overlay.left + r.left + r.width / 2;
-      const cy = overlay.top + r.top + r.height / 2;
+      const cx = overlay.left + (r.left + r.width / 2) * this._scale;
+      const cy = overlay.top + (r.top + r.height / 2) * this._scale;
       patch.rotation = angleFrom(cx, cy, e.clientX, e.clientY, e.shiftKey ? 15 : undefined);
     } else {
       let { left, top, width, height } = r;
@@ -357,9 +415,15 @@ export class LayerCardEditor extends LitElement {
     return html`
       <div class="editor">
         ${this._renderCardSettings()}
-        <div class="stage">
-          ${this._preview}
-          ${this._renderOverlay()}
+        ${this._renderWidthControl()}
+        <div class="stage" style="height:${Math.ceil(this._contentH * this._scale)}px">
+          <div
+            class="scaler"
+            style="width:${this._designWidth()}px;transform:scale(${this._scale});--inv:${1 / this._scale}"
+          >
+            ${this._preview}
+            ${this._renderOverlay()}
+          </div>
         </div>
         <div class="hint">
           Drag to move. Corners resize (Shift keeps the shape). Top handle rotates (Shift snaps to 15°). Alt turns
@@ -371,6 +435,39 @@ export class LayerCardEditor extends LitElement {
         </div>
       </div>
     `;
+  }
+
+  private _renderWidthControl(): TemplateResult {
+    const pct = Math.round(this._scale * 100);
+    const label =
+      this._widthMode === "auto"
+        ? this._dashWidth
+          ? `Dashboard width, ${this._dashWidth}px`
+          : "Dashboard width (card not found; using editor width)"
+        : this._widthMode === "fit"
+          ? `Editor width, ${this._stageWidth}px`
+          : `${this._customWidth}px`;
+    return html`<div class="row width-row">
+      <label class="inline">Preview at
+        <select .value=${this._widthMode} @change=${(e: Event) => {
+          this._widthMode = (e.target as HTMLSelectElement).value as typeof this._widthMode;
+          this._detectDashWidth();
+          requestAnimationFrame(() => this._measure());
+        }}>
+          <option value="auto">Dashboard width</option>
+          <option value="fit">Editor width</option>
+          <option value="custom">Custom width</option>
+        </select>
+      </label>
+      ${this._widthMode === "custom"
+        ? html`<input type="number" class="small" min="100" step="10" .value=${String(this._customWidth)}
+            @change=${(e: Event) => {
+              this._customWidth = Number((e.target as HTMLInputElement).value) || 1200;
+              requestAnimationFrame(() => this._measure());
+            }} /><span class="muted">px</span>`
+        : nothing}
+      <span class="muted">${label}, shown at ${pct}%</span>
+    </div>`;
   }
 
   private _renderCardSettings(): TemplateResult {
@@ -755,8 +852,33 @@ export class LayerCardEditor extends LitElement {
     .stage {
       position: relative;
       user-select: none;
+      overflow: hidden;
     }
-    .stage > layer-card {
+    .scaler {
+      position: absolute;
+      left: 0;
+      top: 0;
+      transform-origin: 0 0;
+    }
+    .scaler > layer-card {
+      display: block;
+      width: 100%;
+    }
+    .handle,
+    .rotate,
+    .tag {
+      scale: var(--inv, 1);
+    }
+    .width-row {
+      align-items: center;
+      margin-top: 0;
+    }
+    label.inline {
+      flex-direction: row;
+      align-items: center;
+      gap: 6px;
+    }
+    .scaler > layer-card {
       pointer-events: none;
     }
     .overlay {
@@ -767,7 +889,7 @@ export class LayerCardEditor extends LitElement {
     .box {
       position: absolute;
       box-sizing: border-box;
-      border: 1px dashed rgba(127, 127, 127, 0.6);
+      border: calc(1px * var(--inv, 1)) dashed rgba(127, 127, 127, 0.6);
       cursor: move;
       transform-origin: center center;
     }
@@ -779,7 +901,7 @@ export class LayerCardEditor extends LitElement {
       border-style: dotted;
     }
     .box.selected {
-      border: 2px solid var(--lc-accent);
+      border: calc(2px * var(--inv, 1)) solid var(--lc-accent);
     }
     .handle {
       position: absolute;
