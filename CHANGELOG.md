@@ -1,0 +1,61 @@
+# Changelog
+
+All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
+
+## 0.20.6
+
+- Repository ready for public use: changelog, issue templates, HACS validation in CI, package metadata and a tidier README.
+- Release notes now come from this changelog.
+
+## 0.20.5
+
+- The workspace's conditions switch also reaches Home Assistant conditional cards and per-card visibility nested inside a layer's card, at any depth (stacks included). HA's small preview follows the same switch.
+
+## 0.20.4
+
+- Conditions switch at the top right of the workspace canvas: on, layers follow their visibility conditions as on the dashboard; off, every layer shows for editing.
+
+## 0.20.3
+
+- Camera layers show a still snapshot while an editor is open, and every camera layer pauses while the card is off screen or the tab is hidden. `live_in_editor: true` keeps live video in the editor.
+
+## 0.20.2
+
+- Speed: the workspace re-renders at most once a second for state changes, entity lists are cached, and auto text colour no longer recomputes on every state change.
+
+## 0.20.1
+
+- Live preview in the card editor pop-up.
+- **By entity** uses Home Assistant's own picker when it is loaded, with a close lookalike otherwise.
+
+## 0.20.0
+
+- Folders and shared spaces (row, column, grid or taking turns).
+- Text layers with live values, and adjustment layers.
+- Free Transform: skew, perspective warp and crop.
+- On-canvas gradient handles and gradient colour stops.
+- Tap, hold and double-tap actions on any layer.
+- Device layouts: a different arrangement per screen size.
+- Add cards by entity, roomy pop-ups, right-click menu and a keyboard shortcut sheet.
+- Card-level picture backgrounds, background opacity and timed refresh, auto text colour, text shadow and effect blend modes.
+
+## 0.19.0
+
+- Quick fixes: grip-only dragging, Delete key, Alt to resize from the centre, lock scale, layer background gradients and pictures.
+
+## 0.18.0
+
+- Photoshop-style workspace: tools bar, zoom and pan, canvas frame with pasteboard, layers panel. Home Assistant's editor shows a clean preview and an **Edit** button.
+- Shape layers: rectangle, ellipse, line, triangle, polygon, star and gradient panels.
+
+## 0.7.0 to 0.17.0
+
+- Scale the card as one piece with device presets, a big editing view, undo and redo.
+- Settings that follow entities, corner radius, blend modes, masks, transitions and loop animations.
+- Multi-select, align, distribute and groups; grid, rulers and position readout.
+- Copy and paste layers, copy styles and saved styles; layer thumbnails and rotation-aware resizing.
+- Examples guide, Safari fixes for SVG effects, and speed work.
+
+## 0.2.0 to 0.6.0
+
+- First releases: layers with position, size, rotation, opacity, backgrounds, shadows and blur; a Photoshop-style effects stack; visibility conditions and overrides; a drag-and-drop visual editor; text colour, tint and eyedropper.

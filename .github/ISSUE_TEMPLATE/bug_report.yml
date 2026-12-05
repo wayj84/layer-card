@@ -1,0 +1,43 @@
+name: Bug report
+description: Something in Layer Card doesn't work or looks wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw instead. Screenshots help a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Card YAML
+      description: The smallest card config that shows the problem. Remove anything private.
+      render: yaml
+  - type: input
+    id: version
+    attributes:
+      label: Layer Card version
+      description: Shown in the browser console on load, or in HACS.
+      placeholder: "0.20.6"
+    validations:
+      required: true
+  - type: input
+    id: ha
+    attributes:
+      label: Home Assistant version
+      placeholder: "2026.12.0"
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: Chrome on Windows, HA app on Android, Safari on iPad...
+  - type: textarea
+    id: console
+    attributes:
+      label: Browser console errors
+      description: Press F12, open Console, and paste any red errors.
+      render: text

@@ -20,7 +20,7 @@ import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.20.5";
+export const CARD_VERSION = "0.20.6";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;

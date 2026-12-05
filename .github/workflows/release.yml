@@ -33,5 +33,11 @@ jobs:
               echo "$TAG already released; nothing to do."
             fi
           else
-            gh release create "$TAG" dist/layer-card.js --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+            # Use this version's section of CHANGELOG.md as the notes, if there is one.
+            awk -v v="## ${TAG#v}" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+            if [ -s notes.md ]; then
+              gh release create "$TAG" dist/layer-card.js --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md
+            else
+              gh release create "$TAG" dist/layer-card.js --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+            fi
           fi

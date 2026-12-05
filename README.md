@@ -1,10 +1,28 @@
 # Layer Card
 
+[![Release](https://img.shields.io/github/v/release/wayj84/layer-card)](https://github.com/wayj84/layer-card/releases)
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
+[![CI](https://github.com/wayj84/layer-card/actions/workflows/ci.yml/badge.svg)](https://github.com/wayj84/layer-card/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 A Home Assistant dashboard card that stacks other cards on top of each other as layers. Each layer has its own position, size, rotation, opacity, background, drop shadow and blur, and every setting can change with conditions.
 
-> Configure it with the visual editor or YAML. See [docs/examples.md](docs/examples.md) for ready-made recipes: a wall tablet layout, a floor plan with glowing lights, a wind compass, a spinning fan, a pulsing alert and a battery bar.
+**Highlights**
+
+- Any card as a layer, plus text with live values, shapes, gradients and adjustment layers.
+- A Photoshop-style effects stack: shadows, glows, strokes, overlays, bevel, blur and blend modes.
+- Visibility conditions and conditional overrides for every setting, and settings that follow entities.
+- Folders, shared spaces, masks, Free Transform, transitions and loop animations.
+- Design once at a screen size and scale as one piece, with separate layouts per device.
+- A full-window visual editor with layers panel, zoom, grid, rulers, undo and redo.
+
+> Configure it with the visual editor or YAML. See [docs/examples.md](docs/examples.md) for ready-made recipes: a wall tablet layout, a floor plan with glowing lights, a wind compass, a spinning fan, a pulsing alert and a battery bar. What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Install with HACS
+
+[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=wayj84&repository=layer-card&category=plugin)
+
+Or add it by hand:
 
 1. Open HACS (the Marketplace in Home Assistant 2026.11 and later), open the ⋮ menu and choose **Custom repositories**.
 2. Add `https://github.com/wayj84/layer-card` with the type **Dashboard**.
@@ -212,7 +230,22 @@ npm test
 npm run build   # writes dist/layer-card.js
 ```
 
-To release, bump `version` in `package.json` and push to `main`. GitHub Actions tests, builds and publishes a GitHub release with `layer-card.js` attached, which HACS installs.
+Source is in `src/` (Lit + TypeScript), tests in `test/` (Vitest). `npm run watch` rebuilds on save; copy
+`dist/layer-card.js` to your Home Assistant's `/config/www/` to try it.
+
+To release, add a section for the new version to `CHANGELOG.md`, bump `version` in `package.json` and
+`CARD_VERSION` in `src/layer-card.ts`, run `npm run build`, and push to `main`. GitHub Actions tests, builds and
+publishes a GitHub release with `layer-card.js` attached and the changelog section as its notes, which HACS installs.
+
+## Contributing and support
+
+Bug reports and ideas are welcome in [Issues](https://github.com/wayj84/layer-card/issues): please include your card
+YAML, Layer Card and Home Assistant versions, and any browser console errors. Pull requests are welcome too; run
+`npm run typecheck && npm test` first.
+
+## License
+
+[MIT](LICENSE)
 
 ## Browser support
 
