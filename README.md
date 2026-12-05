@@ -2,7 +2,7 @@
 
 A Home Assistant dashboard card that stacks other cards on top of each other as layers. Each layer has its own position, size, rotation, opacity, background, drop shadow and blur, and every setting can change with conditions.
 
-> Status: early (0.2). Configure it with the visual editor or YAML.
+> Configure it with the visual editor or YAML. See [docs/examples.md](docs/examples.md) for ready-made recipes: a wall tablet layout, a floor plan with glowing lights, a wind compass, a spinning fan, a pulsing alert and a battery bar.
 
 ## Install with HACS
 
