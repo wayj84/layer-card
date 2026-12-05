@@ -13,8 +13,9 @@ export interface Hass {
 
 /** A Home Assistant visibility condition, plus `not` and `attribute` extensions. */
 export interface Condition {
-  condition?: "state" | "numeric_state" | "screen" | "user" | "and" | "or" | "not";
+  condition?: "state" | "numeric_state" | "screen" | "user" | "time" | "location" | "and" | "or" | "not";
   entity?: string;
+  entity_id?: string;
   attribute?: string;
   state?: string | number | (string | number)[];
   state_not?: string | number | (string | number)[];
@@ -22,6 +23,11 @@ export interface Condition {
   below?: number | string;
   media_query?: string;
   users?: string[];
+  after?: string;
+  before?: string;
+  weekdays?: string[];
+  locations?: string[];
+  away?: boolean;
   conditions?: Condition[];
 }
 

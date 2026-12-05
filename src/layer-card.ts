@@ -1,10 +1,11 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
-import { collectMediaQueries, type MediaMatcher } from "./conditions";
+import { collectMediaQueries, hasTimeCondition, type MediaMatcher } from "./conditions";
+import "./editor";
 import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.1.0";
+export const CARD_VERSION = "0.2.0";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -56,7 +57,12 @@ export class LayerCard extends LitElement {
   private _slots: ChildSlot[] = [];
   private _helpers?: Promise<CardHelpers>;
   private _media: { mql: MediaQueryList; fn: () => void }[] = [];
+  private _clockTimer?: number;
   private _matcher: MediaMatcher = (q) => window.matchMedia(q).matches;
+
+  static getConfigElement(): HTMLElement {
+    return document.createElement("layer-card-editor");
+  }
 
   static getStubConfig(): Omit<LayerCardConfig, "type"> {
     return {
@@ -194,10 +200,16 @@ export class LayerCard extends LitElement {
     this._unlistenMedia();
     if (!this._config || !this.isConnected || typeof window.matchMedia !== "function") return;
     const queries = new Set<string>();
+    let timed = false;
     for (const l of this._config.layers) {
       collectMediaQueries(l.visibility, queries);
-      for (const o of l.overrides ?? []) collectMediaQueries(o.conditions, queries);
+      timed ||= hasTimeCondition(l.visibility);
+      for (const o of l.overrides ?? []) {
+        collectMediaQueries(o.conditions, queries);
+        timed ||= hasTimeCondition(o.conditions);
+      }
     }
+    if (timed) this._clockTimer = window.setInterval(() => this._recompute(false), 30_000);
     for (const q of queries) {
       const mql = window.matchMedia(q);
       const fn = () => this._recompute(false);
@@ -209,6 +221,8 @@ export class LayerCard extends LitElement {
   private _unlistenMedia(): void {
     for (const { mql, fn } of this._media) mql.removeEventListener("change", fn);
     this._media = [];
+    if (this._clockTimer) window.clearInterval(this._clockTimer);
+    this._clockTimer = undefined;
   }
 
   protected updated(changed: PropertyValues): void {

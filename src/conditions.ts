@@ -1,6 +1,27 @@
 import type { Condition, Hass } from "./types";
 
 export type MediaMatcher = (query: string) => boolean;
+export type Clock = () => Date;
+
+const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+
+function minutesOf(t: string): number | undefined {
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(t.trim());
+  if (!m) return undefined;
+  return Number(m[1]) * 60 + Number(m[2]) + (m[3] ? Number(m[3]) / 60 : 0);
+}
+
+/** Time window in the browser's local time. after > before means the window crosses midnight. */
+function checkTime(c: Condition, now: Date): boolean {
+  if (c.weekdays?.length && !c.weekdays.includes(WEEKDAYS[now.getDay()])) return false;
+  const cur = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+  const a = c.after ? minutesOf(c.after) : undefined;
+  const b = c.before ? minutesOf(c.before) : undefined;
+  if (a !== undefined && b !== undefined && a > b) return cur >= a || cur < b;
+  if (a !== undefined && cur < a) return false;
+  if (b !== undefined && cur >= b) return false;
+  return true;
+}
 
 const defaultMatcher: MediaMatcher = (q) =>
   typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -35,17 +56,16 @@ function threshold(hass: Hass, v: number | string | undefined): number | undefin
 }
 
 /** Evaluates one condition. Unknown condition types fail closed (false). */
-export function checkCondition(c: Condition, hass: Hass, matchMedia: MediaMatcher = defaultMatcher): boolean {
-  const type = c.condition ?? (c.entity ? "state" : undefined);
-  switch (type) {
-    case "state": {
-      const value = readValue(hass, c.entity, c.attribute);
-      if (c.state !== undefined) return value !== undefined && asList(c.state).includes(value);
-      if (c.state_not !== undefined) return !asList(c.state_not).includes(value ?? "");
-      return false;
-    }
+export function checkCondition(
+  c: Condition,
+  hass: Hass,
+  matchMedia: MediaMatcher = defaultMatcher,
+  clock: Clock = () => new Date(),
+): boolean {
+  const entity = c.entity_id || c.entity;
+  switch (c.condition) {
     case "numeric_state": {
-      const raw = readValue(hass, c.entity, c.attribute);
+      const raw = readValue(hass, entity, c.attribute);
       const n = Number(raw);
       if (raw === undefined || raw === "" || Number.isNaN(n)) return false;
       const above = threshold(hass, c.above);
@@ -55,23 +75,54 @@ export function checkCondition(c: Condition, hass: Hass, matchMedia: MediaMatche
       return true;
     }
     case "screen":
-      return c.media_query ? matchMedia(c.media_query) : true;
+      return c.media_query ? matchMedia(c.media_query) : false;
     case "user":
       return !!hass.user && asList(c.users).includes(hass.user.id);
+    case "time":
+      return checkTime(c, clock());
+    case "location": {
+      const uid = hass.user?.id;
+      const person = uid
+        ? Object.values(hass.states).find((s) => s.entity_id.startsWith("person.") && s.attributes?.user_id === uid)
+        : undefined;
+      if (!person) return false;
+      if (asList(c.locations).includes(person.state)) return true;
+      return c.away === true && person.state === "not_home";
+    }
     case "and":
-      return checkConditions(c.conditions ?? [], hass, matchMedia);
+      return c.conditions ? checkConditions(c.conditions, hass, matchMedia, clock) : true;
     case "or":
-      return (c.conditions ?? []).some((x) => checkCondition(x, hass, matchMedia));
+      return c.conditions ? c.conditions.some((x) => checkCondition(x, hass, matchMedia, clock)) : true;
     case "not":
-      return !checkConditions(c.conditions ?? [], hass, matchMedia);
-    default:
-      return false;
+      return c.conditions ? !checkConditions(c.conditions, hass, matchMedia, clock) : true;
+    default: {
+      // "state", legacy conditions without a type, and anything else, as Home Assistant does.
+      const st = entity ? hass.states[entity] : undefined;
+      let value = "unknown";
+      if (st) {
+        if (c.attribute) {
+          const a = st.attributes?.[c.attribute];
+          value = a === undefined || a === null ? "unknown" : String(a);
+        } else value = st.state;
+      }
+      const target = c.state ?? c.state_not;
+      if (target === undefined) return false;
+      const list = asList(target);
+      // A listed value may be another entity's id; its state counts too.
+      for (const v of [...list]) if (hass.states[v]) list.push(hass.states[v].state);
+      return c.state !== undefined && c.state !== null ? list.includes(value) : !list.includes(value);
+    }
   }
 }
 
 /** All conditions must pass. An empty list passes. */
-export function checkConditions(list: Condition[] | undefined, hass: Hass, matchMedia: MediaMatcher = defaultMatcher): boolean {
-  return (list ?? []).every((c) => checkCondition(c, hass, matchMedia));
+export function checkConditions(
+  list: Condition[] | undefined,
+  hass: Hass,
+  matchMedia: MediaMatcher = defaultMatcher,
+  clock: Clock = () => new Date(),
+): boolean {
+  return (list ?? []).every((c) => checkCondition(c, hass, matchMedia, clock));
 }
 
 /** Collects every media query used anywhere in a condition tree, so the card can listen for changes. */
@@ -81,4 +132,9 @@ export function collectMediaQueries(list: Condition[] | undefined, out: Set<stri
     if (c.conditions) collectMediaQueries(c.conditions, out);
   }
   return out;
+}
+
+/** True if any condition in the tree depends on the time of day. */
+export function hasTimeCondition(list: Condition[] | undefined): boolean {
+  return (list ?? []).some((c) => c.condition === "time" || hasTimeCondition(c.conditions));
 }

@@ -63,7 +63,24 @@ describe("screen, user and logic", () => {
   it("passes an empty list and fails unknown types", () => {
     expect(checkConditions([], hass)).toBe(true);
     expect(checkConditions(undefined, hass)).toBe(true);
-    expect(checkCondition({ condition: "time" } as never, hass)).toBe(false);
+    expect(checkCondition({ condition: "view_columns" } as never, hass)).toBe(false);
+  });
+  it("checks time windows and weekdays", () => {
+    const at = (iso: string) => () => new Date(iso);
+    // 2026-12-05 is a Saturday
+    expect(checkCondition({ condition: "time", after: "08:00", before: "17:00" }, hass, media, at("2026-12-05T12:00:00"))).toBe(true);
+    expect(checkCondition({ condition: "time", after: "08:00", before: "17:00" }, hass, media, at("2026-12-05T18:00:00"))).toBe(false);
+    expect(checkCondition({ condition: "time", after: "22:00", before: "06:00" }, hass, media, at("2026-12-05T23:30:00"))).toBe(true);
+    expect(checkCondition({ condition: "time", weekdays: ["mon", "tue"] }, hass, media, at("2026-12-05T12:00:00"))).toBe(false);
+    expect(checkCondition({ condition: "time", weekdays: ["sat"] }, hass, media, at("2026-12-05T12:00:00"))).toBe(true);
+  });
+  it("checks the user's location", () => {
+    const h: Hass = { ...hass, states: { ...hass.states, "person.w": { entity_id: "person.w", state: "home", attributes: { user_id: "u1" } } } };
+    expect(checkCondition({ condition: "location", locations: ["home"] }, h)).toBe(true);
+    expect(checkCondition({ condition: "location", locations: ["work"] }, h)).toBe(false);
+  });
+  it("accepts entity_id and entity-valued states", () => {
+    expect(checkCondition({ condition: "state", entity_id: "light.lounge", state: "on" }, hass)).toBe(true);
   });
   it("collects nested media queries", () => {
     const q = collectMediaQueries([

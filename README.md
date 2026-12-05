@@ -2,7 +2,7 @@
 
 A Home Assistant dashboard card that stacks other cards on top of each other as layers. Each layer has its own position, size, rotation, opacity, background, drop shadow and blur, and every setting can change with conditions.
 
-> Status: early. The card works from YAML. The drag-and-drop editor is coming next.
+> Status: early (0.2). Configure it with the visual editor or YAML.
 
 ## Install with HACS
 
@@ -15,6 +15,15 @@ A Home Assistant dashboard card that stacks other cards on top of each other as 
 1. Copy `dist/layer-card.js` to `/config/www/layer-card.js`.
 2. In Home Assistant go to **Settings → Dashboards → ⋮ → Resources → Add resource**, enter `/local/layer-card.js?v=1` and choose **JavaScript module**. Bump `?v=` each time you replace the file.
 3. Refresh the browser, then add a card with `type: custom:layer-card`.
+
+## Visual editor
+
+Add the card from the card picker (search for **Layer Card**). The editor shows:
+
+- **Canvas:** drag a layer to move it, drag the corner and edge handles to resize (Shift keeps the shape), drag the round handle to rotate (Shift snaps to 15°). Layers snap to the canvas edges, its centre and other layers; hold Alt to turn snapping off. Arrow keys nudge the selected layer by 1 (Shift: 10).
+- **Layers panel:** top layer first. Drag rows to reorder, or use ↑ and ↓. Show or hide, lock or unlock, add, duplicate and delete layers.
+- **Layer tab:** position and size with a % or px switch, rotation, opacity, blur, backdrop blur, background, drop shadow, tap pass-through, visibility conditions, conditional overrides and extra CSS.
+- **Card tab:** Home Assistant's own editor for the layer's card. **Change card** opens the card picker.
 
 ## Example
 
@@ -91,9 +100,11 @@ The same format as Home Assistant's card visibility conditions:
 - `numeric_state`: `entity`, `above`, `below` (numbers or other entity ids)
 - `screen`: `media_query`, such as `"(min-width: 1024px)"`
 - `user`: `users`, a list of user ids
-- `and`, `or`: nested `conditions`
+- `time`: `after`, `before` (HH:MM, browser time), `weekdays`
+- `location`: `locations`, zones of the current user's person
+- `and`, `or`, `not`: nested `conditions`
 
-Layer Card adds `not` (nested `conditions`) and `attribute` on `state` and `numeric_state`.
+`state` and `numeric_state` also accept `attribute`.
 
 ## Development
 
