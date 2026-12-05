@@ -56,6 +56,22 @@ describe("layerStyle", () => {
   });
 });
 
+describe("colour and tint", () => {
+  it("sets text and icon colour variables", () => {
+    const css = layerStyle({ color: "#ffd600" }, true, 1);
+    expect(css).toContain("--primary-text-color: #ffd600");
+    expect(css).toContain("--state-icon-color: #ffd600");
+  });
+  it("puts the tint filter before blur and shadow", () => {
+    const css = layerStyle({ tint: "yellow", blur: 2, shadow: { y: 2 } }, true, 1, "lc-tint-0");
+    expect(css).toMatch(/filter: url\(#lc-tint-0\) blur\(2px\) drop-shadow/);
+  });
+  it("lets overrides change the tint", () => {
+    const s = resolveSettings({ card: { type: "x" }, tint: "red", overrides: [{ conditions: [], set: { tint: "blue" } }] }, hass("on"));
+    expect(s.tint).toBe("blue");
+  });
+});
+
 describe("computeLayer", () => {
   it("applies visibility conditions", () => {
     const l: LayerConfig = { card: { type: "x" }, visibility: [{ condition: "state", entity: "light.lounge", state: "on" }] };

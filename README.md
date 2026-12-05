@@ -84,6 +84,8 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | `rotation` | `0` | Degrees, around the layer's centre. |
 | `opacity` | `1` | 0 to 1. |
 | `background` | `default` | `transparent` removes the child card's background, border and shadow; or any CSS colour or gradient. |
+| `color` | | Text and icon colour, such as `"#ffd600"`. Works with cards that use Home Assistant's theme colours. |
+| `tint` | | Recolours everything visible in the layer, keeping its transparency. Best on layers with a transparent background, such as a clock. |
 | `shadow` | | `{ x, y, blur, color }`, a CSS drop-shadow string, or `none`. Follows the card's shape. |
 | `blur` | `0` | Blurs the layer itself, in px. |
 | `backdrop_blur` | `0` | Frosted-glass blur of the layers behind, in px. |

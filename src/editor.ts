@@ -427,6 +427,31 @@ export class LayerCardEditor extends LitElement {
     </label>`;
   }
 
+  /** Colour picker with an eyedropper (where the browser has one), a text box and a clear button. */
+  private _colorField(label: string, value: string | undefined, set: (v: string | undefined) => void): TemplateResult {
+    const hex = value && /^#[0-9a-f]{6}$/i.test(value) ? value : "#000000";
+    const Dropper = (window as unknown as { EyeDropper?: new () => { open(): Promise<{ sRGBHex: string }> } }).EyeDropper;
+    return html`<label>${label}
+      <span class="pair">
+        <input type="color" .value=${hex} @input=${(e: Event) => set((e.target as HTMLInputElement).value)} />
+        ${Dropper
+          ? html`<button title="Pick a colour from the screen" @click=${async (e: Event) => {
+              e.preventDefault();
+              try {
+                const r = await new Dropper().open();
+                set(r.sRGBHex);
+              } catch {
+                /* cancelled */
+              }
+            }}>Dropper</button>`
+          : nothing}
+        <input type="text" placeholder="none" .value=${value ?? ""}
+          @change=${(e: Event) => set((e.target as HTMLInputElement).value || undefined)} />
+        <button ?disabled=${!value} @click=${(e: Event) => { e.preventDefault(); set(undefined); }}>Clear</button>
+      </span>
+    </label>`;
+  }
+
   private _range(label: string, value: number, min: number, max: number, step: number, unit: string, set: (n: number) => void): TemplateResult {
     return html`<label class="range">${label}
       <span class="pair">
@@ -480,6 +505,10 @@ export class LayerCardEditor extends LitElement {
               <input type="text" .value=${bg} @change=${(e: Event) => this._patchLayer(i, { background: (e.target as HTMLInputElement).value })} />
             </span></label>`
           : nothing}
+      </div>
+      <div class="section">
+        ${this._colorField("Text and icon colour", l.color, (v) => this._patchLayer(i, { color: v }))}
+        ${this._colorField("Tint (recolours everything visible, keeps transparency)", l.tint, (v) => this._patchLayer(i, { tint: v }))}
       </div>
       <div class="section">
         <label class="check"><input type="checkbox" .checked=${!!l.shadow && l.shadow !== "none"}

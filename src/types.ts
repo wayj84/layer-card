@@ -49,6 +49,10 @@ export interface LayerSettings {
   rotation?: number;
   opacity?: number;
   background?: string;
+  /** Text and icon colour, passed to the card through Home Assistant's theme variables. */
+  color?: string;
+  /** Recolours every visible pixel of the layer, keeping its transparency. */
+  tint?: string;
   shadow?: ShadowConfig | string;
   blur?: Length;
   backdrop_blur?: Length;
