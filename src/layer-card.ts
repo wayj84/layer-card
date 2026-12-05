@@ -1,11 +1,14 @@
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { collectMediaQueries, hasTimeCondition, type MediaMatcher } from "./conditions";
 import "./editor";
+import "./overlay";
+import { bus, emit, type PatchDetail } from "./bus";
+import type { Rect } from "./geometry";
 import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.3.1";
+export const CARD_VERSION = "0.4.0";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -49,6 +52,11 @@ export class LayerCard extends LitElement {
     _views: { state: true },
     _size: { state: true },
     _editMode: { state: true },
+    _editing: { state: true },
+    _selected: { state: true },
+    _rects: { state: true },
+    _scale: { state: true },
+    _canvasH: { state: true },
   };
 
   preview = false;
@@ -61,6 +69,14 @@ export class LayerCard extends LitElement {
   private _media: { mql: MediaQueryList; fn: () => void }[] = [];
   private _clockTimer?: number;
   private _matcher: MediaMatcher = (q) => window.matchMedia(q).matches;
+  /** True when this is the preview beside an open Layer Card editor: shows drag handles. */
+  private _editing = false;
+  private _selected = -1;
+  private _rects: Rect[] = [];
+  private _scale = 1;
+  private _canvasH = 0;
+  private _designW = 0;
+  private _editTimer?: number;
 
   static getConfigElement(): HTMLElement {
     return document.createElement("layer-card-editor");
@@ -89,6 +105,7 @@ export class LayerCard extends LitElement {
   setConfig(config: unknown): void {
     const c = validateConfig(config);
     this._config = c;
+    this._checkEditing();
     this._syncSlots();
     this._listenMedia();
     this._recompute(true);
@@ -121,6 +138,10 @@ export class LayerCard extends LitElement {
     window.addEventListener("location-changed", this._checkEditMode);
     window.addEventListener("popstate", this._checkEditMode);
     this._listenMedia();
+    const b = bus();
+    b.addEventListener("select", this._onBusSelect);
+    b.addEventListener("state", this._onBusState);
+    this._checkEditing();
   }
 
   disconnectedCallback(): void {
@@ -130,7 +151,101 @@ export class LayerCard extends LitElement {
     this._sizeRo?.disconnect();
     this._sizeRo = undefined;
     this._unlistenMedia();
+    const b = bus();
+    b.removeEventListener("select", this._onBusSelect);
+    b.removeEventListener("state", this._onBusState);
+    this._stopEditTimer();
   }
+
+  // ---------- editing in Home Assistant's preview ----------
+
+  private _onBusSelect = (e: Event): void => {
+    if (!this._editing) return;
+    this._selected = (e as CustomEvent<number>).detail;
+  };
+
+  private _onBusState = (): void => {
+    this._checkEditing();
+    if (this._editing) this._measureEdit();
+  };
+
+  /** Only the preview whose config matches the open editor's gets the handles. */
+  private _checkEditing(): void {
+    const b = bus();
+    const on = !!this.preview && b.active > 0 && !!this._config && b.configJson === JSON.stringify(this._config);
+    if (on !== this._editing) {
+      this._editing = on;
+      if (on) {
+        this._selected = b.selected;
+        this._editTimer = window.setInterval(() => this._measureEdit(), 300);
+      } else {
+        this._stopEditTimer();
+        this._scale = 1;
+        this._designW = 0;
+      }
+    }
+  }
+
+  private _stopEditTimer(): void {
+    if (this._editTimer) window.clearInterval(this._editTimer);
+    this._editTimer = undefined;
+  }
+
+  /** Width the canvas is laid out at while editing: the dashboard's, a custom one, or none (fit). */
+  private _wantedWidth(): number {
+    const b = bus();
+    if (b.widthMode === "custom") return Math.max(100, b.customWidth);
+    if (b.widthMode === "auto") return b.dashWidth;
+    return 0;
+  }
+
+  private _measureEdit(): void {
+    if (!this._editing) return;
+    const canvas = this.renderRoot.querySelector(".canvas") as HTMLElement | null;
+    if (!canvas) return;
+    const hostW = this.clientWidth;
+    const want = this._wantedWidth();
+    const designW = want && hostW ? want : 0;
+    const scale = designW ? Math.min(1, hostW / designW) : 1;
+    if (designW !== this._designW) this._designW = designW;
+    if (Math.abs(scale - this._scale) > 0.001) this._scale = scale;
+    if (canvas.clientHeight !== this._canvasH) this._canvasH = canvas.clientHeight;
+    const rects = (this._config?.layers ?? []).map((_, i) => {
+      const el = this.renderRoot.querySelector(`.layer[data-layer="${i}"]`) as HTMLElement | null;
+      if (!el || el.style.display === "none") return { left: 0, top: 0, width: 0, height: 0 };
+      return { left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight };
+    });
+    if (JSON.stringify(rects) !== JSON.stringify(this._rects)) this._rects = rects;
+    const b = bus();
+    const cw = { width: canvas.clientWidth, height: canvas.clientHeight };
+    if (JSON.stringify(b.rects) !== JSON.stringify(rects) || JSON.stringify(b.canvas) !== JSON.stringify(cw)) {
+      b.rects = rects;
+      b.canvas = cw;
+      emit("measured");
+    }
+  }
+
+  private _onOverlayPatch = (e: Event): void => {
+    e.stopPropagation();
+    const d = (e as CustomEvent<PatchDetail>).detail;
+    if (!this._config) return;
+    if (Object.keys(d.patch).length) {
+      const layers = [...this._config.layers];
+      layers[d.index] = { ...layers[d.index], ...d.patch };
+      this._config = { ...this._config, layers };
+      bus().configJson = JSON.stringify(this._config);
+      this._recompute(true);
+    }
+    emit("patch", d);
+  };
+
+  private _onOverlaySelect = (e: Event): void => {
+    e.stopPropagation();
+    const i = (e as CustomEvent<number>).detail;
+    this._selected = i;
+    bus().selected = i;
+    emit("select", i);
+  };
 
   /** Recomputes every layer's style; re-renders only if something changed. */
   private _recompute(force: boolean): void {
@@ -256,7 +371,11 @@ export class LayerCard extends LitElement {
         this._sizeRo.observe(canvas);
       }
     }
-    if (changed.has("preview")) for (const s of this._slots) if (s.el) s.el.preview = this.preview;
+    if (changed.has("preview")) {
+      for (const s of this._slots) if (s.el) s.el.preview = this.preview;
+      this._checkEditing();
+    }
+    if (this._editing) requestAnimationFrame(() => this._measureEdit());
   }
 
   protected render() {
@@ -272,8 +391,12 @@ export class LayerCard extends LitElement {
     const cardStyle = bg === "transparent" || bg === "none"
       ? "--ha-card-background: transparent; --card-background-color: transparent; --ha-card-box-shadow: none; --ha-card-border-width: 0"
       : bg && bg !== "default" ? `--ha-card-background: ${bg}` : "";
+    const scaled = this._editing && this._designW > 0;
+    const scalerStyle = scaled ? `width:${this._designW}px;transform:scale(${this._scale})` : "";
+    const heightStyle = scaled && this._canvasH ? `; height:${Math.ceil(this._canvasH * this._scale)}px` : "";
     return html`
-      <ha-card style=${cardStyle}>
+      <ha-card style=${cardStyle + heightStyle} class=${this._editing ? "editing" : ""}>
+        <div class="scaler ${scaled ? "scaled" : ""}" style=${scalerStyle}>
         <div class="canvas" style=${canvasStyle}>
           ${this._views.map(
             (v, i) => html`<div
@@ -286,6 +409,19 @@ export class LayerCard extends LitElement {
             ? html`<div class="size-label">${this._size.w} × ${this._size.h} px</div>`
             : nothing}
         </div>
+        ${this._editing
+          ? html`<layer-card-overlay
+              .layers=${c.layers}
+              .rects=${this._rects}
+              .W=${this._rects.length ? (this.renderRoot.querySelector(".canvas") as HTMLElement | null)?.clientWidth ?? 0 : 0}
+              .H=${this._canvasH}
+              .scale=${this._scale}
+              .selected=${this._selected}
+              @lc-patch=${this._onOverlayPatch}
+              @lc-select=${this._onOverlaySelect}
+            ></layer-card-overlay>`
+          : nothing}
+        </div>
       </ha-card>
     `;
   }
@@ -297,6 +433,16 @@ export class LayerCard extends LitElement {
     ha-card {
       overflow: hidden;
       height: 100%;
+    }
+    ha-card.editing {
+      overflow: visible;
+    }
+    .scaler {
+      position: relative;
+      width: 100%;
+    }
+    .scaler.scaled {
+      transform-origin: 0 0;
     }
     .canvas {
       position: relative;
