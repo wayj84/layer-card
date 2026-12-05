@@ -3,19 +3,25 @@ import type { Hass, LayerConfig, LayerSettings, MaskConfig, ResolvedSettings, Sh
 import { toCssLength } from "./units";
 import { effectFilter, layerEffects, param } from "./effects";
 import { resolveBindings } from "./bind";
-import { gradientCss } from "./shape";
+import { fade, gradientCss } from "./shape";
+import { renderTemplate } from "./template";
+import { luminance, parseColor } from "./color";
 
 const SETTING_KEYS: (keyof LayerSettings)[] = [
   "x", "y", "width", "height", "rotation", "opacity", "background", "color", "tint", "effects",
-  "shadow", "blur", "backdrop_blur", "blend_mode", "radius", "mask", "background_gradient", "background_image", "transition", "animation", "interactive", "hidden", "css",
+  "shadow", "blur", "backdrop_blur", "blend_mode", "radius", "mask", "background_gradient", "background_image", "background_opacity",
+  "auto_color", "text_shadow", "skew_x", "skew_y", "warp", "crop", "transition", "animation", "interactive", "hidden", "css",
 ];
 
 /** Base settings, then overrides: for each setting the first matching rule wins. */
-export function resolveSettings(layer: LayerConfig, hass: Hass, matchMedia?: MediaMatcher): LayerSettings {
+export function resolveSettings(layer: LayerConfig, hass: Hass, matchMedia?: MediaMatcher, layout?: string): LayerSettings {
   const resolved: LayerSettings = {};
   for (const k of SETTING_KEYS) {
     if (layer[k] !== undefined) (resolved as Record<string, unknown>)[k] = layer[k];
   }
+  // A device layout's own position and size replace the default ones.
+  const lay = layout ? layer.layouts?.[layout] : undefined;
+  if (lay) for (const [k, v] of Object.entries(lay)) if (v !== undefined) (resolved as Record<string, unknown>)[k] = v;
   const taken = new Set<string>();
   for (const rule of layer.overrides ?? []) {
     if (!checkConditions(rule.conditions, hass, matchMedia)) continue;
@@ -41,7 +47,8 @@ export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number
   const h = toCssLength(s.height, "auto");
   push("height", h);
   push("z-index", String(zIndex));
-  if (s.rotation) push("transform", `rotate(${Number(s.rotation)}deg)`);
+  const tf = transformCss(s);
+  if (tf) push("transform", tf);
   if (s.opacity !== undefined && s.opacity !== null) push("opacity", String(Math.min(1, Math.max(0, Number(s.opacity)))));
 
   // Effects stack, in order. SVG-drawn effects point at filters the card renders with ids `${prefix}-N`.
@@ -70,12 +77,11 @@ export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number
 
   let bg = s.background;
   const img = s.background_image;
-  const grad = gradientCss(s.background_gradient);
+  const op = typeof s.background_opacity === "number" && s.background_opacity < 1 ? Math.max(0, s.background_opacity) : undefined;
+  const grad = gradientCss(s.background_gradient, img?.url ? undefined : op);
   if (img?.url) {
-    const size = img.fit === "contain" ? "contain" : img.fit === "stretch" ? "100% 100%" : img.fit === "tile" ? "auto" : "cover";
-    const rep = img.fit === "tile" ? "repeat" : "no-repeat";
-    const under = grad ?? (bg && bg !== "default" && bg !== "transparent" && bg !== "none" ? bg : "transparent");
-    bg = `url("${img.url.replace(/"/g, "%22")}") ${img.position || "center"} / ${size} ${rep}, ${under}`;
+    // The picture is drawn by a separate element behind the card (see backgroundOf), so it can fade and refresh.
+    bg = "transparent-fill";
   } else if (grad) bg = grad;
   if (bg === "transparent" || bg === "none") {
     push("--ha-card-background", "transparent");
@@ -83,10 +89,16 @@ export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number
     push("--ha-card-box-shadow", "none");
     push("--ha-card-border-width", "0");
     push("--ha-card-backdrop-filter", "none");
+  } else if (bg === "transparent-fill") {
+    push("--ha-card-background", "transparent");
+    push("--ha-card-backdrop-filter", "none");
   } else if (bg && bg !== "default") {
-    push("--ha-card-background", bg);
+    const v = grad ? bg : fade(bg, op);
+    push("--ha-card-background", v);
     // Only a plain colour goes to --card-background-color: cards also use it as a colour on its own.
-    if (!img?.url && !grad) push("--card-background-color", bg);
+    if (!grad) push("--card-background-color", v);
+  } else if (op !== undefined) {
+    push("--ha-card-background", fade("var(--card-background-color, #fff)", op));
   }
 
   if (s.blend_mode && s.blend_mode !== "normal") push("mix-blend-mode", s.blend_mode);
@@ -103,8 +115,19 @@ export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number
   const anim = animationCss(s.animation);
   if (anim) push("animation", anim);
   if (anim) push("will-change", "rotate, scale, translate, opacity");
+  const crop = cropCss(s);
+  if (crop) push("clip-path", crop);
   const m = maskCss(s.mask);
-  for (const [k, v] of m) push(k, v);
+  for (const [k, v] of m) if (!(crop && k === "clip-path")) push(k, v);
+  if (s.auto_color === "difference") {
+    push("color", "#fff");
+    for (const v of ["--primary-text-color", "--secondary-text-color", "--state-icon-color"]) push(v, "#fff");
+    if (!s.blend_mode || s.blend_mode === "normal") push("mix-blend-mode", "difference");
+  }
+  if (s.text_shadow) {
+    const lum = luminance(parseColor(s.color) ?? [255, 255, 255, 1]);
+    push("text-shadow", lum > 0.5 ? "0 1px 3px rgba(0,0,0,0.75), 0 0 8px rgba(0,0,0,0.4)" : "0 1px 3px rgba(255,255,255,0.8), 0 0 8px rgba(255,255,255,0.45)");
+  }
   if (s.interactive === false) push("pointer-events", "none");
   if (!visible || s.hidden) push("display", "none");
   let out = decl.join("; ");
@@ -112,11 +135,101 @@ export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number
   return out;
 }
 
+/** Rotation and Free Transform slant. Perspective (warp) is added by the card, which knows the layer's size. */
+export function transformCss(s: ResolvedSettings): string {
+  const t: string[] = [];
+  if (s.rotation) t.push(`rotate(${Number(s.rotation)}deg)`);
+  if (s.skew_x || s.skew_y) t.push(`skew(${Number(s.skew_x ?? 0)}deg, ${Number(s.skew_y ?? 0)}deg)`);
+  return t.join(" ");
+}
+
+export function cropCss(s: ResolvedSettings): string | undefined {
+  const c = s.crop;
+  if (!c) return undefined;
+  const v = [c.top, c.right, c.bottom, c.left].map((n) => Math.max(0, Math.min(100, Number(n) || 0)));
+  if (!v.some(Boolean)) return undefined;
+  const r = s.radius !== undefined && s.radius !== "" && s.radius !== 0 ? ` round ${typeof s.radius === "number" ? `${s.radius}px` : s.radius}` : "";
+  return `inset(${v.map((n) => `${n}%`).join(" ")}${r})`;
+}
+
+export interface BgInfo {
+  url: string;
+  fit: string;
+  position: string;
+  under: string;
+  opacity: number;
+}
+
+/** The picture background drawn behind a layer (or the whole card), with a refresh stamp when it reloads. */
+export function backgroundOf(s: { background?: unknown; background_gradient?: LayerSettings["background_gradient"]; background_image?: LayerSettings["background_image"]; background_opacity?: unknown }, now = Date.now()): BgInfo | undefined {
+  const img = s.background_image;
+  if (!img?.url) return undefined;
+  let url = img.url;
+  const mins = Number(img.refresh);
+  if (mins > 0) url += `${url.includes("?") ? "&" : "?"}_lc=${Math.floor(now / (mins * 60000))}`;
+  const size = img.fit === "contain" ? "contain" : img.fit === "stretch" ? "100% 100%" : img.fit === "tile" ? "auto" : "cover";
+  const bg = typeof s.background === "string" ? s.background : undefined;
+  const under = gradientCss(s.background_gradient) ?? (bg && bg !== "default" && bg !== "transparent" && bg !== "none" ? bg : "transparent");
+  const op = typeof s.background_opacity === "number" ? Math.max(0, Math.min(1, s.background_opacity)) : 1;
+  return { url, fit: `${size} ${img.fit === "tile" ? "repeat" : "no-repeat"}`, position: img.position || "center", under, opacity: op };
+}
+
+const ADJUST: Record<string, (n: number) => string> = {
+  hue: (n) => `hue-rotate(${n}deg)`,
+  saturation: (n) => `saturate(${n}%)`,
+  grayscale: (n) => `grayscale(${n}%)`,
+  invert: (n) => `invert(${n}%)`,
+  sepia: (n) => `sepia(${n}%)`,
+  brightness: (n) => `brightness(${n}%)`,
+  contrast: (n) => `contrast(${n}%)`,
+};
+export const ADJUST_DEFAULTS: Record<string, { label: string; amount: number; min: number; max: number; unit: string }> = {
+  hue: { label: "Hue shift", amount: 90, min: -180, max: 180, unit: "°" },
+  colorize: { label: "Colorize", amount: 100, min: 0, max: 100, unit: "%" },
+  saturation: { label: "Saturation", amount: 0, min: 0, max: 300, unit: "%" },
+  grayscale: { label: "Black and white", amount: 100, min: 0, max: 100, unit: "%" },
+  invert: { label: "Invert", amount: 100, min: 0, max: 100, unit: "%" },
+  sepia: { label: "Sepia", amount: 100, min: 0, max: 100, unit: "%" },
+  brightness: { label: "Brightness", amount: 80, min: 0, max: 300, unit: "%" },
+  contrast: { label: "Contrast", amount: 130, min: 0, max: 300, unit: "%" },
+};
+
 /** Full computation for one layer: visibility + resolved style string. */
-export function computeLayer(layer: LayerConfig, index: number, hass: Hass, matchMedia?: MediaMatcher, fxPrefix = "lc-fx") {
+export function computeLayer(
+  layer: LayerConfig,
+  index: number,
+  hass: Hass,
+  matchMedia?: MediaMatcher,
+  fxPrefix = "lc-fx",
+  opts: { layout?: string; color?: string; now?: number } = {},
+) {
   const visible = checkConditions(layer.visibility, hass, matchMedia);
-  const settings = resolveBindings(resolveSettings(layer, hass, matchMedia), hass) as ResolvedSettings;
-  return { visible, settings, effects: layerEffects(settings), style: layerStyle(settings, visible, index + 1, `${fxPrefix}-${index}`), autoHeight: toCssLength(settings.height, "auto") === "auto" };
+  const settings = resolveBindings(resolveSettings(layer, hass, matchMedia, opts.layout), hass) as ResolvedSettings;
+  if (opts.color) settings.color = opts.color;
+  let style = layerStyle(settings, visible, index + 1, `${fxPrefix}-${index}`);
+  if (layer.folder) {
+    // A folder covers the canvas; its children keep their own positions inside it.
+    style += "; left: 0; top: 0; width: 100%; height: 100%; transform: none; isolation: isolate; pointer-events: none";
+    if (!/(^|; )filter:/.test(style)) style += "; filter: opacity(1)";
+  }
+  const a = layer.adjust;
+  if (a) {
+    const d = ADJUST_DEFAULTS[a.type];
+    const n = Number(a.amount ?? d?.amount ?? 100);
+    if (a.type === "colorize") style += `; background: ${fade(a.color || "#ff9800", n / 100)}; mix-blend-mode: color`;
+    else if (ADJUST[a.type]) style += `; backdrop-filter: ${ADJUST[a.type](n)}; -webkit-backdrop-filter: ${ADJUST[a.type](n)}`;
+    style += "; pointer-events: none";
+  }
+  return {
+    visible,
+    settings,
+    effects: layerEffects(settings),
+    style,
+    transform: transformCss(settings),
+    bg: backgroundOf(settings, opts.now),
+    text: layer.text ? renderTemplate(String(layer.text.content ?? ""), hass) : undefined,
+    autoHeight: !layer.folder && toCssLength(settings.height, "auto") === "auto",
+  };
 }
 
 /** CSS declarations for a layer mask. */

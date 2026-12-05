@@ -95,6 +95,18 @@ export function param(e: Effect, key: string): number | string {
   return v === undefined || v === null || v === "" ? (def?.default ?? 0) : (v as number | string);
 }
 
+/** Effects that can mix with the layer's own pixels using a blend mode. */
+export const BLENDABLE = new Set<EffectType>(["inner_shadow", "inner_glow", "color_overlay", "gradient_overlay", "bevel_emboss"]);
+
+export const BLEND_MODES = ["normal", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light",
+  "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity"];
+
+/** Puts an effect's result `top` over the layer: plain, or mixed with a blend mode, kept inside the layer's shape. */
+function over(top: string, blend: unknown) {
+  if (!blend || blend === "normal") return svg`<feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in=${top} /></feMerge>`;
+  return svg`<feBlend in=${top} in2="SourceGraphic" mode=${String(blend)} result="bl" /><feComposite in="bl" in2="SourceAlpha" operator="in" />`;
+}
+
 const num = (v: Length | unknown): number => (typeof v === "number" ? v : parseFloat(String(v)) || 0);
 
 /** Effects drawn by an SVG filter; the rest are CSS filter functions. */
@@ -161,7 +173,7 @@ export function effectSvg(e: Effect, id: string): SVGTemplateResult | undefined 
         <feFlood flood-color=${c("color")} result="c" />
         <feComposite in="c" in2="b" operator="in" result="sh" />
         <feComposite in="sh" in2="SourceAlpha" operator="in" result="inner" />
-        <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="inner" /></feMerge>
+        ${over("inner", e.blend)}
       </filter>`;
     }
     case "stroke":
@@ -175,14 +187,14 @@ export function effectSvg(e: Effect, id: string): SVGTemplateResult | undefined 
       return svg`<filter id=${id} color-interpolation-filters="sRGB">
         <feFlood flood-color=${c("color")} flood-opacity=${n("opacity")} result="c" />
         <feComposite in="c" in2="SourceAlpha" operator="in" result="o" />
-        <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="o" /></feMerge>
+        ${over("o", e.blend)}
       </filter>`;
     case "gradient_overlay":
       return svg`<filter id=${id} x="0" y="0" width="1" height="1" primitiveUnits="objectBoundingBox" color-interpolation-filters="sRGB">
         <feImage href=${gradientImage(c("from"), c("to"), n("angle"))} x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="g" />
         <feComponentTransfer in="g" result="ga"><feFuncA type="linear" slope=${n("opacity")} /></feComponentTransfer>
         <feComposite in="ga" in2="SourceAlpha" operator="in" result="o" />
-        <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="o" /></feMerge>
+        ${over("o", e.blend)}
       </filter>`;
     case "bevel_emboss":
       return svg`<filter id=${id} color-interpolation-filters="sRGB">
@@ -192,7 +204,7 @@ export function effectSvg(e: Effect, id: string): SVGTemplateResult | undefined 
         </feSpecularLighting>
         <feComposite in="spec" in2="SourceAlpha" operator="in" result="si" />
         <feComponentTransfer in="si" result="sio"><feFuncA type="linear" slope=${n("opacity")} /></feComponentTransfer>
-        <feComposite in="SourceGraphic" in2="sio" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" />
+        ${e.blend && e.blend !== "normal" ? over("sio", e.blend) : svg`<feComposite in="SourceGraphic" in2="sio" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" />`}
       </filter>`;
     default:
       return undefined;

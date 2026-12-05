@@ -57,6 +57,19 @@ export interface LayerSettings {
   background_gradient?: GradientConfig;
   /** A picture behind the layer's card, from a URL such as /local/photo.jpg. */
   background_image?: BackgroundImage;
+  /** Fades only the background (colour, gradient or picture), not the card's content. 0 to 1. */
+  background_opacity?: number;
+  /** Picks light or dark text from what is behind the layer. "difference" inverts against it instead. */
+  auto_color?: boolean | "difference";
+  /** A soft shadow behind text and icons so they stay readable on busy backgrounds. */
+  text_shadow?: boolean;
+  /** Free Transform: slant in degrees. */
+  skew_x?: number;
+  skew_y?: number;
+  /** Free Transform: corner offsets [tlx, tly, trx, try, brx, bry, blx, bly] in % of the layer's size (perspective). */
+  warp?: number[];
+  /** Hides the edges of the layer, in % of its size. The layer keeps its size and position. */
+  crop?: { top?: number; right?: number; bottom?: number; left?: number };
   /** Text and icon colour, passed to the card through Home Assistant's theme variables. */
   color?: string | Binding;
   /** Recolours every visible pixel of the layer, keeping its transparency. Older form of a colour overlay effect. */
@@ -118,7 +131,61 @@ export interface BackgroundImage {
   fit?: "cover" | "contain" | "stretch" | "tile";
   /** CSS background-position, e.g. "center" or "top left". */
   position?: string;
+  /** Loads the picture again every N minutes (for random or changing pictures), fading to the new one. */
+  refresh?: number;
 }
+
+/** A Home Assistant action, as in tap_action. */
+export interface ActionConfig {
+  action: "none" | "toggle" | "more-info" | "navigate" | "url" | "perform-action" | "call-service" | "assist";
+  entity?: string;
+  navigation_path?: string;
+  url_path?: string;
+  perform_action?: string;
+  data?: Record<string, unknown>;
+  target?: Record<string, unknown>;
+  confirmation?: unknown;
+  [k: string]: unknown;
+}
+
+/** Native text, with live values: {{ sensor.x }}, {{ sensor.x.attribute }}, filters | round(1), | unit, | upper. */
+export interface TextConfig {
+  content: string;
+  size?: number;
+  weight?: number | string;
+  font?: string;
+  align?: "left" | "center" | "right";
+  valign?: "top" | "middle" | "bottom";
+  color?: string;
+  line_height?: number;
+}
+
+export interface AdjustConfig {
+  type: "hue" | "colorize" | "saturation" | "grayscale" | "invert" | "sepia" | "brightness" | "contrast";
+  /** Degrees for hue, % for the rest. */
+  amount?: number;
+  /** Colour for colorize. */
+  color?: string;
+}
+
+export interface ShareConfig {
+  /** row: side by side, column: stacked, grid, turns: one at a time. */
+  arrange?: "row" | "column" | "grid" | "turns";
+  gap?: number;
+  /** Seconds each member shows when taking turns. */
+  interval?: number;
+  align?: "stretch" | "start" | "center" | "end";
+}
+
+export interface LayoutDef {
+  id: string;
+  name?: string;
+  /** CSS media query that picks this layout on the dashboard, e.g. (max-width: 600px). */
+  media?: string;
+  design?: LayerCardConfig["design"];
+}
+
+export type LayoutGeometry = Pick<LayerSettings, "x" | "y" | "width" | "height" | "rotation" | "hidden">;
 
 export interface Override {
   conditions: Condition[];
@@ -132,6 +199,25 @@ export interface LayerConfig extends LayerSettings {
   /** A drawn shape instead of a card. */
   shape?: ShapeConfig;
   locked?: boolean;
+  /** Id of a folder or shared space this layer sits in. */
+  parent?: string;
+  /** Id other layers use to sit inside this one (folders and shared spaces). */
+  id?: string;
+  /** A folder: holds other layers; its opacity, effects, blend and visibility apply to all of them. */
+  folder?: { collapsed?: boolean };
+  /** A shared space: its members share this box and hidden members give up their space. */
+  share?: ShareConfig;
+  /** An adjustment layer: changes the colours of everything under it. */
+  adjust?: AdjustConfig;
+  /** A text layer. */
+  text?: TextConfig;
+  tap_action?: ActionConfig;
+  hold_action?: ActionConfig;
+  double_tap_action?: ActionConfig;
+  /** Entity the actions use when they don't name one. */
+  entity?: string;
+  /** Position and size per device layout, keyed by layout id. */
+  layouts?: Record<string, LayoutGeometry>;
   /**
    * Lock scale: the card is laid out at this base size (px) and zoomed to fill the layer, like a picture,
    * so resizing the layer makes the card's contents bigger or smaller instead of reflowing them.
@@ -156,6 +242,11 @@ export interface LayerCardConfig {
   fit?: "width" | "screen";
   /** Background of the layer card itself: "default", "transparent" or any CSS colour. */
   background?: string;
+  background_gradient?: GradientConfig;
+  background_image?: BackgroundImage;
+  background_opacity?: number;
+  /** Extra layouts, such as phone and tablet; the first whose media query matches is used. */
+  layouts?: LayoutDef[];
   layers: LayerConfig[];
 }
 

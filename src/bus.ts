@@ -29,6 +29,12 @@ export interface EditBus extends EventTarget {
   /** Layout the preview measured, for unit conversion in the editor. */
   rects: Rect[];
   canvas: { width: number; height: number };
+  /** Canvas tool mode: normal handles, Free Transform (Ctrl+T) or Crop (C). */
+  mode: "move" | "transform" | "crop";
+  /** The gradient being edited in the side panel, so the canvas shows its handles. */
+  gradEdit?: { index: number; key: "shape" | "background" };
+  /** Device layout being edited ("" = the default one). */
+  layout: string;
 }
 
 export interface PatchDetail {
@@ -61,11 +67,13 @@ export function bus(): EditBus {
     t.customWidth = 1200;
     t.rects = [];
     t.canvas = { width: 0, height: 0 };
+    t.mode = "move";
+    t.layout = "";
     w.__layerCardBus = t;
   }
   return w.__layerCardBus;
 }
 
-export function emit(type: "patch" | "select" | "multi" | "state" | "measured", detail?: unknown): void {
+export function emit(type: "patch" | "select" | "multi" | "state" | "measured" | "context" | "share" | "mode" | "keys", detail?: unknown): void {
   bus().dispatchEvent(new CustomEvent(type, { detail }));
 }

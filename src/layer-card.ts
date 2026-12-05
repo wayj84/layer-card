@@ -8,7 +8,12 @@ import { BINDABLE, isBinding } from "./bind";
 import { closeExpanded, isExpandedOpen, setExpandedHass } from "./expand";
 import { bus, emit, type PatchDetail } from "./bus";
 import { fitScale } from "./presets";
-import { renderShape } from "./shape";
+import { gradientCss, fade, renderShape } from "./shape";
+import "./bg";
+import { backgroundOf } from "./style";
+import { containers, designFor, inLayout, layerTree, routeLayout, warpMatrix } from "./layout";
+import { templateEntities } from "./template";
+import { luminance, parseColor, pictureLuminance } from "./color";
 import type { Rect } from "./geometry";
 import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
@@ -43,6 +48,8 @@ export function validateConfig(config: unknown): LayerCardConfig {
     if (!l || typeof l !== "object") throw new Error(`Layer ${i + 1} is not an object`);
     if (l.shape) {
       if (typeof l.shape !== "object" || !l.shape.type) throw new Error(`Layer ${i + 1}: \`shape\` needs a \`type\``);
+    } else if (l.folder || l.share || l.adjust || l.text) {
+      /* layers without a card */
     } else if (!l.card || typeof l.card !== "object" || !l.card.type)
       throw new Error(`Layer ${i + 1}${l.name ? ` (${l.name})` : ""} needs a \`card\` with a \`type\`, or a \`shape\``);
     if (l.overrides && !Array.isArray(l.overrides)) throw new Error(`Layer ${i + 1}: \`overrides\` must be a list`);
@@ -177,6 +184,9 @@ export class LayerCard extends LitElement {
         const v = l[k];
         if (isBinding(v)) out.add(v.entity);
       }
+      templateEntities(l.text?.content, out);
+      // Automatic text colour can follow a background that follows an entity anywhere below.
+      if (l.auto_color === true) return undefined;
     }
     return [...out];
   }
@@ -331,6 +341,7 @@ export class LayerCard extends LitElement {
   private _layout = (): void => {
     const c = this._config;
     if (!c) return;
+    const design = this._design();
     const hostW = this.clientWidth;
     let layoutW = 0;
     let scale = 1;
@@ -340,20 +351,20 @@ export class LayerCard extends LitElement {
       // Workspace: lay out at the design (or dashboard) width; zoom is the user's, or fit to the view.
       const hostH = this.clientHeight || this._availHeight();
       const pad = 48;
-      const hasDesign = !!(c.design && c.design.width > 0 && c.design.height > 0);
-      layoutW = hasDesign ? c.design!.width : this._wantedWidth() || this._expandBaseW || bus().canvas.width || hostW - pad * 2;
+      const hasDesign = !!(design && design.width > 0 && design.height > 0);
+      layoutW = hasDesign ? design!.width : this._wantedWidth() || this._expandBaseW || bus().canvas.width || hostW - pad * 2;
       if (!this._expandBaseW) this._expandBaseW = layoutW;
-      const h = hasDesign ? c.design!.height : this._canvasH;
+      const h = hasDesign ? design!.height : this._canvasH;
       let fit = Math.min((hostW - pad * 2) / layoutW, h > 0 ? (hostH - pad * 2) / h : Infinity);
       if (!isFinite(fit) || fit <= 0) fit = 1;
       this._fit = fit;
       scale = this._zoom > 0 ? this._zoom : fit;
       offsetX = (hostW - layoutW * scale) / 2 + this._panX;
       offsetY = (hostH - h * scale) / 2 + this._panY;
-    } else if (c.design && c.design.width > 0 && c.design.height > 0) {
-      layoutW = c.design.width;
-      scale = fitScale(c.design, hostW, this._availHeight(), c.fit ?? "width");
-      offsetX = Math.max(0, (hostW - c.design.width * scale) / 2);
+    } else if (design && design.width > 0 && design.height > 0) {
+      layoutW = design.width;
+      scale = fitScale(design, hostW, this._availHeight(), c.fit ?? "width");
+      offsetX = Math.max(0, (hostW - design.width * scale) / 2);
     } else if (this._inEditor) {
       const want = this._wantedWidth();
       if (want && hostW) {
@@ -394,7 +405,7 @@ export class LayerCard extends LitElement {
     // The canvas point under (x, y) stays under it after the zoom.
     const cx = (x - this._offsetX) / s;
     const cy = (y - this._offsetY) / s;
-    const h = this._config?.design?.height || this._canvasH;
+    const h = this._design()?.height || this._canvasH;
     this._zoom = next;
     this._panX = x - cx * next - (W - this._layoutW * next) / 2;
     this._panY = y - cy * next - (H - h * next) / 2;
@@ -426,10 +437,25 @@ export class LayerCard extends LitElement {
     const canvas = this.renderRoot?.querySelector(".canvas") as HTMLElement | null;
     if (!canvas) return;
     this._layout();
-    const rects = (this._config?.layers ?? []).map((_, i) => {
+    const layers = this._config?.layers ?? [];
+    const ids = containers(layers);
+    const zero = { left: 0, top: 0, width: 0, height: 0 };
+    const rects = layers.map((l, i) => {
+      // Folders cover the canvas and members of a shared space are placed by it: neither gets handles.
+      if (l.folder) return zero;
+      const p = l.parent !== undefined ? ids.get(l.parent) : undefined;
+      if (p !== undefined && layers[p]?.share && !l.share) return zero;
       const el = this.renderRoot?.querySelector(`.layer[data-layer="${i}"]`) as HTMLElement | null;
-      if (!el || el.style.display === "none") return { left: 0, top: 0, width: 0, height: 0 };
-      return { left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight };
+      if (!el || el.style.display === "none" || !el.offsetParent) return zero;
+      let left = el.offsetLeft;
+      let top = el.offsetTop;
+      let op = el.offsetParent as HTMLElement | null;
+      while (op && op !== canvas && op.classList.contains("layer")) {
+        left += op.offsetLeft;
+        top += op.offsetTop;
+        op = op.offsetParent as HTMLElement | null;
+      }
+      return { left, top, width: el.offsetWidth, height: el.offsetHeight };
     });
     if (JSON.stringify(rects) !== JSON.stringify(this._rects)) this._rects = rects;
     const b = bus();
@@ -443,8 +469,17 @@ export class LayerCard extends LitElement {
 
   private _onOverlayPatch = (e: Event): void => {
     e.stopPropagation();
-    const d = (e as CustomEvent<PatchDetail>).detail;
+    let d = (e as CustomEvent<PatchDetail>).detail;
     if (!this._config) return;
+    const lay = this._layoutId();
+    if (lay) {
+      const ls = this._config.layers;
+      d = {
+        ...d,
+        patch: routeLayout(ls[d.index], d.patch, lay),
+        more: d.more?.map((m) => ({ index: m.index, patch: routeLayout(ls[m.index], m.patch, lay) })),
+      };
+    }
     const changes = [{ index: d.index, patch: d.patch }, ...(d.more ?? [])].filter((c) => Object.keys(c.patch).length && this._config!.layers[c.index]);
     if (changes.length) {
       const layers = [...this._config.layers];
@@ -467,7 +502,9 @@ export class LayerCard extends LitElement {
 
   /** Layers for the drag handles, with values that follow entities replaced by their current values. */
   private _overlayLayers(): OverlayLayer[] {
-    return (this._config?.layers ?? []).map((l, i) => {
+    const lay = this._layoutId();
+    return (this._config?.layers ?? []).map((l0, i) => {
+      const l = inLayout(l0, lay);
       const bound = BINDABLE.filter((k) => isBinding(l[k]));
       if (!bound.length) return l as OverlayLayer;
       const s = this._views[i]?.settings ?? {};
@@ -483,14 +520,21 @@ export class LayerCard extends LitElement {
     const hass = this._hass ?? ({ states: {} } as Hass);
     let views: LayerView[];
     try {
-      views = this._config.layers.map((l, i) => computeLayer(l, i, hass, this._matcher, this._fxPrefix));
+      const layout = this._layoutId();
+      const now = Date.now();
+      views = this._config.layers.map((l, i) => computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now }));
+      this._config.layers.forEach((l, i) => {
+        if (l.auto_color !== true) return;
+        const color = this._autoColor(i, views);
+        if (color) views[i] = computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now, color });
+      });
     } catch (e) {
       this._error = (e as Error).message;
       this.requestUpdate();
       return;
     }
     this._error = undefined;
-    const key = JSON.stringify(views.map((v) => [v.visible, v.style, v.effects]));
+    const key = JSON.stringify(views.map((v) => [v.visible, v.style, v.effects, v.bg, v.text]));
     if (force || key !== this._viewKey) {
       this._viewKey = key;
       // Layers that just became visible get the hass they missed while hidden.
@@ -533,7 +577,7 @@ export class LayerCard extends LitElement {
     }
     this._slots = layers.map((l) => {
       // Shapes are drawn by the card itself, with no child card.
-      if (l.shape) return { key: "shape" };
+      if (!l.card) return { key: "none" };
       const key = JSON.stringify(l.card);
       const reuse = old.get(key)?.shift();
       if (reuse) return reuse;
@@ -580,10 +624,23 @@ export class LayerCard extends LitElement {
         timed ||= hasTimeCondition(o.conditions);
       }
     }
-    if (timed) this._clockTimer = window.setInterval(() => this._recompute(false), 30_000);
+    for (const l of this._config.layouts ?? []) if (l.media) queries.add(l.media);
+    const turns = this._config.layers.some((l) => l.share?.arrange === "turns");
+    const refresh = this._config.layers.some((l) => Number(l.background_image?.refresh) > 0) || Number(this._config.background_image?.refresh) > 0;
+    if (turns || timed || refresh) {
+      let tick = 0;
+      this._clockTimer = window.setInterval(() => {
+        tick++;
+        if (turns) this.requestUpdate();
+        if (tick % 30 === 0) this._recompute(false);
+      }, 1000);
+    }
     for (const q of queries) {
       const mql = window.matchMedia(q);
-      const fn = () => this._recompute(false);
+      const fn = () => {
+        this._recompute(false);
+        this._layout();
+      };
       mql.addEventListener("change", fn);
       this._media.push({ mql, fn });
     }
@@ -633,6 +690,7 @@ export class LayerCard extends LitElement {
 
   protected updated(changed: PropertyValues): void {
     this.renderRoot?.querySelectorAll(".scale-locked").forEach((el) => this._scaleRo.observe(el));
+    this.renderRoot?.querySelectorAll(".warped").forEach((el) => this._warpRo.observe(el));
     this._syncPageDefs();
     if (!this._sizeRo) {
       const canvas = this.renderRoot?.querySelector(".canvas");
@@ -655,21 +713,263 @@ export class LayerCard extends LitElement {
     else requestAnimationFrame(() => this._layout());
   }
 
+  /** Device layout in use: the one being edited, or the first whose media query matches. */
+  private _layoutId(): string | undefined {
+    const ls = this._config?.layouts;
+    if (!ls?.length) return undefined;
+    if (this.preview && bus().active > 0) return bus().layout || undefined;
+    for (const l of ls) if (l.media && this._matcher(l.media)) return l.id;
+    return undefined;
+  }
+
+  private _design(): LayerCardConfig["design"] {
+    return this._config ? designFor(this._config, this._layoutId()) : undefined;
+  }
+
+  /** Works out light or dark text for a layer from the backgrounds of the layers under its centre. */
+  private _autoColor(i: number, views: LayerView[]): string | undefined {
+    const c = this._config!;
+    const d = this._design();
+    const W = d?.width || this._size.w || 1000;
+    const H = d?.height || this._size.h || 600;
+    const len = (v: unknown, basis: number, def: number): number => {
+      if (typeof v === "number") return (v / 100) * basis;
+      const sv = String(v ?? "");
+      if (sv.endsWith("px")) return parseFloat(sv);
+      if (sv.endsWith("%")) return (parseFloat(sv) / 100) * basis;
+      return def;
+    };
+    const box = (j: number) => {
+      const st = views[j].settings;
+      const x = len(st.x, W, 0);
+      const y = len(st.y, H, 0);
+      const w = len(st.width, W, W);
+      const h = len(st.height, H, 40);
+      return { x, y, w, h };
+    };
+    const me = box(i);
+    const cx = me.x + me.w / 2;
+    const cy = me.y + Math.min(me.h, 40) / 2;
+    const ids = containers(c.layers);
+    const theme = (name: string) => getComputedStyle(this).getPropertyValue(name).trim();
+    const again = () => this._recompute(true);
+    const gradLum = (g: { colors?: string[] } | undefined) => {
+      const cols = (g?.colors ?? []).map(parseColor).filter((x): x is [number, number, number, number] => !!x && x[3] > 0.3);
+      return cols.length ? cols.reduce((a, x) => a + luminance(x), 0) / cols.length : undefined;
+    };
+    const lumOf = (bgc: unknown, grad: { colors?: string[] } | undefined, img: { url?: string } | undefined): number | null | undefined => {
+      if (img?.url) return pictureLuminance(img.url, again) ?? null;
+      if (grad) return gradLum(grad);
+      if (typeof bgc === "string" && bgc !== "default") {
+        if (bgc === "transparent" || bgc === "none") return undefined;
+        const p = parseColor(bgc);
+        return p && p[3] > 0.4 ? luminance(p) : undefined;
+      }
+      return undefined;
+    };
+    for (let j = i - 1; j >= 0; j--) {
+      const l = c.layers[j];
+      const v = views[j];
+      if (!v?.visible || v.settings.hidden || l.folder || l.adjust || l.text || l.share) continue;
+      const p = l.parent !== undefined ? ids.get(l.parent) : undefined;
+      if (p !== undefined && c.layers[p]?.share) continue;
+      const b = box(j);
+      if (cx < b.x || cx > b.x + b.w || cy < b.y || cy > b.y + b.h) continue;
+      let lum: number | null | undefined;
+      if (l.shape) lum = l.shape.gradient ? gradLum(l.shape.gradient) : luminance(parseColor(l.shape.fill ?? "#03a9f4") ?? [3, 169, 244, 1]);
+      else {
+        lum = lumOf(v.settings.background, v.settings.background_gradient, v.settings.background_image);
+        if (lum === undefined && (v.settings.background === undefined || v.settings.background === "default")) {
+          const t = parseColor(theme("--ha-card-background") || theme("--card-background-color") || "#ffffff");
+          lum = t ? luminance(t) : undefined;
+        }
+      }
+      if (lum === null) return undefined;
+      if (lum !== undefined) return lum > 0.3 ? "#141414" : "#ffffff";
+    }
+    let lum = lumOf(c.background, c.background_gradient, c.background_image);
+    if (lum === null) return undefined;
+    if (lum === undefined) {
+      const t = parseColor(c.background === "transparent" ? theme("--primary-background-color") || "#fafafa" : theme("--ha-card-background") || theme("--card-background-color") || "#ffffff");
+      lum = t ? luminance(t) : 1;
+    }
+    return lum > 0.3 ? "#141414" : "#ffffff";
+  }
+
+  // ---------- tap, hold and double tap on any layer ----------
+
+  private _tapState?: { i: number; timer?: number; held: boolean; last: number; pending?: number };
+
+  private _fireAction(i: number, action: "tap" | "hold" | "double_tap"): void {
+    const l = this._config?.layers[i];
+    if (!l) return;
+    const entity = l.entity ?? (l.card as { entity?: string } | undefined)?.entity;
+    const config = { entity, tap_action: l.tap_action, hold_action: l.hold_action, double_tap_action: l.double_tap_action };
+    this.dispatchEvent(new CustomEvent("hass-action", { detail: { config, action }, bubbles: true, composed: true }));
+  }
+
+  private _tapDown(e: PointerEvent, i: number): void {
+    const l = this._config!.layers[i];
+    const prev = this._tapState?.i === i ? this._tapState : undefined;
+    const st = { i, held: false, last: prev?.last ?? 0, pending: prev?.pending };
+    this._tapState = st;
+    if (l.hold_action && l.hold_action.action !== "none")
+      (st as { timer?: number }).timer = window.setTimeout(() => {
+        st.held = true;
+        this._fireAction(i, "hold");
+      }, 500);
+    e.stopPropagation();
+  }
+
+  private _tapUp(e: PointerEvent, i: number): void {
+    const st = this._tapState;
+    e.stopPropagation();
+    if (!st || st.i !== i) return;
+    if ((st as { timer?: number }).timer) window.clearTimeout((st as { timer?: number }).timer);
+    if (st.held) return;
+    const l = this._config!.layers[i];
+    const dbl = l.double_tap_action && l.double_tap_action.action !== "none";
+    if (!dbl) {
+      this._fireAction(i, "tap");
+      return;
+    }
+    const now = performance.now();
+    if (st.pending && now - st.last < 250) {
+      window.clearTimeout(st.pending);
+      st.pending = undefined;
+      st.last = 0;
+      this._fireAction(i, "double_tap");
+      return;
+    }
+    st.last = now;
+    st.pending = window.setTimeout(() => {
+      st.pending = undefined;
+      this._fireAction(i, "tap");
+    }, 250);
+  }
+
+  /** Layer sizes for Free Transform's perspective, which needs pixels. */
+  private _sizes = new Map<number, { w: number; h: number }>();
+  private _warpRo = new ResizeObserver((entries) => {
+    let changed = false;
+    for (const en of entries) {
+      const el = en.target as HTMLElement;
+      const i = Number(el.dataset.layer);
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      const old = this._sizes.get(i);
+      if (!old || old.w !== w || old.h !== h) {
+        this._sizes.set(i, { w, h });
+        changed = true;
+      }
+    }
+    if (changed) this.requestUpdate();
+  });
+
+  private _renderLayer(i: number, tree: ReturnType<typeof layerTree>, member?: { arrange: string; shown: boolean }): unknown {
+    const c = this._config!;
+    const l = c.layers[i];
+    const v = this._views[i];
+    if (!l || !v) return nothing;
+    let style = v.style;
+    if (member) {
+      style += member.arrange === "turns"
+        ? "; left: 0; top: 0; width: 100%; height: 100%"
+        : "; position: relative; left: auto; top: auto; width: auto; height: auto; flex: 1 1 0; min-width: 0; min-height: 0";
+      if (!member.shown) style += "; display: none";
+    }
+    const warp = v.settings.warp;
+    let warped = false;
+    if (warp?.some((n) => Number(n))) {
+      warped = true;
+      const sz = this._sizes.get(i);
+      const m = sz ? warpMatrix(sz.w, sz.h, warp) : undefined;
+      if (m) style += `; transform: ${v.transform} translate(${-sz!.w / 2}px, ${-sz!.h / 2}px) ${m} translate(${sz!.w / 2}px, ${sz!.h / 2}px)`;
+    }
+    const kids = tree.kids.get(i) ?? [];
+    if (l.folder) return html`<div class="layer folder" data-layer=${i} style=${style}>${kids.map((k) => this._renderLayer(k, tree))}</div>`;
+    const bg = v.bg
+      ? html`<layer-card-bg class="lc-bg" .url=${v.bg.url} .fit=${v.bg.fit} .position=${v.bg.position} .under=${v.bg.under} style="opacity:${v.bg.opacity}"></layer-card-bg>`
+      : nothing;
+    const actions = !this._editing && [l.tap_action, l.hold_action, l.double_tap_action].some((a) => a && a.action !== "none");
+    const catcher = actions
+      ? html`<div class="tap" @pointerdown=${(e: PointerEvent) => this._tapDown(e, i)} @pointerup=${(e: PointerEvent) => this._tapUp(e, i)}
+          @click=${(e: Event) => e.stopPropagation()} @contextmenu=${(e: Event) => l.hold_action && e.preventDefault()}></div>`
+      : nothing;
+    const cls = `layer ${warped ? "warped" : ""}`;
+    if (l.share) {
+      const sh = l.share;
+      const arrange = sh.arrange ?? "row";
+      const live = kids.filter((k) => this._views[k]?.visible && !this._views[k]?.settings.hidden);
+      let shownTurn = -1;
+      if (arrange === "turns" && live.length) shownTurn = live[Math.floor(Date.now() / 1000 / Math.max(1, Number(sh.interval) || 5)) % live.length];
+      if (v.visible && !v.settings.hidden) {
+        const gap = Number(sh.gap ?? 8);
+        const al = sh.align && sh.align !== "stretch" ? `; align-items: ${sh.align === "start" ? "flex-start" : sh.align === "end" ? "flex-end" : "center"}` : "";
+        if (arrange === "row" || arrange === "column") style += `; display: flex; flex-direction: ${arrange}; gap: ${gap}px${al}`;
+        else if (arrange === "grid") {
+          const cols = Math.max(1, Math.ceil(Math.sqrt(live.length)));
+          const rows = Math.max(1, Math.ceil(live.length / cols));
+          style += `; display: grid; grid-template-columns: repeat(${cols}, minmax(0, 1fr)); grid-template-rows: repeat(${rows}, minmax(0, 1fr)); gap: ${gap}px`;
+        }
+      }
+      return html`<div class="${cls} share ${arrange}" data-layer=${i} style=${style}>${bg}${kids.map((k) =>
+        this._renderLayer(k, tree, { arrange, shown: arrange !== "turns" || k === shownTurn }),
+      )}${catcher}</div>`;
+    }
+    let content: unknown = nothing;
+    if (l.shape) content = renderShape(l.shape);
+    else if (l.text) {
+      const t = l.text;
+      const ts = [
+        `font-size:${Number(t.size ?? 24)}px`,
+        `font-weight:${t.weight ?? 400}`,
+        t.font ? `font-family:${t.font}` : "",
+        t.color ? `color:${t.color}` : "",
+        `text-align:${t.align ?? "left"}`,
+        `justify-content:${t.align === "center" ? "center" : t.align === "right" ? "flex-end" : "flex-start"}`,
+        `align-items:${t.valign === "middle" ? "center" : t.valign === "bottom" ? "flex-end" : "flex-start"}`,
+        t.line_height ? `line-height:${t.line_height}` : "",
+      ].filter(Boolean).join(";");
+      content = html`<div class="text" style=${ts}>${v.text}</div>`;
+    } else if (l.card) content = this._slots[i]?.el ?? nothing;
+    const ls = l.lock_scale;
+    if (ls && ls.width > 0 && ls.height > 0)
+      return html`<div class="${cls} fill scale-locked" data-layer=${i} data-bw=${ls.width} data-bh=${ls.height}
+          style=${style.replace(/(^|; )height: auto/, "$1height: " + ls.height + "px")}
+        >${bg}<div class="scale-box" style="width:${ls.width}px;height:${ls.height}px">${content}</div>${catcher}</div>`;
+    return html`<div class="${cls} ${v.autoHeight && !member ? "auto-height" : "fill"} ${l.adjust ? "adjust" : ""}" data-layer=${i} style=${style}>${bg}${content}${catcher}</div>`;
+  }
+
   protected render() {
     if (!this._config) return nothing;
     if (this._error) return html`<ha-card><div class="config-error">${this._error}</div></ha-card>`;
     const c = this._config;
     const ratio = toAspectRatio(c.aspect_ratio);
     const height = toCssLength(c.height);
-    const canvasStyle = c.design && c.design.width > 0 && c.design.height > 0
-      ? `height: ${c.design.height}px`
+    const design = this._design();
+    const canvasStyle = design && design.width > 0 && design.height > 0
+      ? `height: ${design.height}px`
       : height && height !== "auto"
         ? `height: ${height}`
         : `aspect-ratio: ${ratio ?? "16 / 9"}`;
     const bg = c.background;
-    const cardStyle = bg === "transparent" || bg === "none"
-      ? "--ha-card-background: transparent; --card-background-color: transparent; --ha-card-box-shadow: none; --ha-card-border-width: 0"
-      : bg && bg !== "default" ? `--ha-card-background: ${bg}` : "";
+    const cop = typeof c.background_opacity === "number" && c.background_opacity < 1 ? c.background_opacity : undefined;
+    const cpic = backgroundOf(c);
+    const cgrad = gradientCss(c.background_gradient, cop);
+    // Pictures, gradients and faded backgrounds are set on the card itself, so the layers' cards keep their own.
+    const cardStyle = cpic
+      ? "background: transparent"
+      : cgrad
+        ? `background: ${cgrad}`
+        : bg === "transparent" || bg === "none"
+          ? "--ha-card-background: transparent; --card-background-color: transparent; --ha-card-box-shadow: none; --ha-card-border-width: 0"
+          : bg && bg !== "default"
+            ? cop !== undefined ? `background: ${fade(bg, cop)}` : `--ha-card-background: ${bg}`
+            : cop !== undefined
+              ? `background: ${fade("var(--ha-card-background, var(--card-background-color, #fff))", cop)}`
+              : "";
+    const tree = layerTree(c.layers);
     const scaled = this._layoutW > 0;
     const ex = this.expanded;
     const scalerStyle = scaled
@@ -677,7 +977,7 @@ export class LayerCard extends LitElement {
       : "";
     let heightStyle = scaled && this._canvasH ? `; height:${Math.ceil(this._canvasH * this._scale)}px` : "";
     if (ex && scaled) heightStyle += `; width:${this._layoutW * this._scale}px; position:absolute; left:${this._offsetX}px; top:${this._offsetY}px`;
-    const d = c.design && c.design.width > 0 && c.design.height > 0 ? c.design : undefined;
+    const d = design && design.width > 0 && design.height > 0 ? design : undefined;
     return html`
       <ha-card style=${cardStyle + heightStyle} class="${this._editing ? "editing" : ""} ${this._inEditor ? "in-editor" : ""} ${ex ? "workspace" : ""}">
         <div class="scaler ${scaled ? "scaled" : ""}" style=${scalerStyle}>
@@ -689,17 +989,10 @@ export class LayerCard extends LitElement {
                 )}
               </svg>`
             : nothing}
-          ${this._views.map(
-            (v, i) => {
-              const ls = c.layers[i]?.lock_scale;
-              const content = c.layers[i]?.shape ? renderShape(c.layers[i].shape!) : (this._slots[i]?.el ?? nothing);
-              return ls && ls.width > 0 && ls.height > 0
-                ? html`<div class="layer fill scale-locked" data-layer=${i} data-bw=${ls.width} data-bh=${ls.height}
-                    style=${v.style.replace(/(^|; )height: auto/, "$1height: " + ls.height + "px")}
-                  ><div class="scale-box" style="width:${ls.width}px;height:${ls.height}px">${content}</div></div>`
-                : html`<div class="layer ${v.autoHeight ? "auto-height" : "fill"}" data-layer=${i} style=${v.style}>${content}</div>`;
-            },
-          )}
+          ${cpic
+            ? html`<layer-card-bg class="card-bg" .url=${cpic.url} .fit=${cpic.fit} .position=${cpic.position} .under=${cpic.under} style="opacity:${cpic.opacity}"></layer-card-bg>`
+            : nothing}
+          ${tree.top.map((i) => this._renderLayer(i, tree))}
           ${this._inEditor && d
             ? html`<div class="frame"><span class="frame-label">${d.width} × ${d.height} px</span></div>`
             : nothing}
@@ -718,9 +1011,19 @@ export class LayerCard extends LitElement {
               .multi=${this._multi}
               .grid=${bus().grid}
               .rulers=${bus().rulers}
+              .mode=${bus().mode}
+              .gradEdit=${bus().gradEdit}
               @lc-multi=${this._onOverlayMulti}
               @lc-patch=${this._onOverlayPatch}
               @lc-select=${this._onOverlaySelect}
+              @lc-context=${(e: CustomEvent) => {
+                e.stopPropagation();
+                emit("context", e.detail);
+              }}
+              @lc-share=${(e: CustomEvent) => {
+                e.stopPropagation();
+                emit("share", e.detail);
+              }}
             ></layer-card-overlay>`
           : nothing}
         </div>
@@ -822,6 +1125,45 @@ export class LayerCard extends LitElement {
       width: 100%;
       height: 100%;
       box-sizing: border-box;
+    }
+    .layer > .lc-bg {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: var(--ha-card-border-radius, 12px);
+    }
+    .card-bg {
+      z-index: 0;
+    }
+    .layer > .tap {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .layer.folder > .layer {
+      pointer-events: auto;
+    }
+    .layer.share.turns > .layer {
+      position: absolute;
+    }
+    .layer.share > .layer.auto-height,
+    .layer.share > .layer {
+      box-sizing: border-box;
+    }
+    .layer > .text {
+      display: flex;
+      position: absolute;
+      inset: 0;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      line-height: 1.2;
+      font-family: var(--ha-font-family-body, Roboto, sans-serif);
+      color: var(--primary-text-color);
+    }
+    .layer.auto-height > .text {
+      position: relative;
     }
     .layer.scale-locked > .scale-box {
       transform-origin: 0 0;

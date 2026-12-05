@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing } from "lit";
 import { angleFrom, fromPx, snapRect, unitOf, type Rect } from "./geometry";
 import type { LayerConfig, LayerSettings, ResolvedSettings } from "./types";
+import type { GradientConfig } from "./shape";
 
 /** A layer as the overlay sees it: bound settings already replaced by their values, and which keys are bound. */
 export type OverlayLayer = Omit<LayerConfig, keyof ResolvedSettings> & ResolvedSettings & { _bound?: string[] };
@@ -36,6 +37,9 @@ export class LayerCardOverlay extends LitElement {
     multi: { attribute: false },
     grid: { type: Number },
     rulers: { type: Boolean },
+    mode: {},
+    gradEdit: { attribute: false },
+    _removing: { state: true },
     _readout: { state: true },
     _guides: { state: true },
   };
@@ -51,6 +55,12 @@ export class LayerCardOverlay extends LitElement {
   /** Grid spacing in canvas px; 0 hides the grid and turns grid snapping off. */
   grid = 0;
   rulers = false;
+  /** move: normal handles; transform: Free Transform corners and slant; crop: crop edges. */
+  mode: "move" | "transform" | "crop" = "move";
+  gradEdit?: { index: number; key: "shape" | "background" };
+  private _removing = -1;
+  /** A drag on one of the special handles (Free Transform, crop, gradient). */
+  private _op?: { id: number; move: (e: PointerEvent) => void; end: () => void };
   private _readout?: { left: number; top: number; text: string };
   private _guides: { x: number[]; y: number[] } = { x: [], y: [] };
   private _drag?: DragState;
@@ -113,6 +123,10 @@ export class LayerCardOverlay extends LitElement {
   }
 
   private _move = (e: PointerEvent) => {
+    if (this._op && e.pointerId === this._op.id) {
+      this._op.move(e);
+      return;
+    }
     const d = this._drag;
     if (!d || e.pointerId !== d.pointerId) return;
     const s = this.scale || 1;
@@ -238,6 +252,13 @@ export class LayerCardOverlay extends LitElement {
   };
 
   private _up = (e: PointerEvent) => {
+    if (this._op && e.pointerId === this._op.id) {
+      const op = this._op;
+      this._op = undefined;
+      this._readout = undefined;
+      op.end();
+      return;
+    }
     const d = this._drag;
     if (!d || e.pointerId !== d.pointerId) return;
     this._drag = undefined;
@@ -280,6 +301,240 @@ export class LayerCardOverlay extends LitElement {
     this._emit("lc-patch", { index: i, patch: patchFor(l), commit: true, more });
   };
 
+  /** A pointer position in a layer's own axes, measured from the layer's centre. */
+  private _local(e: { clientX: number; clientY: number }, i: number): [number, number] {
+    const s = this.scale || 1;
+    const o = (this.renderRoot.querySelector(".overlay") as HTMLElement).getBoundingClientRect();
+    const r = this.rects[i];
+    const px = (e.clientX - o.left) / s - (r.left + r.width / 2);
+    const py = (e.clientY - o.top) / s - (r.top + r.height / 2);
+    const rad = (Number(this.layers[i]?.rotation ?? 0) * Math.PI) / 180;
+    const c = Math.cos(rad);
+    const sn = Math.sin(rad);
+    return [px * c + py * sn, -px * sn + py * c];
+  }
+
+  private _beginOp(e: PointerEvent, i: number, move: (l: [number, number], e: PointerEvent) => Partial<LayerSettings> | undefined, end?: () => Partial<LayerSettings> | undefined) {
+    e.stopPropagation();
+    e.preventDefault();
+    const ov = this.renderRoot.querySelector(".overlay") as HTMLElement;
+    ov.setPointerCapture(e.pointerId);
+    let last: Partial<LayerSettings> | undefined;
+    this._op = {
+      id: e.pointerId,
+      move: (ev) => {
+        const p = move(this._local(ev, i), ev);
+        if (p) {
+          last = p;
+          this._emit("lc-patch", { index: i, patch: p, commit: false });
+        }
+      },
+      end: () => {
+        const p = end?.() ?? {};
+        this._emit("lc-patch", { index: i, patch: p, commit: true });
+        void last;
+      },
+    };
+  }
+
+  private _skewTan(l: OverlayLayer): [number, number] {
+    const t = (d: unknown) => Math.tan(((Number(d) || 0) * Math.PI) / 180);
+    return [t(l.skew_x), t(l.skew_y)];
+  }
+
+  /** Free Transform: four corners (perspective) and four edge handles (slant). */
+  private _renderTransform(i: number, l: OverlayLayer, r: Rect) {
+    const w = r.width;
+    const h = r.height;
+    const o = (l.warp ?? []).map((n) => Number(n) || 0);
+    const [tx, ty] = this._skewTan(l);
+    const S = (x: number, y: number): [number, number] => [x + tx * y + w / 2, ty * x + y + h / 2];
+    const base: [number, number][] = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]];
+    const corners = base.map(([x, y], k) => S(x + ((o[2 * k] ?? 0) / 100) * w, y + ((o[2 * k + 1] ?? 0) / 100) * h));
+    const mids: [string, number, number][] = [["n", 0, -h / 2], ["e", w / 2, 0], ["s", 0, h / 2], ["w", -w / 2, 0]];
+    const corner = (e: PointerEvent, k: number) => {
+      const start = this._local(e, i);
+      const w0 = [...Array(8)].map((_, j) => o[j] ?? 0);
+      const det = 1 - tx * ty || 1;
+      this._beginOp(e, i, ([lx, ly]) => {
+        const dx = lx - start[0];
+        const dy = ly - start[1];
+        const px = (dx - tx * dy) / det;
+        const py = (dy - ty * dx) / det;
+        const warp = [...w0];
+        warp[2 * k] = Math.round((w0[2 * k] + (px / w) * 100) * 10) / 10;
+        warp[2 * k + 1] = Math.round((w0[2 * k + 1] + (py / h) * 100) * 10) / 10;
+        this._readout = { left: r.left, top: r.top + r.height, text: "Perspective: drag corners · Enter to finish" };
+        return { warp };
+      });
+    };
+    const slant = (e: PointerEvent, side: string) => {
+      const start = this._local(e, i);
+      this._beginOp(e, i, ([lx, ly], ev) => {
+        const dx = lx - start[0];
+        const dy = ly - start[1];
+        const deg = (t: number) => {
+          let d = (Math.atan(t) * 180) / Math.PI;
+          if (ev.shiftKey) d = Math.round(d / 15) * 15;
+          return Math.max(-70, Math.min(70, Math.round(d * 10) / 10));
+        };
+        let p: Partial<LayerSettings>;
+        if (side === "n") p = { skew_x: deg(tx - dx / (h / 2)) };
+        else if (side === "s") p = { skew_x: deg(tx + dx / (h / 2)) };
+        else if (side === "e") p = { skew_y: deg(ty + dy / (w / 2)) };
+        else p = { skew_y: deg(ty - dy / (w / 2)) };
+        this._readout = { left: r.left, top: r.top + r.height, text: `Slant ${p.skew_x ?? l.skew_x ?? 0}° × ${p.skew_y ?? l.skew_y ?? 0}°` };
+        return p;
+      });
+    };
+    return html`<svg class="tx-outline" width=${w} height=${h}><polygon points=${corners.map((c) => c.join(",")).join(" ")}></polygon></svg>
+      ${corners.map(([x, y], k) => html`<span class="txh corner" style="left:${x}px;top:${y}px" title="Drag for perspective" @pointerdown=${(e: PointerEvent) => corner(e, k)}></span>`)}
+      ${mids.map(([side, x, y]) => {
+        const [mx, my] = S(x, y);
+        return html`<span class="txh slant ${side}" style="left:${mx}px;top:${my}px" title="Drag to slant" @pointerdown=${(e: PointerEvent) => slant(e, side)}></span>`;
+      })}`;
+  }
+
+  /** Crop: drag the four edges in. */
+  private _renderCrop(i: number, l: OverlayLayer, r: Rect) {
+    const c = { top: 0, right: 0, bottom: 0, left: 0, ...(l.crop ?? {}) };
+    const w = r.width;
+    const h = r.height;
+    const edge = (e: PointerEvent, side: "top" | "right" | "bottom" | "left") => {
+      const start = this._local(e, i);
+      const c0 = { ...c };
+      this._beginOp(e, i, ([lx, ly]) => {
+        const dx = ((lx - start[0]) / w) * 100;
+        const dy = ((ly - start[1]) / h) * 100;
+        const n = { ...c0 };
+        const cl = (v: number, max: number) => Math.round(Math.max(0, Math.min(max, v)) * 10) / 10;
+        if (side === "top") n.top = cl(c0.top + dy, 99 - c0.bottom);
+        if (side === "bottom") n.bottom = cl(c0.bottom - dy, 99 - c0.top);
+        if (side === "left") n.left = cl(c0.left + dx, 99 - c0.right);
+        if (side === "right") n.right = cl(c0.right - dx, 99 - c0.left);
+        this._readout = { left: r.left, top: r.top + r.height, text: `Crop ${n.top}% ${n.right}% ${n.bottom}% ${n.left}%` };
+        return { crop: n };
+      });
+    };
+    const L = (c.left / 100) * w;
+    const T = (c.top / 100) * h;
+    const R = w - (c.right / 100) * w;
+    const B = h - (c.bottom / 100) * h;
+    return html`<div class="dim" style="left:0;top:0;width:${w}px;height:${T}px"></div>
+      <div class="dim" style="left:0;top:${B}px;width:${w}px;height:${h - B}px"></div>
+      <div class="dim" style="left:0;top:${T}px;width:${L}px;height:${B - T}px"></div>
+      <div class="dim" style="left:${R}px;top:${T}px;width:${w - R}px;height:${B - T}px"></div>
+      <div class="crop-frame" style="left:${L}px;top:${T}px;width:${R - L}px;height:${B - T}px"></div>
+      <span class="croph h" style="left:${(L + R) / 2}px;top:${T}px" @pointerdown=${(e: PointerEvent) => edge(e, "top")}></span>
+      <span class="croph h" style="left:${(L + R) / 2}px;top:${B}px" @pointerdown=${(e: PointerEvent) => edge(e, "bottom")}></span>
+      <span class="croph v" style="left:${L}px;top:${(T + B) / 2}px" @pointerdown=${(e: PointerEvent) => edge(e, "left")}></span>
+      <span class="croph v" style="left:${R}px;top:${(T + B) / 2}px" @pointerdown=${(e: PointerEvent) => edge(e, "right")}></span>`;
+  }
+
+  /** On-canvas gradient handles: the gradient's line with its ends, and a marker for each colour stop. */
+  private _renderGradient(i: number, l: OverlayLayer, r: Rect) {
+    const key = this.gradEdit!.key;
+    const g = key === "shape" ? l.shape?.gradient : l.background_gradient;
+    if (!g || (g.colors ?? []).length < 1 || g.type === "conic") return nothing;
+    const w = r.width;
+    const h = r.height;
+    const radial = g.type === "radial";
+    const th = ((Number(g.angle ?? 180)) * Math.PI) / 180;
+    let sx: number, sy: number, ex: number, ey: number;
+    if (radial) {
+      sx = 0;
+      sy = 0;
+      ex = Math.sqrt(w * w + h * h) / 2;
+      ey = 0;
+    } else {
+      const L = Math.abs(w * Math.sin(th)) + Math.abs(h * Math.cos(th));
+      ex = (Math.sin(th) * L) / 2;
+      ey = (-Math.cos(th) * L) / 2;
+      sx = -ex;
+      sy = -ey;
+    }
+    const n = g.colors.length;
+    const stops = g.colors.map((_, k) => (typeof g.stops?.[k] === "number" ? g.stops![k] : n > 1 ? (k / (n - 1)) * 100 : 0));
+    const at = (p: number): [number, number] => [sx + ((ex - sx) * p) / 100 + w / 2, sy + ((ey - sy) * p) / 100 + h / 2];
+    const send = (ng: GradientConfig): Partial<LayerSettings> =>
+      key === "shape" ? ({ shape: { ...l.shape!, gradient: ng } } as Partial<LayerSettings>) : { background_gradient: ng };
+    const tOf = ([lx, ly]: [number, number]) => {
+      const vx = ex - sx;
+      const vy = ey - sy;
+      const t = ((lx - sx) * vx + (ly - sy) * vy) / (vx * vx + vy * vy || 1);
+      const dist = Math.abs((lx - sx) * vy - (ly - sy) * vx) / Math.sqrt(vx * vx + vy * vy || 1);
+      return { pos: Math.round(Math.max(0, Math.min(100, t * 100)) * 10) / 10, dist };
+    };
+    const end = (e: PointerEvent, which: "start" | "end") => {
+      this._beginOp(e, i, ([lx, ly], ev) => {
+        const vx = which === "end" ? lx : -lx;
+        const vy = which === "end" ? ly : -ly;
+        let a = ((Math.atan2(vx, -vy) * 180) / Math.PI + 360) % 360;
+        a = ev.shiftKey ? Math.round(a / 15) * 15 : Math.round(a);
+        this._readout = { left: r.left, top: r.top + r.height, text: `Angle ${a}°` };
+        return send({ ...g, angle: a });
+      });
+    };
+    const drag = (e: PointerEvent, k: number, colors: string[], st: number[]) => {
+      let cur = { colors, stops: st };
+      const far = 40 / (this.scale || 1);
+      this._beginOp(
+        e,
+        i,
+        (lp) => {
+          const { pos, dist } = tOf(lp);
+          const stops2 = [...cur.stops];
+          stops2[k] = pos;
+          cur = { colors: cur.colors, stops: stops2 };
+          this._removing = dist > far && cur.colors.length > 2 ? k : -1;
+          this._readout = { left: r.left, top: r.top + r.height, text: this._removing >= 0 ? "Let go to remove this colour" : `${pos}%` };
+          return send({ ...g, colors: cur.colors, stops: stops2 });
+        },
+        () => {
+          let colors2 = cur.colors;
+          let stops2 = cur.stops;
+          if (this._removing === k) {
+            colors2 = colors2.filter((_, j) => j !== k);
+            stops2 = stops2.filter((_, j) => j !== k);
+          }
+          this._removing = -1;
+          const order = colors2.map((_, j) => j).sort((a, b) => stops2[a] - stops2[b]);
+          return send({ ...g, colors: order.map((j) => colors2[j]), stops: order.map((j) => stops2[j]) });
+        },
+      );
+    };
+    const addAt = (e: PointerEvent) => {
+      const { pos } = tOf(this._local(e, i));
+      let near = 0;
+      stops.forEach((p, k) => {
+        if (Math.abs(p - pos) < Math.abs(stops[near] - pos)) near = k;
+      });
+      const colors = [...g.colors, g.colors[near]];
+      const st = [...stops, pos];
+      drag(e, colors.length - 1, colors, st);
+      this._emit("lc-patch", { index: i, patch: send({ ...g, colors, stops: st }), commit: false });
+    };
+    const [x1, y1] = at(0);
+    const [x2, y2] = at(100);
+    // The turn handles sit just past the line's ends, so they never hide the end colour stops.
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const off = 18 / (this.scale || 1);
+    const ux = (x2 - x1) / len;
+    const uy = (y2 - y1) / len;
+    return html`<svg class="grad-line" width=${w} height=${h}>
+        <line x1=${x1} y1=${y1} x2=${x2} y2=${y2} class="shadow"></line>
+        <line x1=${x1} y1=${y1} x2=${x2} y2=${y2}></line>
+        <line x1=${x1} y1=${y1} x2=${x2} y2=${y2} class="hit" @pointerdown=${addAt}><title>Click to add a colour</title></line>
+      </svg>
+      ${radial ? nothing : html`<span class="gend" title="Drag to turn the gradient" style="left:${x1 - ux * off}px;top:${y1 - uy * off}px" @pointerdown=${(e: PointerEvent) => end(e, "start")}></span>
+        <span class="gend" title="Drag to turn the gradient" style="left:${x2 + ux * off}px;top:${y2 + uy * off}px" @pointerdown=${(e: PointerEvent) => end(e, "end")}></span>`}
+      ${g.colors.map((c, k) => {
+        const [px, py] = at(stops[k]);
+        return html`<span class="gstop ${this._removing === k ? "removing" : ""}" title="Drag along the line; drag away to remove"
+          style="left:${px}px;top:${py}px;background:${c}" @pointerdown=${(e: PointerEvent) => drag(e, k, [...g.colors], [...stops])}></span>`;
+      })}`;
+  }
+
   /** Rulers along the top and left edges, in canvas px. */
   private _renderRulers() {
     const s = this.scale || 1;
@@ -310,9 +565,14 @@ export class LayerCardOverlay extends LitElement {
       @pointerup=${this._up}
       @pointercancel=${this._up}
       @keydown=${this._key}
-      @pointerdown=${() => {
+      @pointerdown=${(e: PointerEvent) => {
+        if (e.button === 2) return;
         this._setMulti([]);
         this._select(-1);
+      }}
+      @contextmenu=${(e: MouseEvent) => {
+        e.preventDefault();
+        this._emit("lc-context", { index: -1, x: e.clientX, y: e.clientY });
       }}
     >
       ${this.layers.map((l, i) => {
@@ -322,10 +582,26 @@ export class LayerCardOverlay extends LitElement {
         return html`<div
           class="box ${sel ? "selected" : ""} ${this.multi.includes(i) ? "multi" : ""} ${l.locked ? "locked" : ""}"
           style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;z-index:${i + 1};transform:rotate(${Number(l.rotation ?? 0)}deg)"
-          title=${l.name ?? l.card?.type ?? l.shape?.type}
-          @pointerdown=${(e: PointerEvent) => this._start(e, i, "move")}
+          title=${l.name ?? l.card?.type ?? l.shape?.type ?? (l.text ? "Text" : l.adjust ? "Adjustment" : "Layer")}
+          @pointerdown=${(e: PointerEvent) => e.button !== 2 && this._start(e, i, "move")}
+          @contextmenu=${(e: MouseEvent) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!this.multi.includes(i)) {
+              this._setMulti([]);
+              this._select(i);
+            }
+            this._emit("lc-context", { index: i, x: e.clientX, y: e.clientY });
+          }}
         >
-          ${sel && !l.locked
+          ${l.share
+            ? html`<button class="gear" title="Shared space options" @pointerdown=${(e: Event) => e.stopPropagation()}
+                @click=${(e: Event) => { e.stopPropagation(); this._emit("lc-share", i); }}>⚙</button>`
+            : nothing}
+          ${sel && !l.locked && this.mode === "transform" ? this._renderTransform(i, l, r) : nothing}
+          ${sel && !l.locked && this.mode === "crop" ? this._renderCrop(i, l, r) : nothing}
+          ${sel && !l.locked && this.mode === "move" && this.gradEdit?.index === i ? this._renderGradient(i, l, r) : nothing}
+          ${sel && !l.locked && this.mode === "move"
             ? html`${HANDLES.map((h) => html`<span class="handle ${h}" @pointerdown=${(e: PointerEvent) => this._start(e, i, h)}></span>`)}${l._bound?.includes("rotation")
                 ? nothing
                 : html`<span class="rotate" @pointerdown=${(e: PointerEvent) => this._start(e, i, "rotate")}></span>`}`
@@ -512,6 +788,129 @@ export class LayerCardOverlay extends LitElement {
       pointer-events: none;
       transform-origin: 0 100%;
       font-family: var(--ha-font-family-body, sans-serif);
+    }
+    .gear {
+      position: absolute;
+      right: 4px;
+      top: 4px;
+      z-index: 3;
+      scale: var(--inv, 1);
+      transform-origin: 100% 0;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: none;
+      background: var(--lc-accent);
+      color: #fff;
+      font-size: 15px;
+      line-height: 26px;
+      padding: 0;
+      cursor: pointer;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+    }
+    .tx-outline,
+    .grad-line {
+      position: absolute;
+      left: 0;
+      top: 0;
+      overflow: visible;
+      pointer-events: none;
+    }
+    .tx-outline polygon {
+      fill: none;
+      stroke: var(--lc-accent);
+      stroke-width: calc(1.5px * var(--inv, 1));
+      stroke-dasharray: calc(5px * var(--inv, 1));
+    }
+    .txh,
+    .croph,
+    .gend,
+    .gstop {
+      position: absolute;
+      box-sizing: border-box;
+      translate: -50% -50%;
+      scale: var(--inv, 1);
+      z-index: 2;
+    }
+    .txh {
+      width: 12px;
+      height: 12px;
+      background: #fff;
+      border: 2px solid var(--lc-accent);
+    }
+    .txh.corner {
+      cursor: crosshair;
+    }
+    .txh.slant {
+      border-radius: 50%;
+      background: var(--lc-accent);
+    }
+    .txh.slant.n,
+    .txh.slant.s {
+      cursor: ew-resize;
+    }
+    .txh.slant.e,
+    .txh.slant.w {
+      cursor: ns-resize;
+    }
+    .dim {
+      position: absolute;
+      background: rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+    }
+    .crop-frame {
+      position: absolute;
+      box-sizing: border-box;
+      border: calc(1.5px * var(--inv, 1)) dashed #fff;
+      outline: calc(1px * var(--inv, 1)) solid rgba(0, 0, 0, 0.5);
+      pointer-events: none;
+    }
+    .croph {
+      background: #fff;
+      border: 1px solid #000;
+    }
+    .croph.h {
+      width: 28px;
+      height: 6px;
+      cursor: ns-resize;
+    }
+    .croph.v {
+      width: 6px;
+      height: 28px;
+      cursor: ew-resize;
+    }
+    .grad-line line {
+      stroke: #fff;
+      stroke-width: calc(2px * var(--inv, 1));
+    }
+    .grad-line line.shadow {
+      stroke: rgba(0, 0, 0, 0.6);
+      stroke-width: calc(4px * var(--inv, 1));
+    }
+    .grad-line line.hit {
+      stroke: transparent;
+      stroke-width: calc(14px * var(--inv, 1));
+      pointer-events: stroke;
+      cursor: copy;
+    }
+    .gend {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid #fff;
+      background: rgba(0, 0, 0, 0.5);
+      cursor: grab;
+    }
+    .gstop {
+      width: 16px;
+      height: 16px;
+      border-radius: 3px;
+      border: 2px solid #fff;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+      cursor: ew-resize;
+    }
+    .gstop.removing {
+      opacity: 0.35;
     }
     .guide {
       position: absolute;

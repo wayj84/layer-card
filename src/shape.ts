@@ -17,8 +17,10 @@ export interface ShapeConfig {
 export interface GradientConfig {
   type?: "linear" | "radial" | "conic";
   angle?: number;
-  /** Colours from start to end, evenly spaced. */
+  /** Colours from start to end, evenly spaced unless stops are given. */
   colors: string[];
+  /** Position of each colour along the gradient, 0 to 100. */
+  stops?: number[];
 }
 
 export const SHAPES: Record<ShapeConfig["type"], string> = {
@@ -30,11 +32,18 @@ export const SHAPES: Record<ShapeConfig["type"], string> = {
   star: "Star",
 };
 
-export function gradientCss(g: GradientConfig | undefined): string | undefined {
-  const cols = (g?.colors ?? []).filter(Boolean);
+/** A colour faded to an opacity (0 to 1). */
+export function fade(c: string, opacity: number | undefined): string {
+  if (opacity === undefined || opacity >= 1) return c;
+  return `color-mix(in srgb, ${c} ${Math.round(Math.max(0, opacity) * 1000) / 10}%, transparent)`;
+}
+
+export function gradientCss(g: GradientConfig | undefined, opacity?: number): string | undefined {
+  const cols = (g?.colors ?? []).filter(Boolean).map((c) => fade(c, opacity));
   if (!g || cols.length === 0) return undefined;
   if (cols.length === 1) return cols[0];
-  const list = cols.join(", ");
+  const st = g.stops;
+  const list = cols.map((c, i) => (st && typeof st[i] === "number" ? `${c} ${st[i]}%` : c)).join(", ");
   if (g.type === "radial") return `radial-gradient(circle, ${list})`;
   if (g.type === "conic") return `conic-gradient(from ${Number(g.angle ?? 0)}deg, ${list})`;
   return `linear-gradient(${Number(g.angle ?? 180)}deg, ${list})`;

@@ -1,36 +1,36 @@
-const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,i=Symbol(),s=new WeakMap;let o=class{constructor(t,e,s){if(this._$cssResult$=!0,s!==i)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=t,this.t=e}get styleSheet(){let t=this.o;const i=this.t;if(e&&void 0===t){const e=void 0!==i&&1===i.length;e&&(t=s.get(i)),void 0===t&&((this.o=t=new CSSStyleSheet).replaceSync(this.cssText),e&&s.set(i,t))}return t}toString(){return this.cssText}};const a=(t,...e)=>{const s=1===t.length?t[0]:e.reduce((e,i,s)=>e+(t=>{if(!0===t._$cssResult$)return t.cssText;if("number"==typeof t)return t;throw Error("Value passed to 'css' function must be a 'css' function result: "+t+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(i)+t[s+1],t[0]);return new o(s,t,i)},r=e?t=>t:t=>t instanceof CSSStyleSheet?(t=>{let e="";for(const i of t.cssRules)e+=i.cssText;return(t=>new o("string"==typeof t?t:t+"",void 0,i))(e)})(t):t,{is:n,defineProperty:l,getOwnPropertyDescriptor:d,getOwnPropertyNames:c,getOwnPropertySymbols:h,getPrototypeOf:p}=Object,u=globalThis,g=u.trustedTypes,f=g?g.emptyScript:"",m=u.reactiveElementPolyfillSupport,v=(t,e)=>t,_={toAttribute(t,e){switch(e){case Boolean:t=t?f:null;break;case Object:case Array:t=null==t?t:JSON.stringify(t)}return t},fromAttribute(t,e){let i=t;switch(e){case Boolean:i=null!==t;break;case Number:i=null===t?null:Number(t);break;case Object:case Array:try{i=JSON.parse(t)}catch(t){i=null}}return i}},y=(t,e)=>!n(t,e),b={attribute:!0,type:String,converter:_,reflect:!1,useDefault:!1,hasChanged:y};Symbol.metadata??=Symbol("metadata"),u.litPropertyMetadata??=new WeakMap;let $=class extends HTMLElement{static addInitializer(t){this._$Ei(),(this.l??=[]).push(t)}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(t,e=b){if(e.state&&(e.attribute=!1),this._$Ei(),this.prototype.hasOwnProperty(t)&&((e=Object.create(e)).wrapped=!0),this.elementProperties.set(t,e),!e.noAccessor){const i=Symbol(),s=this.getPropertyDescriptor(t,i,e);void 0!==s&&l(this.prototype,t,s)}}static getPropertyDescriptor(t,e,i){const{get:s,set:o}=d(this.prototype,t)??{get(){return this[e]},set(t){this[e]=t}};return{get:s,set(e){const a=s?.call(this);o?.call(this,e),this.requestUpdate(t,a,i)},configurable:!0,enumerable:!0}}static getPropertyOptions(t){return this.elementProperties.get(t)??b}static _$Ei(){if(this.hasOwnProperty(v("elementProperties")))return;const t=p(this);t.finalize(),void 0!==t.l&&(this.l=[...t.l]),this.elementProperties=new Map(t.elementProperties)}static finalize(){if(this.hasOwnProperty(v("finalized")))return;if(this.finalized=!0,this._$Ei(),this.hasOwnProperty(v("properties"))){const t=this.properties,e=[...c(t),...h(t)];for(const i of e)this.createProperty(i,t[i])}const t=this[Symbol.metadata];if(null!==t){const e=litPropertyMetadata.get(t);if(void 0!==e)for(const[t,i]of e)this.elementProperties.set(t,i)}this._$Eh=new Map;for(const[t,e]of this.elementProperties){const i=this._$Eu(t,e);void 0!==i&&this._$Eh.set(i,t)}this.elementStyles=this.finalizeStyles(this.styles)}static finalizeStyles(t){const e=[];if(Array.isArray(t)){const i=new Set(t.flat(1/0).reverse());for(const t of i)e.unshift(r(t))}else void 0!==t&&e.push(r(t));return e}static _$Eu(t,e){const i=e.attribute;return!1===i?void 0:"string"==typeof i?i:"string"==typeof t?t.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=!1,this.hasUpdated=!1,this._$Em=null,this._$Ev()}_$Ev(){this._$ES=new Promise(t=>this.enableUpdating=t),this._$AL=new Map,this._$E_(),this.requestUpdate(),this.constructor.l?.forEach(t=>t(this))}addController(t){(this._$EO??=new Set).add(t),void 0!==this.renderRoot&&this.isConnected&&t.hostConnected?.()}removeController(t){this._$EO?.delete(t)}_$E_(){const t=new Map,e=this.constructor.elementProperties;for(const i of e.keys())this.hasOwnProperty(i)&&(t.set(i,this[i]),delete this[i]);t.size>0&&(this._$Ep=t)}createRenderRoot(){const i=this.shadowRoot??this.attachShadow(this.constructor.shadowRootOptions);return((i,s)=>{if(e)i.adoptedStyleSheets=s.map(t=>t instanceof CSSStyleSheet?t:t.styleSheet);else for(const e of s){const s=document.createElement("style"),o=t.litNonce;void 0!==o&&s.setAttribute("nonce",o),s.textContent=e.cssText,i.appendChild(s)}})(i,this.constructor.elementStyles),i}connectedCallback(){this.renderRoot??=this.createRenderRoot(),this.enableUpdating(!0),this._$EO?.forEach(t=>t.hostConnected?.())}enableUpdating(t){}disconnectedCallback(){this._$EO?.forEach(t=>t.hostDisconnected?.())}attributeChangedCallback(t,e,i){this._$AK(t,i)}_$ET(t,e){const i=this.constructor.elementProperties.get(t),s=this.constructor._$Eu(t,i);if(void 0!==s&&!0===i.reflect){const o=(void 0!==i.converter?.toAttribute?i.converter:_).toAttribute(e,i.type);this._$Em=t,null==o?this.removeAttribute(s):this.setAttribute(s,o),this._$Em=null}}_$AK(t,e){const i=this.constructor,s=i._$Eh.get(t);if(void 0!==s&&this._$Em!==s){const t=i.getPropertyOptions(s),o="function"==typeof t.converter?{fromAttribute:t.converter}:void 0!==t.converter?.fromAttribute?t.converter:_;this._$Em=s;const a=o.fromAttribute(e,t.type);this[s]=a??this._$Ej?.get(s)??a,this._$Em=null}}requestUpdate(t,e,i,s=!1,o){if(void 0!==t){const a=this.constructor;if(!1===s&&(o=this[t]),i??=a.getPropertyOptions(t),!((i.hasChanged??y)(o,e)||i.useDefault&&i.reflect&&o===this._$Ej?.get(t)&&!this.hasAttribute(a._$Eu(t,i))))return;this.C(t,e,i)}!1===this.isUpdatePending&&(this._$ES=this._$EP())}C(t,e,{useDefault:i,reflect:s,wrapped:o},a){i&&!(this._$Ej??=new Map).has(t)&&(this._$Ej.set(t,a??e??this[t]),!0!==o||void 0!==a)||(this._$AL.has(t)||(this.hasUpdated||i||(e=void 0),this._$AL.set(t,e)),!0===s&&this._$Em!==t&&(this._$Eq??=new Set).add(t))}async _$EP(){this.isUpdatePending=!0;try{await this._$ES}catch(t){Promise.reject(t)}const t=this.scheduleUpdate();return null!=t&&await t,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){if(!this.isUpdatePending)return;if(!this.hasUpdated){if(this.renderRoot??=this.createRenderRoot(),this._$Ep){for(const[t,e]of this._$Ep)this[t]=e;this._$Ep=void 0}const t=this.constructor.elementProperties;if(t.size>0)for(const[e,i]of t){const{wrapped:t}=i,s=this[e];!0!==t||this._$AL.has(e)||void 0===s||this.C(e,void 0,i,s)}}let t=!1;const e=this._$AL;try{t=this.shouldUpdate(e),t?(this.willUpdate(e),this._$EO?.forEach(t=>t.hostUpdate?.()),this.update(e)):this._$EM()}catch(e){throw t=!1,this._$EM(),e}t&&this._$AE(e)}willUpdate(t){}_$AE(t){this._$EO?.forEach(t=>t.hostUpdated?.()),this.hasUpdated||(this.hasUpdated=!0,this.firstUpdated(t)),this.updated(t)}_$EM(){this._$AL=new Map,this.isUpdatePending=!1}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(t){return!0}update(t){this._$Eq&&=this._$Eq.forEach(t=>this._$ET(t,this[t])),this._$EM()}updated(t){}firstUpdated(t){}};$.elementStyles=[],$.shadowRootOptions={mode:"open"},$[v("elementProperties")]=new Map,$[v("finalized")]=new Map,m?.({ReactiveElement:$}),(u.reactiveElementVersions??=[]).push("2.1.2");const x=globalThis,w=t=>t,k=x.trustedTypes,S=k?k.createPolicy("lit-html",{createHTML:t=>t}):void 0,E="$lit$",M=`lit$${Math.random().toFixed(9).slice(2)}$`,C="?"+M,A=`<${C}>`,L=document,N=()=>L.createComment(""),z=t=>null===t||"object"!=typeof t&&"function"!=typeof t,P=Array.isArray,O="[ \t\n\f\r]",R=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,B=/-->/g,H=/>/g,T=RegExp(`>|${O}(?:([^\\s"'>=/]+)(${O}*=${O}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`,"g"),D=/'/g,J=/"/g,U=/^(?:script|style|textarea|title)$/i,W=t=>(e,...i)=>({_$litType$:t,strings:e,values:i}),F=W(1),j=W(2),I=Symbol.for("lit-noChange"),K=Symbol.for("lit-nothing"),q=new WeakMap,Y=L.createTreeWalker(L,129);function G(t,e){if(!P(t)||!t.hasOwnProperty("raw"))throw Error("invalid template strings array");return void 0!==S?S.createHTML(e):e}const X=(t,e)=>{const i=t.length-1,s=[];let o,a=2===e?"<svg>":3===e?"<math>":"",r=R;for(let e=0;e<i;e++){const i=t[e];let n,l,d=-1,c=0;for(;c<i.length&&(r.lastIndex=c,l=r.exec(i),null!==l);)c=r.lastIndex,r===R?"!--"===l[1]?r=B:void 0!==l[1]?r=H:void 0!==l[2]?(U.test(l[2])&&(o=RegExp("</"+l[2],"g")),r=T):void 0!==l[3]&&(r=T):r===T?">"===l[0]?(r=o??R,d=-1):void 0===l[1]?d=-2:(d=r.lastIndex-l[2].length,n=l[1],r=void 0===l[3]?T:'"'===l[3]?J:D):r===J||r===D?r=T:r===B||r===H?r=R:(r=T,o=void 0);const h=r===T&&t[e+1].startsWith("/>")?" ":"";a+=r===R?i+A:d>=0?(s.push(n),i.slice(0,d)+E+i.slice(d)+M+h):i+M+(-2===d?e:h)}return[G(t,a+(t[i]||"<?>")+(2===e?"</svg>":3===e?"</math>":"")),s]};class V{constructor({strings:t,_$litType$:e},i){let s;this.parts=[];let o=0,a=0;const r=t.length-1,n=this.parts,[l,d]=X(t,e);if(this.el=V.createElement(l,i),Y.currentNode=this.el.content,2===e||3===e){const t=this.el.content.firstChild;t.replaceWith(...t.childNodes)}for(;null!==(s=Y.nextNode())&&n.length<r;){if(1===s.nodeType){if(s.hasAttributes())for(const t of s.getAttributeNames())if(t.endsWith(E)){const e=d[a++],i=s.getAttribute(t).split(M),r=/([.?@])?(.*)/.exec(e);n.push({type:1,index:o,name:r[2],strings:i,ctor:"."===r[1]?it:"?"===r[1]?st:"@"===r[1]?ot:et}),s.removeAttribute(t)}else t.startsWith(M)&&(n.push({type:6,index:o}),s.removeAttribute(t));if(U.test(s.tagName)){const t=s.textContent.split(M),e=t.length-1;if(e>0){s.textContent=k?k.emptyScript:"";for(let i=0;i<e;i++)s.append(t[i],N()),Y.nextNode(),n.push({type:2,index:++o});s.append(t[e],N())}}}else if(8===s.nodeType)if(s.data===C)n.push({type:2,index:o});else{let t=-1;for(;-1!==(t=s.data.indexOf(M,t+1));)n.push({type:7,index:o}),t+=M.length-1}o++}}static createElement(t,e){const i=L.createElement("template");return i.innerHTML=t,i}}function Z(t,e,i=t,s){if(e===I)return e;let o=void 0!==s?i._$Co?.[s]:i._$Cl;const a=z(e)?void 0:e._$litDirective$;return o?.constructor!==a&&(o?._$AO?.(!1),void 0===a?o=void 0:(o=new a(t),o._$AT(t,i,s)),void 0!==s?(i._$Co??=[])[s]=o:i._$Cl=o),void 0!==o&&(e=Z(t,o._$AS(t,e.values),o,s)),e}class Q{constructor(t,e){this._$AV=[],this._$AN=void 0,this._$AD=t,this._$AM=e}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(t){const{el:{content:e},parts:i}=this._$AD,s=(t?.creationScope??L).importNode(e,!0);Y.currentNode=s;let o=Y.nextNode(),a=0,r=0,n=i[0];for(;void 0!==n;){if(a===n.index){let e;2===n.type?e=new tt(o,o.nextSibling,this,t):1===n.type?e=new n.ctor(o,n.name,n.strings,this,t):6===n.type&&(e=new at(o,this,t)),this._$AV.push(e),n=i[++r]}a!==n?.index&&(o=Y.nextNode(),a++)}return Y.currentNode=L,s}p(t){let e=0;for(const i of this._$AV)void 0!==i&&(void 0!==i.strings?(i._$AI(t,i,e),e+=i.strings.length-2):i._$AI(t[e])),e++}}class tt{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(t,e,i,s){this.type=2,this._$AH=K,this._$AN=void 0,this._$AA=t,this._$AB=e,this._$AM=i,this.options=s,this._$Cv=s?.isConnected??!0}get parentNode(){let t=this._$AA.parentNode;const e=this._$AM;return void 0!==e&&11===t?.nodeType&&(t=e.parentNode),t}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(t,e=this){t=Z(this,t,e),z(t)?t===K||null==t||""===t?(this._$AH!==K&&this._$AR(),this._$AH=K):t!==this._$AH&&t!==I&&this._(t):void 0!==t._$litType$?this.$(t):void 0!==t.nodeType?this.T(t):(t=>P(t)||"function"==typeof t?.[Symbol.iterator])(t)?this.k(t):this._(t)}O(t){return this._$AA.parentNode.insertBefore(t,this._$AB)}T(t){this._$AH!==t&&(this._$AR(),this._$AH=this.O(t))}_(t){this._$AH!==K&&z(this._$AH)?this._$AA.nextSibling.data=t:this.T(L.createTextNode(t)),this._$AH=t}$(t){const{values:e,_$litType$:i}=t,s="number"==typeof i?this._$AC(t):(void 0===i.el&&(i.el=V.createElement(G(i.h,i.h[0]),this.options)),i);if(this._$AH?._$AD===s)this._$AH.p(e);else{const t=new Q(s,this),i=t.u(this.options);t.p(e),this.T(i),this._$AH=t}}_$AC(t){let e=q.get(t.strings);return void 0===e&&q.set(t.strings,e=new V(t)),e}k(t){P(this._$AH)||(this._$AH=[],this._$AR());const e=this._$AH;let i,s=0;for(const o of t)s===e.length?e.push(i=new tt(this.O(N()),this.O(N()),this,this.options)):i=e[s],i._$AI(o),s++;s<e.length&&(this._$AR(i&&i._$AB.nextSibling,s),e.length=s)}_$AR(t=this._$AA.nextSibling,e){for(this._$AP?.(!1,!0,e);t!==this._$AB;){const e=w(t).nextSibling;w(t).remove(),t=e}}setConnected(t){void 0===this._$AM&&(this._$Cv=t,this._$AP?.(t))}}class et{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(t,e,i,s,o){this.type=1,this._$AH=K,this._$AN=void 0,this.element=t,this.name=e,this._$AM=s,this.options=o,i.length>2||""!==i[0]||""!==i[1]?(this._$AH=Array(i.length-1).fill(new String),this.strings=i):this._$AH=K}_$AI(t,e=this,i,s){const o=this.strings;let a=!1;if(void 0===o)t=Z(this,t,e,0),a=!z(t)||t!==this._$AH&&t!==I,a&&(this._$AH=t);else{const s=t;let r,n;for(t=o[0],r=0;r<o.length-1;r++)n=Z(this,s[i+r],e,r),n===I&&(n=this._$AH[r]),a||=!z(n)||n!==this._$AH[r],n===K?t=K:t!==K&&(t+=(n??"")+o[r+1]),this._$AH[r]=n}a&&!s&&this.j(t)}j(t){t===K?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,t??"")}}class it extends et{constructor(){super(...arguments),this.type=3}j(t){this.element[this.name]=t===K?void 0:t}}class st extends et{constructor(){super(...arguments),this.type=4}j(t){this.element.toggleAttribute(this.name,!!t&&t!==K)}}class ot extends et{constructor(t,e,i,s,o){super(t,e,i,s,o),this.type=5}_$AI(t,e=this){if((t=Z(this,t,e,0)??K)===I)return;const i=this._$AH,s=t===K&&i!==K||t.capture!==i.capture||t.once!==i.once||t.passive!==i.passive,o=t!==K&&(i===K||s);s&&this.element.removeEventListener(this.name,this,i),o&&this.element.addEventListener(this.name,this,t),this._$AH=t}handleEvent(t){"function"==typeof this._$AH?this._$AH.call(this.options?.host??this.element,t):this._$AH.handleEvent(t)}}class at{constructor(t,e,i){this.element=t,this.type=6,this._$AN=void 0,this._$AM=e,this.options=i}get _$AU(){return this._$AM._$AU}_$AI(t){Z(this,t)}}const rt=x.litHtmlPolyfillSupport;rt?.(V,tt),(x.litHtmlVersions??=[]).push("3.3.3");const nt=(t,e,i)=>{const s=i?.renderBefore??e;let o=s._$litPart$;if(void 0===o){const t=i?.renderBefore??null;s._$litPart$=o=new tt(e.insertBefore(N(),t),t,void 0,i??{})}return o._$AI(t),o},lt=globalThis;class dt extends ${constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0}createRenderRoot(){const t=super.createRenderRoot();return this.renderOptions.renderBefore??=t.firstChild,t}update(t){const e=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(t),this._$Do=nt(e,this.renderRoot,this.renderOptions)}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(!0)}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(!1)}render(){return I}}dt._$litElement$=!0,dt.finalized=!0,lt.litElementHydrateSupport?.({LitElement:dt});const ct=lt.litElementPolyfillSupport;ct?.({LitElement:dt}),(lt.litElementVersions??=[]).push("4.2.2");const ht=(t,e,i)=>({key:t,label:e,kind:"color",default:i}),pt=(t,e,i,s,o)=>({key:t,label:e,kind:"px",default:i,min:s,max:o,step:1}),ut=(t=1)=>({key:"opacity",label:"Opacity",kind:"opacity",default:t,min:0,max:1,step:.01}),gt=(t,e,i,s=200)=>({key:t,label:e,kind:"percent",default:i,min:0,max:s,step:1}),ft={drop_shadow:{label:"Drop shadow",params:[ht("color","Colour","rgba(0,0,0,0.5)"),pt("x","X",0,-50,50),pt("y","Y",4,-50,50),pt("blur","Blur",10,0,60)]},inner_shadow:{label:"Inner shadow",params:[ht("color","Colour","rgba(0,0,0,0.6)"),pt("x","X",2,-30,30),pt("y","Y",2,-30,30),pt("blur","Blur",4,0,30)]},outer_glow:{label:"Outer glow",params:[ht("color","Colour","rgba(255,255,200,0.9)"),pt("size","Size",10,0,60)]},inner_glow:{label:"Inner glow",params:[ht("color","Colour","rgba(255,255,255,0.8)"),pt("size","Size",6,0,30)]},stroke:{label:"Stroke",params:[ht("color","Colour","#ffffff"),pt("size","Size",2,1,20)]},color_overlay:{label:"Colour overlay",params:[ht("color","Colour","#ffd600"),ut(1)]},gradient_overlay:{label:"Gradient overlay",params:[ht("from","From","#ff6a00"),ht("to","To","#ee0979"),{key:"angle",label:"Angle",kind:"angle",default:90,min:0,max:360,step:1},ut(1)]},bevel_emboss:{label:"Bevel and emboss",params:[pt("size","Size",3,1,20),{key:"depth",label:"Depth",kind:"number",default:3,min:1,max:20,step:.5},{key:"angle",label:"Light angle",kind:"angle",default:225,min:0,max:360,step:1},{key:"altitude",label:"Altitude",kind:"angle",default:40,min:5,max:90,step:1},ht("highlight","Highlight","#ffffff"),ut(.8)]},blur:{label:"Blur",params:[pt("amount","Amount",3,0,40)]},backdrop_blur:{label:"Backdrop blur",params:[pt("amount","Amount",8,0,40)]},brightness:{label:"Brightness",params:[gt("amount","Amount",120,300)]},contrast:{label:"Contrast",params:[gt("amount","Amount",130,300)]},saturation:{label:"Saturation",params:[gt("amount","Amount",150,300)]},hue_rotate:{label:"Hue rotate",params:[{key:"amount",label:"Degrees",kind:"angle",default:90,min:0,max:360,step:1}]},grayscale:{label:"Greyscale",params:[gt("amount","Amount",100,100)]},invert:{label:"Invert",params:[gt("amount","Amount",100,100)]},sepia:{label:"Sepia",params:[gt("amount","Amount",100,100)]}};function mt(t){const e={type:t};for(const i of ft[t].params)e[i.key]=i.default;return e}function vt(t,e){const i=ft[t.type]?.params.find(t=>t.key===e),s=t[e];return null==s||""===s?i?.default??0:s}const _t=t=>"number"==typeof t?t:parseFloat(String(t))||0,yt=new Set(["inner_shadow","inner_glow","stroke","color_overlay","gradient_overlay","bevel_emboss"]),bt=t=>yt.has(t.type);function $t(t,e){const i=e=>_t(vt(t,e)),s=e=>String(vt(t,e));switch(t.type){case"inner_shadow":case"inner_glow":{const o="inner_glow"===t.type,a=o?0:i("x"),r=o?0:i("y"),n=i(o?"size":"blur");return j`<filter id=${e} x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,i=Symbol(),s=new WeakMap;let a=class{constructor(t,e,s){if(this._$cssResult$=!0,s!==i)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=t,this.t=e}get styleSheet(){let t=this.o;const i=this.t;if(e&&void 0===t){const e=void 0!==i&&1===i.length;e&&(t=s.get(i)),void 0===t&&((this.o=t=new CSSStyleSheet).replaceSync(this.cssText),e&&s.set(i,t))}return t}toString(){return this.cssText}};const o=(t,...e)=>{const s=1===t.length?t[0]:e.reduce((e,i,s)=>e+(t=>{if(!0===t._$cssResult$)return t.cssText;if("number"==typeof t)return t;throw Error("Value passed to 'css' function must be a 'css' function result: "+t+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(i)+t[s+1],t[0]);return new a(s,t,i)},n=e?t=>t:t=>t instanceof CSSStyleSheet?(t=>{let e="";for(const i of t.cssRules)e+=i.cssText;return(t=>new a("string"==typeof t?t:t+"",void 0,i))(e)})(t):t,{is:r,defineProperty:l,getOwnPropertyDescriptor:d,getOwnPropertyNames:c,getOwnPropertySymbols:h,getPrototypeOf:p}=Object,u=globalThis,g=u.trustedTypes,f=g?g.emptyScript:"",m=u.reactiveElementPolyfillSupport,v=(t,e)=>t,y={toAttribute(t,e){switch(e){case Boolean:t=t?f:null;break;case Object:case Array:t=null==t?t:JSON.stringify(t)}return t},fromAttribute(t,e){let i=t;switch(e){case Boolean:i=null!==t;break;case Number:i=null===t?null:Number(t);break;case Object:case Array:try{i=JSON.parse(t)}catch(t){i=null}}return i}},_=(t,e)=>!r(t,e),b={attribute:!0,type:String,converter:y,reflect:!1,useDefault:!1,hasChanged:_};Symbol.metadata??=Symbol("metadata"),u.litPropertyMetadata??=new WeakMap;let $=class extends HTMLElement{static addInitializer(t){this._$Ei(),(this.l??=[]).push(t)}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(t,e=b){if(e.state&&(e.attribute=!1),this._$Ei(),this.prototype.hasOwnProperty(t)&&((e=Object.create(e)).wrapped=!0),this.elementProperties.set(t,e),!e.noAccessor){const i=Symbol(),s=this.getPropertyDescriptor(t,i,e);void 0!==s&&l(this.prototype,t,s)}}static getPropertyDescriptor(t,e,i){const{get:s,set:a}=d(this.prototype,t)??{get(){return this[e]},set(t){this[e]=t}};return{get:s,set(e){const o=s?.call(this);a?.call(this,e),this.requestUpdate(t,o,i)},configurable:!0,enumerable:!0}}static getPropertyOptions(t){return this.elementProperties.get(t)??b}static _$Ei(){if(this.hasOwnProperty(v("elementProperties")))return;const t=p(this);t.finalize(),void 0!==t.l&&(this.l=[...t.l]),this.elementProperties=new Map(t.elementProperties)}static finalize(){if(this.hasOwnProperty(v("finalized")))return;if(this.finalized=!0,this._$Ei(),this.hasOwnProperty(v("properties"))){const t=this.properties,e=[...c(t),...h(t)];for(const i of e)this.createProperty(i,t[i])}const t=this[Symbol.metadata];if(null!==t){const e=litPropertyMetadata.get(t);if(void 0!==e)for(const[t,i]of e)this.elementProperties.set(t,i)}this._$Eh=new Map;for(const[t,e]of this.elementProperties){const i=this._$Eu(t,e);void 0!==i&&this._$Eh.set(i,t)}this.elementStyles=this.finalizeStyles(this.styles)}static finalizeStyles(t){const e=[];if(Array.isArray(t)){const i=new Set(t.flat(1/0).reverse());for(const t of i)e.unshift(n(t))}else void 0!==t&&e.push(n(t));return e}static _$Eu(t,e){const i=e.attribute;return!1===i?void 0:"string"==typeof i?i:"string"==typeof t?t.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=!1,this.hasUpdated=!1,this._$Em=null,this._$Ev()}_$Ev(){this._$ES=new Promise(t=>this.enableUpdating=t),this._$AL=new Map,this._$E_(),this.requestUpdate(),this.constructor.l?.forEach(t=>t(this))}addController(t){(this._$EO??=new Set).add(t),void 0!==this.renderRoot&&this.isConnected&&t.hostConnected?.()}removeController(t){this._$EO?.delete(t)}_$E_(){const t=new Map,e=this.constructor.elementProperties;for(const i of e.keys())this.hasOwnProperty(i)&&(t.set(i,this[i]),delete this[i]);t.size>0&&(this._$Ep=t)}createRenderRoot(){const i=this.shadowRoot??this.attachShadow(this.constructor.shadowRootOptions);return((i,s)=>{if(e)i.adoptedStyleSheets=s.map(t=>t instanceof CSSStyleSheet?t:t.styleSheet);else for(const e of s){const s=document.createElement("style"),a=t.litNonce;void 0!==a&&s.setAttribute("nonce",a),s.textContent=e.cssText,i.appendChild(s)}})(i,this.constructor.elementStyles),i}connectedCallback(){this.renderRoot??=this.createRenderRoot(),this.enableUpdating(!0),this._$EO?.forEach(t=>t.hostConnected?.())}enableUpdating(t){}disconnectedCallback(){this._$EO?.forEach(t=>t.hostDisconnected?.())}attributeChangedCallback(t,e,i){this._$AK(t,i)}_$ET(t,e){const i=this.constructor.elementProperties.get(t),s=this.constructor._$Eu(t,i);if(void 0!==s&&!0===i.reflect){const a=(void 0!==i.converter?.toAttribute?i.converter:y).toAttribute(e,i.type);this._$Em=t,null==a?this.removeAttribute(s):this.setAttribute(s,a),this._$Em=null}}_$AK(t,e){const i=this.constructor,s=i._$Eh.get(t);if(void 0!==s&&this._$Em!==s){const t=i.getPropertyOptions(s),a="function"==typeof t.converter?{fromAttribute:t.converter}:void 0!==t.converter?.fromAttribute?t.converter:y;this._$Em=s;const o=a.fromAttribute(e,t.type);this[s]=o??this._$Ej?.get(s)??o,this._$Em=null}}requestUpdate(t,e,i,s=!1,a){if(void 0!==t){const o=this.constructor;if(!1===s&&(a=this[t]),i??=o.getPropertyOptions(t),!((i.hasChanged??_)(a,e)||i.useDefault&&i.reflect&&a===this._$Ej?.get(t)&&!this.hasAttribute(o._$Eu(t,i))))return;this.C(t,e,i)}!1===this.isUpdatePending&&(this._$ES=this._$EP())}C(t,e,{useDefault:i,reflect:s,wrapped:a},o){i&&!(this._$Ej??=new Map).has(t)&&(this._$Ej.set(t,o??e??this[t]),!0!==a||void 0!==o)||(this._$AL.has(t)||(this.hasUpdated||i||(e=void 0),this._$AL.set(t,e)),!0===s&&this._$Em!==t&&(this._$Eq??=new Set).add(t))}async _$EP(){this.isUpdatePending=!0;try{await this._$ES}catch(t){Promise.reject(t)}const t=this.scheduleUpdate();return null!=t&&await t,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){if(!this.isUpdatePending)return;if(!this.hasUpdated){if(this.renderRoot??=this.createRenderRoot(),this._$Ep){for(const[t,e]of this._$Ep)this[t]=e;this._$Ep=void 0}const t=this.constructor.elementProperties;if(t.size>0)for(const[e,i]of t){const{wrapped:t}=i,s=this[e];!0!==t||this._$AL.has(e)||void 0===s||this.C(e,void 0,i,s)}}let t=!1;const e=this._$AL;try{t=this.shouldUpdate(e),t?(this.willUpdate(e),this._$EO?.forEach(t=>t.hostUpdate?.()),this.update(e)):this._$EM()}catch(e){throw t=!1,this._$EM(),e}t&&this._$AE(e)}willUpdate(t){}_$AE(t){this._$EO?.forEach(t=>t.hostUpdated?.()),this.hasUpdated||(this.hasUpdated=!0,this.firstUpdated(t)),this.updated(t)}_$EM(){this._$AL=new Map,this.isUpdatePending=!1}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(t){return!0}update(t){this._$Eq&&=this._$Eq.forEach(t=>this._$ET(t,this[t])),this._$EM()}updated(t){}firstUpdated(t){}};$.elementStyles=[],$.shadowRootOptions={mode:"open"},$[v("elementProperties")]=new Map,$[v("finalized")]=new Map,m?.({ReactiveElement:$}),(u.reactiveElementVersions??=[]).push("2.1.2");const x=globalThis,w=t=>t,k=x.trustedTypes,S=k?k.createPolicy("lit-html",{createHTML:t=>t}):void 0,E="$lit$",M=`lit$${Math.random().toFixed(9).slice(2)}$`,C="?"+M,L=`<${C}>`,A=document,N=()=>A.createComment(""),z=t=>null===t||"object"!=typeof t&&"function"!=typeof t,P=Array.isArray,O="[ \t\n\f\r]",T=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,R=/-->/g,B=/>/g,D=RegExp(`>|${O}(?:([^\\s"'>=/]+)(${O}*=${O}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`,"g"),j=/'/g,F=/"/g,H=/^(?:script|style|textarea|title)$/i,U=t=>(e,...i)=>({_$litType$:t,strings:e,values:i}),W=U(1),I=U(2),J=Symbol.for("lit-noChange"),q=Symbol.for("lit-nothing"),K=new WeakMap,Y=A.createTreeWalker(A,129);function G(t,e){if(!P(t)||!t.hasOwnProperty("raw"))throw Error("invalid template strings array");return void 0!==S?S.createHTML(e):e}const X=(t,e)=>{const i=t.length-1,s=[];let a,o=2===e?"<svg>":3===e?"<math>":"",n=T;for(let e=0;e<i;e++){const i=t[e];let r,l,d=-1,c=0;for(;c<i.length&&(n.lastIndex=c,l=n.exec(i),null!==l);)c=n.lastIndex,n===T?"!--"===l[1]?n=R:void 0!==l[1]?n=B:void 0!==l[2]?(H.test(l[2])&&(a=RegExp("</"+l[2],"g")),n=D):void 0!==l[3]&&(n=D):n===D?">"===l[0]?(n=a??T,d=-1):void 0===l[1]?d=-2:(d=n.lastIndex-l[2].length,r=l[1],n=void 0===l[3]?D:'"'===l[3]?F:j):n===F||n===j?n=D:n===R||n===B?n=T:(n=D,a=void 0);const h=n===D&&t[e+1].startsWith("/>")?" ":"";o+=n===T?i+L:d>=0?(s.push(r),i.slice(0,d)+E+i.slice(d)+M+h):i+M+(-2===d?e:h)}return[G(t,o+(t[i]||"<?>")+(2===e?"</svg>":3===e?"</math>":"")),s]};class V{constructor({strings:t,_$litType$:e},i){let s;this.parts=[];let a=0,o=0;const n=t.length-1,r=this.parts,[l,d]=X(t,e);if(this.el=V.createElement(l,i),Y.currentNode=this.el.content,2===e||3===e){const t=this.el.content.firstChild;t.replaceWith(...t.childNodes)}for(;null!==(s=Y.nextNode())&&r.length<n;){if(1===s.nodeType){if(s.hasAttributes())for(const t of s.getAttributeNames())if(t.endsWith(E)){const e=d[o++],i=s.getAttribute(t).split(M),n=/([.?@])?(.*)/.exec(e);r.push({type:1,index:a,name:n[2],strings:i,ctor:"."===n[1]?it:"?"===n[1]?st:"@"===n[1]?at:et}),s.removeAttribute(t)}else t.startsWith(M)&&(r.push({type:6,index:a}),s.removeAttribute(t));if(H.test(s.tagName)){const t=s.textContent.split(M),e=t.length-1;if(e>0){s.textContent=k?k.emptyScript:"";for(let i=0;i<e;i++)s.append(t[i],N()),Y.nextNode(),r.push({type:2,index:++a});s.append(t[e],N())}}}else if(8===s.nodeType)if(s.data===C)r.push({type:2,index:a});else{let t=-1;for(;-1!==(t=s.data.indexOf(M,t+1));)r.push({type:7,index:a}),t+=M.length-1}a++}}static createElement(t,e){const i=A.createElement("template");return i.innerHTML=t,i}}function Z(t,e,i=t,s){if(e===J)return e;let a=void 0!==s?i._$Co?.[s]:i._$Cl;const o=z(e)?void 0:e._$litDirective$;return a?.constructor!==o&&(a?._$AO?.(!1),void 0===o?a=void 0:(a=new o(t),a._$AT(t,i,s)),void 0!==s?(i._$Co??=[])[s]=a:i._$Cl=a),void 0!==a&&(e=Z(t,a._$AS(t,e.values),a,s)),e}class Q{constructor(t,e){this._$AV=[],this._$AN=void 0,this._$AD=t,this._$AM=e}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(t){const{el:{content:e},parts:i}=this._$AD,s=(t?.creationScope??A).importNode(e,!0);Y.currentNode=s;let a=Y.nextNode(),o=0,n=0,r=i[0];for(;void 0!==r;){if(o===r.index){let e;2===r.type?e=new tt(a,a.nextSibling,this,t):1===r.type?e=new r.ctor(a,r.name,r.strings,this,t):6===r.type&&(e=new ot(a,this,t)),this._$AV.push(e),r=i[++n]}o!==r?.index&&(a=Y.nextNode(),o++)}return Y.currentNode=A,s}p(t){let e=0;for(const i of this._$AV)void 0!==i&&(void 0!==i.strings?(i._$AI(t,i,e),e+=i.strings.length-2):i._$AI(t[e])),e++}}class tt{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(t,e,i,s){this.type=2,this._$AH=q,this._$AN=void 0,this._$AA=t,this._$AB=e,this._$AM=i,this.options=s,this._$Cv=s?.isConnected??!0}get parentNode(){let t=this._$AA.parentNode;const e=this._$AM;return void 0!==e&&11===t?.nodeType&&(t=e.parentNode),t}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(t,e=this){t=Z(this,t,e),z(t)?t===q||null==t||""===t?(this._$AH!==q&&this._$AR(),this._$AH=q):t!==this._$AH&&t!==J&&this._(t):void 0!==t._$litType$?this.$(t):void 0!==t.nodeType?this.T(t):(t=>P(t)||"function"==typeof t?.[Symbol.iterator])(t)?this.k(t):this._(t)}O(t){return this._$AA.parentNode.insertBefore(t,this._$AB)}T(t){this._$AH!==t&&(this._$AR(),this._$AH=this.O(t))}_(t){this._$AH!==q&&z(this._$AH)?this._$AA.nextSibling.data=t:this.T(A.createTextNode(t)),this._$AH=t}$(t){const{values:e,_$litType$:i}=t,s="number"==typeof i?this._$AC(t):(void 0===i.el&&(i.el=V.createElement(G(i.h,i.h[0]),this.options)),i);if(this._$AH?._$AD===s)this._$AH.p(e);else{const t=new Q(s,this),i=t.u(this.options);t.p(e),this.T(i),this._$AH=t}}_$AC(t){let e=K.get(t.strings);return void 0===e&&K.set(t.strings,e=new V(t)),e}k(t){P(this._$AH)||(this._$AH=[],this._$AR());const e=this._$AH;let i,s=0;for(const a of t)s===e.length?e.push(i=new tt(this.O(N()),this.O(N()),this,this.options)):i=e[s],i._$AI(a),s++;s<e.length&&(this._$AR(i&&i._$AB.nextSibling,s),e.length=s)}_$AR(t=this._$AA.nextSibling,e){for(this._$AP?.(!1,!0,e);t!==this._$AB;){const e=w(t).nextSibling;w(t).remove(),t=e}}setConnected(t){void 0===this._$AM&&(this._$Cv=t,this._$AP?.(t))}}class et{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(t,e,i,s,a){this.type=1,this._$AH=q,this._$AN=void 0,this.element=t,this.name=e,this._$AM=s,this.options=a,i.length>2||""!==i[0]||""!==i[1]?(this._$AH=Array(i.length-1).fill(new String),this.strings=i):this._$AH=q}_$AI(t,e=this,i,s){const a=this.strings;let o=!1;if(void 0===a)t=Z(this,t,e,0),o=!z(t)||t!==this._$AH&&t!==J,o&&(this._$AH=t);else{const s=t;let n,r;for(t=a[0],n=0;n<a.length-1;n++)r=Z(this,s[i+n],e,n),r===J&&(r=this._$AH[n]),o||=!z(r)||r!==this._$AH[n],r===q?t=q:t!==q&&(t+=(r??"")+a[n+1]),this._$AH[n]=r}o&&!s&&this.j(t)}j(t){t===q?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,t??"")}}class it extends et{constructor(){super(...arguments),this.type=3}j(t){this.element[this.name]=t===q?void 0:t}}class st extends et{constructor(){super(...arguments),this.type=4}j(t){this.element.toggleAttribute(this.name,!!t&&t!==q)}}class at extends et{constructor(t,e,i,s,a){super(t,e,i,s,a),this.type=5}_$AI(t,e=this){if((t=Z(this,t,e,0)??q)===J)return;const i=this._$AH,s=t===q&&i!==q||t.capture!==i.capture||t.once!==i.once||t.passive!==i.passive,a=t!==q&&(i===q||s);s&&this.element.removeEventListener(this.name,this,i),a&&this.element.addEventListener(this.name,this,t),this._$AH=t}handleEvent(t){"function"==typeof this._$AH?this._$AH.call(this.options?.host??this.element,t):this._$AH.handleEvent(t)}}class ot{constructor(t,e,i){this.element=t,this.type=6,this._$AN=void 0,this._$AM=e,this.options=i}get _$AU(){return this._$AM._$AU}_$AI(t){Z(this,t)}}const nt=x.litHtmlPolyfillSupport;nt?.(V,tt),(x.litHtmlVersions??=[]).push("3.3.3");const rt=(t,e,i)=>{const s=i?.renderBefore??e;let a=s._$litPart$;if(void 0===a){const t=i?.renderBefore??null;s._$litPart$=a=new tt(e.insertBefore(N(),t),t,void 0,i??{})}return a._$AI(t),a},lt=globalThis;class dt extends ${constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0}createRenderRoot(){const t=super.createRenderRoot();return this.renderOptions.renderBefore??=t.firstChild,t}update(t){const e=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(t),this._$Do=rt(e,this.renderRoot,this.renderOptions)}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(!0)}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(!1)}render(){return J}}dt._$litElement$=!0,dt.finalized=!0,lt.litElementHydrateSupport?.({LitElement:dt});const ct=lt.litElementPolyfillSupport;ct?.({LitElement:dt}),(lt.litElementVersions??=[]).push("4.2.2");const ht=(t,e,i)=>({key:t,label:e,kind:"color",default:i}),pt=(t,e,i,s,a)=>({key:t,label:e,kind:"px",default:i,min:s,max:a,step:1}),ut=(t=1)=>({key:"opacity",label:"Opacity",kind:"opacity",default:t,min:0,max:1,step:.01}),gt=(t,e,i,s=200)=>({key:t,label:e,kind:"percent",default:i,min:0,max:s,step:1}),ft={drop_shadow:{label:"Drop shadow",params:[ht("color","Colour","rgba(0,0,0,0.5)"),pt("x","X",0,-50,50),pt("y","Y",4,-50,50),pt("blur","Blur",10,0,60)]},inner_shadow:{label:"Inner shadow",params:[ht("color","Colour","rgba(0,0,0,0.6)"),pt("x","X",2,-30,30),pt("y","Y",2,-30,30),pt("blur","Blur",4,0,30)]},outer_glow:{label:"Outer glow",params:[ht("color","Colour","rgba(255,255,200,0.9)"),pt("size","Size",10,0,60)]},inner_glow:{label:"Inner glow",params:[ht("color","Colour","rgba(255,255,255,0.8)"),pt("size","Size",6,0,30)]},stroke:{label:"Stroke",params:[ht("color","Colour","#ffffff"),pt("size","Size",2,1,20)]},color_overlay:{label:"Colour overlay",params:[ht("color","Colour","#ffd600"),ut(1)]},gradient_overlay:{label:"Gradient overlay",params:[ht("from","From","#ff6a00"),ht("to","To","#ee0979"),{key:"angle",label:"Angle",kind:"angle",default:90,min:0,max:360,step:1},ut(1)]},bevel_emboss:{label:"Bevel and emboss",params:[pt("size","Size",3,1,20),{key:"depth",label:"Depth",kind:"number",default:3,min:1,max:20,step:.5},{key:"angle",label:"Light angle",kind:"angle",default:225,min:0,max:360,step:1},{key:"altitude",label:"Altitude",kind:"angle",default:40,min:5,max:90,step:1},ht("highlight","Highlight","#ffffff"),ut(.8)]},blur:{label:"Blur",params:[pt("amount","Amount",3,0,40)]},backdrop_blur:{label:"Backdrop blur",params:[pt("amount","Amount",8,0,40)]},brightness:{label:"Brightness",params:[gt("amount","Amount",120,300)]},contrast:{label:"Contrast",params:[gt("amount","Amount",130,300)]},saturation:{label:"Saturation",params:[gt("amount","Amount",150,300)]},hue_rotate:{label:"Hue rotate",params:[{key:"amount",label:"Degrees",kind:"angle",default:90,min:0,max:360,step:1}]},grayscale:{label:"Greyscale",params:[gt("amount","Amount",100,100)]},invert:{label:"Invert",params:[gt("amount","Amount",100,100)]},sepia:{label:"Sepia",params:[gt("amount","Amount",100,100)]}};function mt(t){const e={type:t};for(const i of ft[t].params)e[i.key]=i.default;return e}function vt(t,e){const i=ft[t.type]?.params.find(t=>t.key===e),s=t[e];return null==s||""===s?i?.default??0:s}const yt=new Set(["inner_shadow","inner_glow","color_overlay","gradient_overlay","bevel_emboss"]),_t=["normal","multiply","screen","overlay","darken","lighten","color-dodge","color-burn","hard-light","soft-light","difference","exclusion","hue","saturation","color","luminosity"];function bt(t,e){return e&&"normal"!==e?I`<feBlend in=${t} in2="SourceGraphic" mode=${String(e)} result="bl" /><feComposite in="bl" in2="SourceAlpha" operator="in" />`:I`<feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in=${t} /></feMerge>`}const $t=t=>"number"==typeof t?t:parseFloat(String(t))||0,xt=new Set(["inner_shadow","inner_glow","stroke","color_overlay","gradient_overlay","bevel_emboss"]),wt=t=>xt.has(t.type);function kt(t,e){const i=e=>$t(vt(t,e)),s=e=>String(vt(t,e));switch(t.type){case"inner_shadow":case"inner_glow":{const a="inner_glow"===t.type,o=a?0:i("x"),n=a?0:i("y"),r=i(a?"size":"blur");return I`<filter id=${e} x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
         <feComponentTransfer in="SourceAlpha" result="inv"><feFuncA type="table" tableValues="1 0" /></feComponentTransfer>
-        <feOffset in="inv" dx=${a} dy=${r} result="off" />
-        <feGaussianBlur in="off" stdDeviation=${n/2} result="b" />
+        <feOffset in="inv" dx=${o} dy=${n} result="off" />
+        <feGaussianBlur in="off" stdDeviation=${r/2} result="b" />
         <feFlood flood-color=${s("color")} result="c" />
         <feComposite in="c" in2="b" operator="in" result="sh" />
         <feComposite in="sh" in2="SourceAlpha" operator="in" result="inner" />
-        <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="inner" /></feMerge>
-      </filter>`}case"stroke":return j`<filter id=${e} x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+        ${bt("inner",t.blend)}
+      </filter>`}case"stroke":return I`<filter id=${e} x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
         <feMorphology in="SourceAlpha" operator="dilate" radius=${i("size")} result="d" />
         <feFlood flood-color=${s("color")} result="c" />
         <feComposite in="c" in2="d" operator="in" result="s" />
         <feMerge><feMergeNode in="s" /><feMergeNode in="SourceGraphic" /></feMerge>
-      </filter>`;case"color_overlay":return j`<filter id=${e} color-interpolation-filters="sRGB">
+      </filter>`;case"color_overlay":return I`<filter id=${e} color-interpolation-filters="sRGB">
         <feFlood flood-color=${s("color")} flood-opacity=${i("opacity")} result="c" />
         <feComposite in="c" in2="SourceAlpha" operator="in" result="o" />
-        <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="o" /></feMerge>
-      </filter>`;case"gradient_overlay":return j`<filter id=${e} x="0" y="0" width="1" height="1" primitiveUnits="objectBoundingBox" color-interpolation-filters="sRGB">
-        <feImage href=${function(t,e,i){const s=(i-90)*Math.PI/180,o=Math.cos(s)/2,a=Math.sin(s)/2;return`data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100' preserveAspectRatio='none' viewBox='0 0 1 1'><defs><linearGradient id='g' x1='${.5-o}' y1='${.5-a}' x2='${.5+o}' y2='${.5+a}'><stop offset='0' stop-color='${t}'/><stop offset='1' stop-color='${e}'/></linearGradient></defs><rect width='1' height='1' fill='url(#g)'/></svg>`)}`}(s("from"),s("to"),i("angle"))} x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="g" />
+        ${bt("o",t.blend)}
+      </filter>`;case"gradient_overlay":return I`<filter id=${e} x="0" y="0" width="1" height="1" primitiveUnits="objectBoundingBox" color-interpolation-filters="sRGB">
+        <feImage href=${function(t,e,i){const s=(i-90)*Math.PI/180,a=Math.cos(s)/2,o=Math.sin(s)/2;return`data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100' preserveAspectRatio='none' viewBox='0 0 1 1'><defs><linearGradient id='g' x1='${.5-a}' y1='${.5-o}' x2='${.5+a}' y2='${.5+o}'><stop offset='0' stop-color='${t}'/><stop offset='1' stop-color='${e}'/></linearGradient></defs><rect width='1' height='1' fill='url(#g)'/></svg>`)}`}(s("from"),s("to"),i("angle"))} x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="g" />
         <feComponentTransfer in="g" result="ga"><feFuncA type="linear" slope=${i("opacity")} /></feComponentTransfer>
         <feComposite in="ga" in2="SourceAlpha" operator="in" result="o" />
-        <feMerge><feMergeNode in="SourceGraphic" /><feMergeNode in="o" /></feMerge>
-      </filter>`;case"bevel_emboss":return j`<filter id=${e} color-interpolation-filters="sRGB">
+        ${bt("o",t.blend)}
+      </filter>`;case"bevel_emboss":return I`<filter id=${e} color-interpolation-filters="sRGB">
         <feGaussianBlur in="SourceAlpha" stdDeviation=${i("size")} result="b" />
         <feSpecularLighting in="b" surfaceScale=${i("depth")} specularConstant="1" specularExponent="18" lighting-color=${s("highlight")} result="spec">
           <feDistantLight azimuth=${i("angle")} elevation=${i("altitude")} />
         </feSpecularLighting>
         <feComposite in="spec" in2="SourceAlpha" operator="in" result="si" />
         <feComponentTransfer in="si" result="sio"><feFuncA type="linear" slope=${i("opacity")} /></feComponentTransfer>
-        <feComposite in="SourceGraphic" in2="sio" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" />
-      </filter>`;default:return}}function xt(t){if(Array.isArray(t.effects))return t.effects;const e=[];t.tint&&e.push({type:"color_overlay",color:t.tint,opacity:1}),void 0!==t.blur&&0!==_t(t.blur)&&e.push({type:"blur",amount:_t(t.blur)});const i=t.shadow;return i&&"none"!==i&&("string"==typeof i?e.push({type:"drop_shadow",css:i}):e.push({type:"drop_shadow",x:_t(i.x??0),y:_t(i.y??4),blur:_t(i.blur??8),color:i.color??"rgba(0,0,0,0.4)"})),void 0!==t.backdrop_blur&&0!==_t(t.backdrop_blur)&&e.push({type:"backdrop_blur",amount:_t(t.backdrop_blur)}),e}const wt=["sun","mon","tue","wed","thu","fri","sat"];function kt(t){const e=/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(t.trim());if(e)return 60*Number(e[1])+Number(e[2])+(e[3]?Number(e[3])/60:0)}const St=t=>"undefined"!=typeof window&&"function"==typeof window.matchMedia&&window.matchMedia(t).matches;function Et(t){return null==t?[]:(Array.isArray(t)?t:[t]).map(t=>String(t))}function Mt(t,e){if(null==e||""===e)return;if("number"==typeof e)return e;const i=Number(e);if(!Number.isNaN(i))return i;const s=t.states[e]?.state,o=Number(s);return void 0===s||Number.isNaN(o)?void 0:o}function Ct(t,e,i=St,s=()=>new Date){const o=t.entity_id||t.entity;switch(t.condition){case"numeric_state":{const i=function(t,e,i){if(!e)return;const s=t.states[e];if(s){if(i){const t=s.attributes?.[i];return null==t?void 0:String(t)}return s.state}}(e,o,t.attribute),s=Number(i);if(void 0===i||""===i||Number.isNaN(s))return!1;const a=Mt(e,t.above),r=Mt(e,t.below);return(void 0===t.above||void 0!==a&&s>a)&&(void 0===t.below||void 0!==r&&s<r)}case"screen":return!!t.media_query&&i(t.media_query);case"user":return!!e.user&&Et(t.users).includes(e.user.id);case"time":return function(t,e){if(t.weekdays?.length&&!t.weekdays.includes(wt[e.getDay()]))return!1;const i=60*e.getHours()+e.getMinutes()+e.getSeconds()/60,s=t.after?kt(t.after):void 0,o=t.before?kt(t.before):void 0;return void 0!==s&&void 0!==o&&s>o?i>=s||i<o:!(void 0!==s&&i<s||void 0!==o&&i>=o)}(t,s());case"location":{const i=e.user?.id,s=i?Object.values(e.states).find(t=>t.entity_id.startsWith("person.")&&t.attributes?.user_id===i):void 0;return!!s&&(!!Et(t.locations).includes(s.state)||!0===t.away&&"not_home"===s.state)}case"and":return!t.conditions||At(t.conditions,e,i,s);case"or":return!t.conditions||t.conditions.some(t=>Ct(t,e,i,s));case"not":return!t.conditions||!At(t.conditions,e,i,s);default:{const i=o?e.states[o]:void 0;let s="unknown";if(i)if(t.attribute){const e=i.attributes?.[t.attribute];s=null==e?"unknown":String(e)}else s=i.state;const a=t.state??t.state_not;if(void 0===a)return!1;const r=Et(a);for(const t of[...r])e.states[t]&&r.push(e.states[t].state);return void 0!==t.state&&null!==t.state?r.includes(s):!r.includes(s)}}}function At(t,e,i=St,s=()=>new Date){return(t??[]).every(t=>Ct(t,e,i,s))}function Lt(t,e=new Set){for(const i of t??[])"screen"===i.condition&&i.media_query&&e.add(i.media_query),i.conditions&&Lt(i.conditions,e);return e}function Nt(t){return(t??[]).some(t=>"time"===t.condition||Nt(t.conditions))}function zt(t,e){for(const i of t??[])if(i){if("location"===i.condition)return!1;for(const t of[i.entity,i.entity_id])"string"==typeof t&&t&&e.add(t);for(const t of[...Et(i.state),...Et(i.state_not),i.above,i.below])"string"==typeof t&&t.includes(".")&&e.add(t);if(i.conditions&&!zt(i.conditions,e))return!1}return!0}function Pt(){const t=window;if(!t.__layerCardBus){const e=new EventTarget;e.active=0,e.selected=-1,e.multi=[],e.cards=new Set;let i={};try{i=JSON.parse(localStorage.getItem("layer-card-view")??"{}")}catch{}e.grid=Number(i.grid)||0,e.rulers=!!i.rulers,e.dashWidth=0,e.widthMode="auto",e.customWidth=1200,e.rects=[],e.canvas={width:0,height:0},t.__layerCardBus=e}return t.__layerCardBus}function Ot(t,e){Pt().dispatchEvent(new CustomEvent(t,{detail:e}))}function Rt(t,e="%"){if(null==t||""===t)return e;if("number"==typeof t)return"%";const i=t.trim();return"auto"===i?"auto":i.endsWith("px")?"px":"%"}const Bt=(t,e)=>Math.round(t/e)*e;function Ht(t,e,i,s){if("px"===(s??Rt(i))||e<=0)return`${Math.round(t)}px`;const o=Number(Bt(t/e*100,.1).toFixed(1));return"string"==typeof i&&i.trim().endsWith("%")?`${o}%`:o}function Tt(t,e,i,s){if("auto"===e)return"auto";const o="auto"===Rt(t)||void 0===t?s:function(t,e,i=0){if(null==t||""===t)return i;if("number"==typeof t)return t/100*e;const s=t.trim();return"auto"===s?i:s.endsWith("px")?parseFloat(s):parseFloat(s)/100*e}(t,i,s);return"px"===e?`${Math.round(o)}px`:Number(Bt(o/i*100,.1).toFixed(1))}function Dt(t,e,i){const s=[...t],[o]=s.splice(e,1);return s.splice(Math.max(0,Math.min(s.length,i)),0,o),s}function Jt(t,e){if(t.length<3)return t;const i="x"===e?"left":"top",s="x"===e?"width":"height",o=t.map((t,e)=>({r:t,i:e})).sort((t,e)=>t.r[i]-e.r[i]),a=o[0].r,r=o[o.length-1].r,n=o.reduce((t,e)=>t+e.r[s],0),l=(r[i]+r[s]-a[i]-n)/(o.length-1),d=[...t];let c=a[i];for(const t of o)d[t.i]={...t.r,[i]:c},c+=t.r[s]+l;return d}const Ut=[{id:"iphone",label:"iPhone",width:393,height:852,orientation:"portrait"},{id:"iphone_max",label:"iPhone Pro Max / Plus",width:430,height:932,orientation:"portrait"},{id:"ipad_97",label:'iPad, older 9.7"',width:768,height:1024,orientation:"landscape"},{id:"ipad_102",label:'iPad, 10.2"',width:810,height:1080,orientation:"landscape"},{id:"ipad_11",label:'iPad, newer 11" / Air',width:820,height:1180,orientation:"landscape"},{id:"ipad_pro_13",label:'iPad Pro 12.9" / 13"',width:1024,height:1366,orientation:"landscape"},{id:"hd_16_9",label:"16:9 (1920 × 1080)",width:1080,height:1920,orientation:"landscape"},{id:"4_3",label:"4:3 (1024 × 768)",width:768,height:1024,orientation:"landscape"}];function Wt(t,e){const i=Math.min(t.width,t.height),s=Math.max(t.width,t.height);return"portrait"===e?{width:i,height:s}:{width:s,height:i}}let Ft,jt,It,Kt;const qt={rectangle:"Rectangle",ellipse:"Ellipse",line:"Line",triangle:"Triangle",polygon:"Polygon",star:"Star"};function Yt(t){const e=(t?.colors??[]).filter(Boolean);if(!t||0===e.length)return;if(1===e.length)return e[0];const i=e.join(", ");return"radial"===t.type?`radial-gradient(circle, ${i})`:"conic"===t.type?`conic-gradient(from ${Number(t.angle??0)}deg, ${i})`:`linear-gradient(${Number(t.angle??180)}deg, ${i})`}let Gt=0;function Xt(t){const e=Yt(t.gradient)??t.fill??"#03a9f4",i=Math.max(0,Number(t.stroke_width??0)),s=t.stroke??"transparent";if("rectangle"===t.type||"ellipse"===t.type){const o="ellipse"===t.type?"50%":`${Number(t.radius??0)}px`;return F`<div class="shape" style="background:${e};border-radius:${o};${i?`border:${i}px solid ${s};`:""}"></div>`}if("line"===t.type)return F`<div class="shape" style="display:flex;align-items:center"><div style="width:100%;height:${Math.max(1,i||2)}px;background:${t.gradient?e:t.stroke??t.fill??"#fff"};border-radius:${Math.max(1,i||2)}px"></div></div>`;const o=function(t){if("triangle"===t.type)return"50,0 100,100 0,100";const e=Math.max(3,Math.min(24,Math.round(Number(t.sides??("star"===t.type?5:6))))),i=[],s="star"===t.type?2*e:e;for(let e=0;e<s;e++){const o="star"===t.type&&e%2?20:50,a=2*Math.PI*e/s-Math.PI/2;i.push(`${(50+o*Math.cos(a)).toFixed(2)},${(50+o*Math.sin(a)).toFixed(2)}`)}return i.join(" ")}(t);if(t.gradient){const t=o.split(" ").map(t=>t.split(",").map(t=>`${t}%`).join(" ")).join(", ");return F`<div class="shape" style="background:${e};clip-path:polygon(${t})"></div>`}const a="lc-shape-"+ ++Gt;return F`<svg class="shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-labelledby=${a}>
-    ${j`<polygon points=${o} fill=${e} stroke=${s} stroke-width=${i} vector-effect="non-scaling-stroke" stroke-linejoin="round"></polygon>`}
-  </svg>`}const Vt=/^-?\d+(\.\d+)?(px|%)$/;function Zt(t,e){if(null==t||""===t)return e;if("number"==typeof t)return`${t}%`;const i=t.trim();if("auto"===i)return"auto";if(/^-?\d+(\.\d+)?$/.test(i))return`${i}%`;if(Vt.test(i))return i;throw new Error(`Invalid length "${t}". Use a number, "NNpx", "NN%" or "auto".`)}function Qt(t){if(null==t||""===t)return;if("number"==typeof t){if(t<=0)throw new Error("aspect_ratio must be positive");return String(t)}const e=t.trim().match(/^(\d+(?:\.\d+)?)\s*[:/x]\s*(\d+(?:\.\d+)?)$/);if(e)return`${e[1]} / ${e[2]}`;if(/^\d+(\.\d+)?$/.test(t.trim()))return t.trim();throw new Error(`Invalid aspect_ratio "${t}". Use e.g. "16:9".`)}const te=["x","y","width","height","rotation","opacity","background","color"],ee=new Set(["x","y","width","height"]);function ie(t){return!!t&&"object"==typeof t&&!Array.isArray(t)&&"string"==typeof t.entity}function se(t,e,i){const s=i.states?.[t.entity],o=s?t.attribute?s.attributes?.[t.attribute]:s.state:void 0;if(null==o)return t.default;if(t.map){const e=t.map[String(o)];return void 0!==e?e:t.map.default??t.default}const a="number"==typeof o?o:parseFloat(String(o));if(void 0!==t.min&&void 0!==t.max){if(!isFinite(a))return t.default;const i=t.max===t.min?0:Math.min(1,Math.max(0,(a-t.min)/(t.max-t.min))),s=t.from??t.min,o=t.to??t.max,r=Number((s+i*(o-s)).toFixed(3));return ee.has(e)&&"px"===t.unit?`${r}px`:r}return ee.has(e)||"rotation"===e||"opacity"===e?isFinite(a)?ee.has(e)&&"px"===t.unit?`${a}px`:a:t.default:String(o)}const oe=["x","y","width","height","rotation","opacity","background","color","tint","effects","shadow","blur","backdrop_blur","blend_mode","radius","mask","background_gradient","background_image","transition","animation","interactive","hidden","css"];function ae(t,e,i,s){const o=[],a=(t,e)=>{void 0!==e&&o.push(`${t}: ${e}`)};a("left",Zt(t.x,"0%")),a("top",Zt(t.y,"0%")),a("width",Zt(t.width,"100%"));a("height",Zt(t.height,"auto")),a("z-index",String(i)),t.rotation&&a("transform",`rotate(${Number(t.rotation)}deg)`),void 0!==t.opacity&&null!==t.opacity&&a("opacity",String(Math.min(1,Math.max(0,Number(t.opacity)))));const r=[],n=[];if(xt(t).forEach((t,e)=>{if(!1===t.enabled)return;if("backdrop_blur"===t.type)return void n.push(`blur(${Number(vt(t,"amount"))||0}px)`);const i=function(t,e){const i=e=>_t(vt(t,e));switch(t.type){case"drop_shadow":return"string"==typeof t.css?`drop-shadow(${t.css})`:`drop-shadow(${i("x")}px ${i("y")}px ${i("blur")}px ${vt(t,"color")})`;case"outer_glow":return`drop-shadow(0 0 ${i("size")}px ${vt(t,"color")})`;case"blur":return`blur(${i("amount")}px)`;case"brightness":return`brightness(${i("amount")}%)`;case"contrast":return`contrast(${i("amount")}%)`;case"saturation":return`saturate(${i("amount")}%)`;case"hue_rotate":return`hue-rotate(${i("amount")}deg)`;case"grayscale":return`grayscale(${i("amount")}%)`;case"invert":return`invert(${i("amount")}%)`;case"sepia":return`sepia(${i("amount")}%)`;case"backdrop_blur":return;default:return yt.has(t.type)?`url(#${e})`:void 0}}(t,`${s??"lc"}-${e}`);i&&r.push(i)}),r.length&&a("filter",r.join(" ")),n.length&&(a("backdrop-filter",n.join(" ")),a("-webkit-backdrop-filter",n.join(" "))),t.color){a("color",t.color);for(const e of["--primary-text-color","--secondary-text-color","--state-icon-color","--paper-item-icon-color","--ha-card-header-color","--mdc-theme-text-primary-on-background"])a(e,t.color)}let l=t.background;const d=t.background_image,c=Yt(t.background_gradient);if(d?.url){const t="contain"===d.fit?"contain":"stretch"===d.fit?"100% 100%":"tile"===d.fit?"auto":"cover",e="tile"===d.fit?"repeat":"no-repeat",i=c??(l&&"default"!==l&&"transparent"!==l&&"none"!==l?l:"transparent");l=`url("${d.url.replace(/"/g,"%22")}") ${d.position||"center"} / ${t} ${e}, ${i}`}else c&&(l=c);if("transparent"===l||"none"===l?(a("--ha-card-background","transparent"),a("--card-background-color","transparent"),a("--ha-card-box-shadow","none"),a("--ha-card-border-width","0"),a("--ha-card-backdrop-filter","none")):l&&"default"!==l&&(a("--ha-card-background",l),d?.url||c||a("--card-background-color",l)),t.blend_mode&&"normal"!==t.blend_mode&&a("mix-blend-mode",t.blend_mode),void 0!==t.radius&&""!==t.radius&&0!==t.radius){const e="number"==typeof t.radius?`${t.radius}px`:String(t.radius);a("border-radius",e),a("overflow","hidden"),a("--ha-card-border-radius",e)}if(t.transition&&Number(t.transition)>0){const e=Number(t.transition);a("transition",["left","top","width","height","transform","opacity","filter","color","background"].map(t=>`${t} ${e}ms ease`).join(", "))}const h=function(t){if(!t?.type||"none"===t.type||!ne[t.type])return;const e=Number(t.duration)>0?Number(t.duration):ne[t.type].duration,i=t.type.startsWith("spin")?"linear":"ease-in-out";return`lc-${t.type} ${e}s ${i} infinite`}(t.animation);h&&a("animation",h),h&&a("will-change","rotate, scale, translate, opacity");const p=function(t){if(!t||!t.type)return[];const e=t.invert?"transparent":"#000",i=t.invert?"#000":"transparent",s=Number(t.start??50),o=Number(t.end??100),a=t=>[["-webkit-mask-image",t],["mask-image",t]];switch(t.type){case"linear":return a(`linear-gradient(${Number(t.angle??180)}deg, ${e} ${s}%, ${i} ${o}%)`);case"radial":return a(`radial-gradient(closest-side, ${e} ${s}%, ${i} ${o}%)`);case"circle":return[["clip-path","circle(50% at 50% 50%)"]];case"ellipse":return[["clip-path","ellipse(50% 50% at 50% 50%)"]];case"image":return t.url?[...a(`url("${t.url.replace(/"/g,"%22")}")`),["-webkit-mask-size","100% 100%"],["mask-size","100% 100%"],["-webkit-mask-repeat","no-repeat"],["mask-repeat","no-repeat"]]:[]}return[]}(t.mask);for(const[t,e]of p)a(t,e);!1===t.interactive&&a("pointer-events","none"),e&&!t.hidden||a("display","none");let u=o.join("; ");return t.css&&(u+=`; ${t.css}`),u}function re(t,e,i,s,o="lc-fx"){const a=At(t.visibility,i,s),r=function(t,e){let i;for(const s of te){const o=t[s];if(!ie(o))continue;i??={...t};const a=se(o,s,e);void 0===a?delete i[s]:i[s]=a}return i??t}(function(t,e,i){const s={};for(const e of oe)void 0!==t[e]&&(s[e]=t[e]);const o=new Set;for(const a of t.overrides??[])if(At(a.conditions,e,i))for(const[t,e]of Object.entries(a.set??{}))o.has(t)||(o.add(t),s[t]=e);return s}(t,i,s),i);return{visible:a,settings:r,effects:xt(r),style:ae(r,a,e+1,`${o}-${e}`),autoHeight:"auto"===Zt(r.height,"auto")}}const ne={spin:{label:"Spin",duration:2},spin_reverse:{label:"Spin backwards",duration:2},pulse:{label:"Pulse",duration:1.2},breathe:{label:"Breathe (fade in and out)",duration:3},float:{label:"Float up and down",duration:3},bounce:{label:"Bounce",duration:1},shake:{label:"Shake",duration:.5},wobble:{label:"Wobble",duration:1.5},blink:{label:"Blink",duration:1}};const le=(t,e,i)=>t.dispatchEvent(new CustomEvent(e,{detail:i,bubbles:!0,composed:!0})),de=t=>t.stopPropagation(),ce=t=>{const e={...t};for(const t of Object.keys(e))void 0!==e[t]&&""!==e[t]||delete e[t];return e};class he extends dt{constructor(){super(...arguments),this.workspace=!1,this._selected=-1,this._multi=[],this._note="",this._addMenu=!1,this._panel="settings",this._haReady=!1,this._pickerReady=!1,this._widthMode="auto",this._customWidth=1200,this._dashWidth=0,this._measured=0,this._fxMenu=!1,this._registered=!1,this._live=!1,this._lastRender=0,this._undo=[],this._redo=[],this._onBusConfig=t=>{const e=t.detail;this._config=e,this._savedJson=JSON.stringify(e),this._publish(),le(this,"config-changed",{config:e})},this._onBusState=()=>{const t=Pt().configJson;if(t&&t!==JSON.stringify(this._config))try{this.setConfig(JSON.parse(t))}catch{}},this._onBusUndo=()=>this.undo(),this._onBusRedo=()=>this.redo(),this._onKey=t=>{if(!("Delete"!==t.key&&"Backspace"!==t.key||t.ctrlKey||t.metaKey||t.altKey)){const e=t.composedPath()[0];if(e&&(e.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)||e.closest?.(".cm-editor")))return;if(this._selected<0&&!this._multi.length)return;return t.preventDefault(),t.stopPropagation(),void this._delete(this._selected)}if(!t.ctrlKey&&!t.metaKey||t.altKey)return;const e=t.key.toLowerCase();if(!["z","y","c","v","d"].includes(e))return;const i=t.composedPath()[0];i&&(i.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(i.tagName)||i.closest?.(".cm-editor"))||("c"!==e&&"v"!==e||""===(window.getSelection()?.toString()??""))&&(t.preventDefault(),t.stopPropagation(),"c"===e?this._copyLayers():"v"===e?this._pasteLayers():"d"===e?this._selected>=0&&this._duplicate(this._selected):"y"===e||t.shiftKey?this.redo():this.undo())},this._onBusPatch=t=>{const e=t.detail;if(!this._config||!this._layers[e.index])return;this._live=!e.commit;const i=[{index:e.index,patch:e.patch},...e.more??[]].filter(t=>Object.keys(t.patch).length&&this._layers[t.index]);if(i.length){const t=[...this._layers];for(const e of i)t[e.index]=ce({...t[e.index],...e.patch});this._setLayers(t,e.commit)}else e.commit&&this._fireChanged(this._config)},this._onBusSelect=t=>{const e=t.detail;e!==this._selected&&(this._selected=e,"picker"===this._panel&&(this._panel="settings"))},this._onBusMulti=t=>{this._multi=t.detail??[]},this._onBusMeasured=()=>{this._measured++}}set hass(t){this._hass=t,this.requestUpdate("hass")}get hass(){return this._hass}setConfig(t){this._config={...t,layers:[...t.layers??[]]},void 0===this._origJson&&(this._origJson=JSON.stringify(t)),this._selected>=this._config.layers.length&&(this._selected=this._config.layers.length-1);const e=JSON.stringify(this._config);void 0!==this._savedJson&&e!==this._savedJson&&this._pushUndo(this._savedJson),this._savedJson=e,this._publish()}shouldUpdate(){const t=performance.now();return this._live&&t-this._lastRender<150?(this._trail||(this._trail=window.setTimeout(()=>{this._trail=void 0,this.requestUpdate()},160)),!1):(this._lastRender=t,!0)}_pushUndo(t){this._undo.push(t),this._undo.length>100&&this._undo.shift(),this._redo=[]}_fireChanged(t){const e=JSON.stringify(t);void 0!==this._savedJson&&e!==this._savedJson&&this._pushUndo(this._savedJson),this._savedJson=e,this._send(t),this.requestUpdate()}_send(t){this.workspace?Pt().dispatchEvent(new CustomEvent("config",{detail:t})):le(this,"config-changed",{config:t})}_restore(t){const e=JSON.parse(t);this._config=e,this._savedJson=t,this._selected>=e.layers.length&&(this._selected=e.layers.length-1),this._publish(),this._send(e),this.requestUpdate()}undo(){const t=this._undo.pop();void 0!==t&&this._config&&(this._redo.push(JSON.stringify(this._config)),this._restore(t))}redo(){const t=this._redo.pop();void 0!==t&&this._config&&(this._undo.push(JSON.stringify(this._config)),this._restore(t))}connectedCallback(){super.connectedCallback(),this._loadHaEditors();const t=Pt();if(!this.workspace)return this._registered||(t.active++,this._registered=!0),t.widthMode=this._widthMode,t.customWidth=this._customWidth,t.addEventListener("config",this._onBusConfig),this._detectDashWidth(),this._timer=window.setInterval(()=>this._detectDashWidth(),2e3),void this._publish();t.selected=this._selected,t.addEventListener("patch",this._onBusPatch),t.addEventListener("select",this._onBusSelect),t.addEventListener("multi",this._onBusMulti),t.addEventListener("measured",this._onBusMeasured),t.addEventListener("state",this._onBusState),t.addEventListener("undo",this._onBusUndo),t.addEventListener("redo",this._onBusRedo),window.addEventListener("keydown",this._onKey,!0)}disconnectedCallback(){super.disconnectedCallback();const t=Pt();this._registered&&(t.active=Math.max(0,t.active-1),this._registered=!1),t.removeEventListener("config",this._onBusConfig),t.removeEventListener("state",this._onBusState),t.removeEventListener("undo",this._onBusUndo),t.removeEventListener("redo",this._onBusRedo),t.removeEventListener("patch",this._onBusPatch),t.removeEventListener("select",this._onBusSelect),t.removeEventListener("multi",this._onBusMulti),t.removeEventListener("measured",this._onBusMeasured),this._timer&&window.clearInterval(this._timer),window.removeEventListener("keydown",this._onKey,!0),Ot("state")}_publish(){const t=Pt();this._config&&(t.configJson=JSON.stringify(this._config)),this._origJson&&(t.origJson=this._origJson),Ot("state")}_selection(){return this._multi.length?this._multi:this._selected>=0?[this._selected]:[]}_copyLayers(){const t=this._selection().map(t=>this._layers[t]).filter(Boolean);if(!t.length)return;const e=JSON.stringify({layerCard:1,layers:t});try{localStorage.setItem("layer-card-clipboard",e)}catch{}navigator.clipboard?.writeText(e).catch(()=>{}),this._note=`Copied ${t.length} layer${t.length>1?"s":""}`}_pasteLayers(){let t;try{t=JSON.parse(localStorage.getItem("layer-card-clipboard")??"null")}catch{t=void 0}const e=(t?.layers??[]).filter(t=>t&&(t.card&&t.card.type||t.shape));if(!e.length)return void(this._note="Nothing to paste yet: copy a layer first");const i=new Set(this._layers.map(t=>t.name)),s=e.map(t=>{const e=JSON.parse(JSON.stringify(t));return e.name&&i.has(e.name)&&(e.name=`${e.name} copy`),e}),o=[...this._layers,...s];this._setLayers(o);const a=this._layers.length-s.length;this._setMulti(s.length>1?s.map((t,e)=>a+e):[]),this._select(o.length-1),this._note=`Pasted ${s.length} layer${s.length>1?"s":""}`}_styleOf(t){const e={};for(const i of he.STYLE_KEYS)void 0!==t[i]&&(e[i]=JSON.parse(JSON.stringify(t[i])));return e}_applyStyle(t){const e=this._selection(),i=this._layers.map((i,s)=>{if(!e.includes(s))return i;const o={...i};for(const t of he.STYLE_KEYS)delete o[t];return ce({...o,...JSON.parse(JSON.stringify(t))})});this._setLayers(i)}_savedStyles(){try{return JSON.parse(localStorage.getItem("layer-card-styles")??"{}")}catch{return{}}}_saveStyles(t){try{localStorage.setItem("layer-card-styles",JSON.stringify(t))}catch{}this.requestUpdate()}_renderStyles(t,e){const i=this._savedStyles(),s=Object.keys(i).sort();return F`<details class="section styles">
+        ${t.blend&&"normal"!==t.blend?bt("sio",t.blend):I`<feComposite in="SourceGraphic" in2="sio" operator="arithmetic" k1="0" k2="1" k3="1" k4="0" />`}
+      </filter>`;default:return}}function St(t){if(Array.isArray(t.effects))return t.effects;const e=[];t.tint&&e.push({type:"color_overlay",color:t.tint,opacity:1}),void 0!==t.blur&&0!==$t(t.blur)&&e.push({type:"blur",amount:$t(t.blur)});const i=t.shadow;return i&&"none"!==i&&("string"==typeof i?e.push({type:"drop_shadow",css:i}):e.push({type:"drop_shadow",x:$t(i.x??0),y:$t(i.y??4),blur:$t(i.blur??8),color:i.color??"rgba(0,0,0,0.4)"})),void 0!==t.backdrop_blur&&0!==$t(t.backdrop_blur)&&e.push({type:"backdrop_blur",amount:$t(t.backdrop_blur)}),e}const Et=["sun","mon","tue","wed","thu","fri","sat"];function Mt(t){const e=/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(t.trim());if(e)return 60*Number(e[1])+Number(e[2])+(e[3]?Number(e[3])/60:0)}const Ct=t=>"undefined"!=typeof window&&"function"==typeof window.matchMedia&&window.matchMedia(t).matches;function Lt(t){return null==t?[]:(Array.isArray(t)?t:[t]).map(t=>String(t))}function At(t,e){if(null==e||""===e)return;if("number"==typeof e)return e;const i=Number(e);if(!Number.isNaN(i))return i;const s=t.states[e]?.state,a=Number(s);return void 0===s||Number.isNaN(a)?void 0:a}function Nt(t,e,i=Ct,s=()=>new Date){const a=t.entity_id||t.entity;switch(t.condition){case"numeric_state":{const i=function(t,e,i){if(!e)return;const s=t.states[e];if(s){if(i){const t=s.attributes?.[i];return null==t?void 0:String(t)}return s.state}}(e,a,t.attribute),s=Number(i);if(void 0===i||""===i||Number.isNaN(s))return!1;const o=At(e,t.above),n=At(e,t.below);return(void 0===t.above||void 0!==o&&s>o)&&(void 0===t.below||void 0!==n&&s<n)}case"screen":return!!t.media_query&&i(t.media_query);case"user":return!!e.user&&Lt(t.users).includes(e.user.id);case"time":return function(t,e){if(t.weekdays?.length&&!t.weekdays.includes(Et[e.getDay()]))return!1;const i=60*e.getHours()+e.getMinutes()+e.getSeconds()/60,s=t.after?Mt(t.after):void 0,a=t.before?Mt(t.before):void 0;return void 0!==s&&void 0!==a&&s>a?i>=s||i<a:!(void 0!==s&&i<s||void 0!==a&&i>=a)}(t,s());case"location":{const i=e.user?.id,s=i?Object.values(e.states).find(t=>t.entity_id.startsWith("person.")&&t.attributes?.user_id===i):void 0;return!!s&&(!!Lt(t.locations).includes(s.state)||!0===t.away&&"not_home"===s.state)}case"and":return!t.conditions||zt(t.conditions,e,i,s);case"or":return!t.conditions||t.conditions.some(t=>Nt(t,e,i,s));case"not":return!t.conditions||!zt(t.conditions,e,i,s);default:{const i=a?e.states[a]:void 0;let s="unknown";if(i)if(t.attribute){const e=i.attributes?.[t.attribute];s=null==e?"unknown":String(e)}else s=i.state;const o=t.state??t.state_not;if(void 0===o)return!1;const n=Lt(o);for(const t of[...n])e.states[t]&&n.push(e.states[t].state);return void 0!==t.state&&null!==t.state?n.includes(s):!n.includes(s)}}}function zt(t,e,i=Ct,s=()=>new Date){return(t??[]).every(t=>Nt(t,e,i,s))}function Pt(t,e=new Set){for(const i of t??[])"screen"===i.condition&&i.media_query&&e.add(i.media_query),i.conditions&&Pt(i.conditions,e);return e}function Ot(t){return(t??[]).some(t=>"time"===t.condition||Ot(t.conditions))}function Tt(t,e){for(const i of t??[])if(i){if("location"===i.condition)return!1;for(const t of[i.entity,i.entity_id])"string"==typeof t&&t&&e.add(t);for(const t of[...Lt(i.state),...Lt(i.state_not),i.above,i.below])"string"==typeof t&&t.includes(".")&&e.add(t);if(i.conditions&&!Tt(i.conditions,e))return!1}return!0}function Rt(){const t=window;if(!t.__layerCardBus){const e=new EventTarget;e.active=0,e.selected=-1,e.multi=[],e.cards=new Set;let i={};try{i=JSON.parse(localStorage.getItem("layer-card-view")??"{}")}catch{}e.grid=Number(i.grid)||0,e.rulers=!!i.rulers,e.dashWidth=0,e.widthMode="auto",e.customWidth=1200,e.rects=[],e.canvas={width:0,height:0},e.mode="move",e.layout="",t.__layerCardBus=e}return t.__layerCardBus}function Bt(t,e){Rt().dispatchEvent(new CustomEvent(t,{detail:e}))}function Dt(t,e="%"){if(null==t||""===t)return e;if("number"==typeof t)return"%";const i=t.trim();return"auto"===i?"auto":i.endsWith("px")?"px":"%"}const jt=(t,e)=>Math.round(t/e)*e;function Ft(t,e,i,s){if("px"===(s??Dt(i))||e<=0)return`${Math.round(t)}px`;const a=Number(jt(t/e*100,.1).toFixed(1));return"string"==typeof i&&i.trim().endsWith("%")?`${a}%`:a}function Ht(t,e,i,s){if("auto"===e)return"auto";const a="auto"===Dt(t)||void 0===t?s:function(t,e,i=0){if(null==t||""===t)return i;if("number"==typeof t)return t/100*e;const s=t.trim();return"auto"===s?i:s.endsWith("px")?parseFloat(s):parseFloat(s)/100*e}(t,i,s);return"px"===e?`${Math.round(a)}px`:Number(jt(a/i*100,.1).toFixed(1))}function Ut(t,e,i){const s=[...t],[a]=s.splice(e,1);return s.splice(Math.max(0,Math.min(s.length,i)),0,a),s}function Wt(t,e){if(t.length<3)return t;const i="x"===e?"left":"top",s="x"===e?"width":"height",a=t.map((t,e)=>({r:t,i:e})).sort((t,e)=>t.r[i]-e.r[i]),o=a[0].r,n=a[a.length-1].r,r=a.reduce((t,e)=>t+e.r[s],0),l=(n[i]+n[s]-o[i]-r)/(a.length-1),d=[...t];let c=o[i];for(const t of a)d[t.i]={...t.r,[i]:c},c+=t.r[s]+l;return d}const It=[{id:"iphone",label:"iPhone",width:393,height:852,orientation:"portrait"},{id:"iphone_max",label:"iPhone Pro Max / Plus",width:430,height:932,orientation:"portrait"},{id:"ipad_97",label:'iPad, older 9.7"',width:768,height:1024,orientation:"landscape"},{id:"ipad_102",label:'iPad, 10.2"',width:810,height:1080,orientation:"landscape"},{id:"ipad_11",label:'iPad, newer 11" / Air',width:820,height:1180,orientation:"landscape"},{id:"ipad_pro_13",label:'iPad Pro 12.9" / 13"',width:1024,height:1366,orientation:"landscape"},{id:"hd_16_9",label:"16:9 (1920 × 1080)",width:1080,height:1920,orientation:"landscape"},{id:"4_3",label:"4:3 (1024 × 768)",width:768,height:1024,orientation:"landscape"}];function Jt(t,e){const i=Math.min(t.width,t.height),s=Math.max(t.width,t.height);return"portrait"===e?{width:i,height:s}:{width:s,height:i}}let qt,Kt,Yt,Gt;const Xt={rectangle:"Rectangle",ellipse:"Ellipse",line:"Line",triangle:"Triangle",polygon:"Polygon",star:"Star"};function Vt(t,e){return void 0===e||e>=1?t:`color-mix(in srgb, ${t} ${Math.round(1e3*Math.max(0,e))/10}%, transparent)`}function Zt(t,e){const i=(t?.colors??[]).filter(Boolean).map(t=>Vt(t,e));if(!t||0===i.length)return;if(1===i.length)return i[0];const s=t.stops,a=i.map((t,e)=>s&&"number"==typeof s[e]?`${t} ${s[e]}%`:t).join(", ");return"radial"===t.type?`radial-gradient(circle, ${a})`:"conic"===t.type?`conic-gradient(from ${Number(t.angle??0)}deg, ${a})`:`linear-gradient(${Number(t.angle??180)}deg, ${a})`}let Qt=0;function te(t){const e=Zt(t.gradient)??t.fill??"#03a9f4",i=Math.max(0,Number(t.stroke_width??0)),s=t.stroke??"transparent";if("rectangle"===t.type||"ellipse"===t.type){const a="ellipse"===t.type?"50%":`${Number(t.radius??0)}px`;return W`<div class="shape" style="background:${e};border-radius:${a};${i?`border:${i}px solid ${s};`:""}"></div>`}if("line"===t.type)return W`<div class="shape" style="display:flex;align-items:center"><div style="width:100%;height:${Math.max(1,i||2)}px;background:${t.gradient?e:t.stroke??t.fill??"#fff"};border-radius:${Math.max(1,i||2)}px"></div></div>`;const a=function(t){if("triangle"===t.type)return"50,0 100,100 0,100";const e=Math.max(3,Math.min(24,Math.round(Number(t.sides??("star"===t.type?5:6))))),i=[],s="star"===t.type?2*e:e;for(let e=0;e<s;e++){const a="star"===t.type&&e%2?20:50,o=2*Math.PI*e/s-Math.PI/2;i.push(`${(50+a*Math.cos(o)).toFixed(2)},${(50+a*Math.sin(o)).toFixed(2)}`)}return i.join(" ")}(t);if(t.gradient){const t=a.split(" ").map(t=>t.split(",").map(t=>`${t}%`).join(" ")).join(", ");return W`<div class="shape" style="background:${e};clip-path:polygon(${t})"></div>`}const o="lc-shape-"+ ++Qt;return W`<svg class="shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-labelledby=${o}>
+    ${I`<polygon points=${a} fill=${e} stroke=${s} stroke-width=${i} vector-effect="non-scaling-stroke" stroke-linejoin="round"></polygon>`}
+  </svg>`}const ee=/^-?\d+(\.\d+)?(px|%)$/;function ie(t,e){if(null==t||""===t)return e;if("number"==typeof t)return`${t}%`;const i=t.trim();if("auto"===i)return"auto";if(/^-?\d+(\.\d+)?$/.test(i))return`${i}%`;if(ee.test(i))return i;throw new Error(`Invalid length "${t}". Use a number, "NNpx", "NN%" or "auto".`)}function se(t){if(null==t||""===t)return;if("number"==typeof t){if(t<=0)throw new Error("aspect_ratio must be positive");return String(t)}const e=t.trim().match(/^(\d+(?:\.\d+)?)\s*[:/x]\s*(\d+(?:\.\d+)?)$/);if(e)return`${e[1]} / ${e[2]}`;if(/^\d+(\.\d+)?$/.test(t.trim()))return t.trim();throw new Error(`Invalid aspect_ratio "${t}". Use e.g. "16:9".`)}const ae=["x","y","width","height","rotation","opacity","background","color"],oe=new Set(["x","y","width","height"]);function ne(t){return!!t&&"object"==typeof t&&!Array.isArray(t)&&"string"==typeof t.entity}function re(t,e,i){const s=i.states?.[t.entity],a=s?t.attribute?s.attributes?.[t.attribute]:s.state:void 0;if(null==a)return t.default;if(t.map){const e=t.map[String(a)];return void 0!==e?e:t.map.default??t.default}const o="number"==typeof a?a:parseFloat(String(a));if(void 0!==t.min&&void 0!==t.max){if(!isFinite(o))return t.default;const i=t.max===t.min?0:Math.min(1,Math.max(0,(o-t.min)/(t.max-t.min))),s=t.from??t.min,a=t.to??t.max,n=Number((s+i*(a-s)).toFixed(3));return oe.has(e)&&"px"===t.unit?`${n}px`:n}return oe.has(e)||"rotation"===e||"opacity"===e?isFinite(o)?oe.has(e)&&"px"===t.unit?`${o}px`:o:t.default:String(a)}const le=/\{\{\s*(.+?)\s*\}\}/g,de=/^(?:states\(\s*['"]([a-z_]+\.[\w]+)['"]\s*\)|([a-z_]+\.[\w]+)(?:\.([\w]+))?)$/;function ce(t,e){if(t)for(const i of t.matchAll(le)){const[t]=i[1].split("|"),s=de.exec(t.trim());s&&e.add(s[1]??s[2])}}function he(t,e){return t.replace(le,(t,i)=>{const[s,...a]=i.split("|").map(t=>t.trim()),o=de.exec(s);if(!o)return"";const n=o[1]??o[2],r=e?.states?.[n];let l=r?o[3]?r.attributes?.[o[3]]:r.state:void 0;for(const t of a){const e=/^(\w+)(?:\((.*)\))?$/.exec(t);if(!e)continue;const i=(e[2]??"").trim().replace(/^['"]|['"]$/g,"");if("round"===e[1]){const t=parseFloat(String(l));isFinite(t)&&(l=t.toFixed(Math.max(0,Number(i)||0)))}else if("unit"===e[1]){const t=r?.attributes?.unit_of_measurement;void 0!==l&&t&&(l=`${l}${"%"===t||String(t).startsWith("°")?"":" "}${t}`)}else"upper"===e[1]?l=String(l??"").toUpperCase():"lower"===e[1]?l=String(l??"").toLowerCase():"title"===e[1]?l=String(l??"").replace(/\b\w/g,t=>t.toUpperCase()):"default"!==e[1]||void 0!==l&&"unavailable"!==l&&"unknown"!==l||(l=i)}return null==l?"":String(l)})}let pe;const ue=new Map;function ge(t){if(!t)return null;const e=t.trim().toLowerCase();if(ue.has(e))return ue.get(e);let i=null;const s=/^#([0-9a-f]{3,8})$/.exec(e);if(s){let t=s[1];t.length<=4&&(t=[...t].map(t=>t+t).join(""));const e=e=>parseInt(t.slice(e,e+2),16);i=[e(0),e(2),e(4),t.length>=8?e(6)/255:1]}else if(!e.includes("var(")){const t=/^rgba?\(([^)]+)\)$/.exec(e);if(t){const e=t[1].split(/[\s,/]+/).filter(Boolean).map(t=>t.endsWith("%")?parseFloat(t)/100*255:parseFloat(t)),s=t[1].split(/[\s,/]+/).filter(Boolean)[3];i=[e[0],e[1],e[2],void 0===s?1:s.endsWith("%")?parseFloat(s)/100:parseFloat(s)]}else if("undefined"!=typeof document&&(void 0===pe&&(pe=document.createElement("canvas").getContext("2d")),pe)){pe.fillStyle="#010203",pe.fillStyle=e;const t=String(pe.fillStyle);"#010203"===t&&"#010203"!==e||(i=t.startsWith("#")?ge(t):ge(t.replace(/\s+/g,"")))}}return ue.set(e,i),i}function fe(t){const e=t=>{const e=t/255;return e<=.03928?e/12.92:((e+.055)/1.055)**2.4};return.2126*e(t[0])+.7152*e(t[1])+.0722*e(t[2])}const me=new Map,ve=new Map;const ye=["x","y","width","height","rotation","opacity","background","color","tint","effects","shadow","blur","backdrop_blur","blend_mode","radius","mask","background_gradient","background_image","background_opacity","auto_color","text_shadow","skew_x","skew_y","warp","crop","transition","animation","interactive","hidden","css"];function _e(t,e,i,s){const a=[],o=(t,e)=>{void 0!==e&&a.push(`${t}: ${e}`)};o("left",ie(t.x,"0%")),o("top",ie(t.y,"0%")),o("width",ie(t.width,"100%"));o("height",ie(t.height,"auto")),o("z-index",String(i));const n=be(t);n&&o("transform",n),void 0!==t.opacity&&null!==t.opacity&&o("opacity",String(Math.min(1,Math.max(0,Number(t.opacity)))));const r=[],l=[];if(St(t).forEach((t,e)=>{if(!1===t.enabled)return;if("backdrop_blur"===t.type)return void l.push(`blur(${Number(vt(t,"amount"))||0}px)`);const i=function(t,e){const i=e=>$t(vt(t,e));switch(t.type){case"drop_shadow":return"string"==typeof t.css?`drop-shadow(${t.css})`:`drop-shadow(${i("x")}px ${i("y")}px ${i("blur")}px ${vt(t,"color")})`;case"outer_glow":return`drop-shadow(0 0 ${i("size")}px ${vt(t,"color")})`;case"blur":return`blur(${i("amount")}px)`;case"brightness":return`brightness(${i("amount")}%)`;case"contrast":return`contrast(${i("amount")}%)`;case"saturation":return`saturate(${i("amount")}%)`;case"hue_rotate":return`hue-rotate(${i("amount")}deg)`;case"grayscale":return`grayscale(${i("amount")}%)`;case"invert":return`invert(${i("amount")}%)`;case"sepia":return`sepia(${i("amount")}%)`;case"backdrop_blur":return;default:return xt.has(t.type)?`url(#${e})`:void 0}}(t,`${s??"lc"}-${e}`);i&&r.push(i)}),r.length&&o("filter",r.join(" ")),l.length&&(o("backdrop-filter",l.join(" ")),o("-webkit-backdrop-filter",l.join(" "))),t.color){o("color",t.color);for(const e of["--primary-text-color","--secondary-text-color","--state-icon-color","--paper-item-icon-color","--ha-card-header-color","--mdc-theme-text-primary-on-background"])o(e,t.color)}let d=t.background;const c=t.background_image,h="number"==typeof t.background_opacity&&t.background_opacity<1?Math.max(0,t.background_opacity):void 0,p=Zt(t.background_gradient,c?.url?void 0:h);if(c?.url?d="transparent-fill":p&&(d=p),"transparent"===d||"none"===d)o("--ha-card-background","transparent"),o("--card-background-color","transparent"),o("--ha-card-box-shadow","none"),o("--ha-card-border-width","0"),o("--ha-card-backdrop-filter","none");else if("transparent-fill"===d)o("--ha-card-background","transparent"),o("--ha-card-backdrop-filter","none");else if(d&&"default"!==d){const t=p?d:Vt(d,h);o("--ha-card-background",t),p||o("--card-background-color",t)}else void 0!==h&&o("--ha-card-background",Vt("var(--card-background-color, #fff)",h));if(t.blend_mode&&"normal"!==t.blend_mode&&o("mix-blend-mode",t.blend_mode),void 0!==t.radius&&""!==t.radius&&0!==t.radius){const e="number"==typeof t.radius?`${t.radius}px`:String(t.radius);o("border-radius",e),o("overflow","hidden"),o("--ha-card-border-radius",e)}if(t.transition&&Number(t.transition)>0){const e=Number(t.transition);o("transition",["left","top","width","height","transform","opacity","filter","color","background"].map(t=>`${t} ${e}ms ease`).join(", "))}const u=function(t){if(!t?.type||"none"===t.type||!Se[t.type])return;const e=Number(t.duration)>0?Number(t.duration):Se[t.type].duration,i=t.type.startsWith("spin")?"linear":"ease-in-out";return`lc-${t.type} ${e}s ${i} infinite`}(t.animation);u&&o("animation",u),u&&o("will-change","rotate, scale, translate, opacity");const g=function(t){const e=t.crop;if(!e)return;const i=[e.top,e.right,e.bottom,e.left].map(t=>Math.max(0,Math.min(100,Number(t)||0)));if(!i.some(Boolean))return;const s=void 0!==t.radius&&""!==t.radius&&0!==t.radius?` round ${"number"==typeof t.radius?`${t.radius}px`:t.radius}`:"";return`inset(${i.map(t=>`${t}%`).join(" ")}${s})`}(t);g&&o("clip-path",g);const f=function(t){if(!t||!t.type)return[];const e=t.invert?"transparent":"#000",i=t.invert?"#000":"transparent",s=Number(t.start??50),a=Number(t.end??100),o=t=>[["-webkit-mask-image",t],["mask-image",t]];switch(t.type){case"linear":return o(`linear-gradient(${Number(t.angle??180)}deg, ${e} ${s}%, ${i} ${a}%)`);case"radial":return o(`radial-gradient(closest-side, ${e} ${s}%, ${i} ${a}%)`);case"circle":return[["clip-path","circle(50% at 50% 50%)"]];case"ellipse":return[["clip-path","ellipse(50% 50% at 50% 50%)"]];case"image":return t.url?[...o(`url("${t.url.replace(/"/g,"%22")}")`),["-webkit-mask-size","100% 100%"],["mask-size","100% 100%"],["-webkit-mask-repeat","no-repeat"],["mask-repeat","no-repeat"]]:[]}return[]}(t.mask);for(const[t,e]of f)g&&"clip-path"===t||o(t,e);if("difference"===t.auto_color){o("color","#fff");for(const t of["--primary-text-color","--secondary-text-color","--state-icon-color"])o(t,"#fff");t.blend_mode&&"normal"!==t.blend_mode||o("mix-blend-mode","difference")}if(t.text_shadow){o("text-shadow",fe(ge(t.color)??[255,255,255,1])>.5?"0 1px 3px rgba(0,0,0,0.75), 0 0 8px rgba(0,0,0,0.4)":"0 1px 3px rgba(255,255,255,0.8), 0 0 8px rgba(255,255,255,0.45)")}!1===t.interactive&&o("pointer-events","none"),e&&!t.hidden||o("display","none");let m=a.join("; ");return t.css&&(m+=`; ${t.css}`),m}function be(t){const e=[];return t.rotation&&e.push(`rotate(${Number(t.rotation)}deg)`),(t.skew_x||t.skew_y)&&e.push(`skew(${Number(t.skew_x??0)}deg, ${Number(t.skew_y??0)}deg)`),e.join(" ")}function $e(t,e=Date.now()){const i=t.background_image;if(!i?.url)return;let s=i.url;const a=Number(i.refresh);a>0&&(s+=`${s.includes("?")?"&":"?"}_lc=${Math.floor(e/(6e4*a))}`);const o="contain"===i.fit?"contain":"stretch"===i.fit?"100% 100%":"tile"===i.fit?"auto":"cover",n="string"==typeof t.background?t.background:void 0,r=Zt(t.background_gradient)??(n&&"default"!==n&&"transparent"!==n&&"none"!==n?n:"transparent"),l="number"==typeof t.background_opacity?Math.max(0,Math.min(1,t.background_opacity)):1;return{url:s,fit:`${o} ${"tile"===i.fit?"repeat":"no-repeat"}`,position:i.position||"center",under:r,opacity:l}}const xe={hue:t=>`hue-rotate(${t}deg)`,saturation:t=>`saturate(${t}%)`,grayscale:t=>`grayscale(${t}%)`,invert:t=>`invert(${t}%)`,sepia:t=>`sepia(${t}%)`,brightness:t=>`brightness(${t}%)`,contrast:t=>`contrast(${t}%)`},we={hue:{label:"Hue shift",amount:90,min:-180,max:180,unit:"°"},colorize:{label:"Colorize",amount:100,min:0,max:100,unit:"%"},saturation:{label:"Saturation",amount:0,min:0,max:300,unit:"%"},grayscale:{label:"Black and white",amount:100,min:0,max:100,unit:"%"},invert:{label:"Invert",amount:100,min:0,max:100,unit:"%"},sepia:{label:"Sepia",amount:100,min:0,max:100,unit:"%"},brightness:{label:"Brightness",amount:80,min:0,max:300,unit:"%"},contrast:{label:"Contrast",amount:130,min:0,max:300,unit:"%"}};function ke(t,e,i,s,a="lc-fx",o={}){const n=zt(t.visibility,i,s),r=function(t,e){let i;for(const s of ae){const a=t[s];if(!ne(a))continue;i??={...t};const o=re(a,s,e);void 0===o?delete i[s]:i[s]=o}return i??t}(function(t,e,i,s){const a={};for(const e of ye)void 0!==t[e]&&(a[e]=t[e]);const o=s?t.layouts?.[s]:void 0;if(o)for(const[t,e]of Object.entries(o))void 0!==e&&(a[t]=e);const n=new Set;for(const s of t.overrides??[])if(zt(s.conditions,e,i))for(const[t,e]of Object.entries(s.set??{}))n.has(t)||(n.add(t),a[t]=e);return a}(t,i,s,o.layout),i);o.color&&(r.color=o.color);let l=_e(r,n,e+1,`${a}-${e}`);t.folder&&(l+="; left: 0; top: 0; width: 100%; height: 100%; transform: none; isolation: isolate; pointer-events: none",/(^|; )filter:/.test(l)||(l+="; filter: opacity(1)"));const d=t.adjust;if(d){const t=we[d.type],e=Number(d.amount??t?.amount??100);"colorize"===d.type?l+=`; background: ${Vt(d.color||"#ff9800",e/100)}; mix-blend-mode: color`:xe[d.type]&&(l+=`; backdrop-filter: ${xe[d.type](e)}; -webkit-backdrop-filter: ${xe[d.type](e)}`),l+="; pointer-events: none"}return{visible:n,settings:r,effects:St(r),style:l,transform:be(r),bg:$e(r,o.now),text:t.text?he(String(t.text.content??""),i):void 0,autoHeight:!t.folder&&"auto"===ie(r.height,"auto")}}const Se={spin:{label:"Spin",duration:2},spin_reverse:{label:"Spin backwards",duration:2},pulse:{label:"Pulse",duration:1.2},breathe:{label:"Breathe (fade in and out)",duration:3},float:{label:"Float up and down",duration:3},bounce:{label:"Bounce",duration:1},shake:{label:"Shake",duration:.5},wobble:{label:"Wobble",duration:1.5},blink:{label:"Blink",duration:1}};const Ee=["x","y","width","height","rotation","hidden"];function Me(t,e,i){if(!i||!t)return e;const s={},a={};for(const[t,i]of Object.entries(e))(Ee.includes(t)?s:a)[t]=i;if(!Object.keys(s).length)return e;const o={...t.layouts?.[i]??{},...s};for(const t of Object.keys(o))void 0===o[t]&&delete o[t];return{...a,layouts:{...t.layouts??{},[i]:o}}}function Ce(t,e){const i=e?t.layouts?.[e]:void 0;return i?{...t,...i}:t}function Le(t){const e=new Map;return t.forEach((t,i)=>{t.id&&(t.folder||t.share)&&e.set(t.id,i)}),e}function Ae(t){const e=Le(t),i=[],s=new Map;t.forEach((a,o)=>{const n=void 0!==a.parent?e.get(a.parent):void 0;if(void 0===n||n===o||a.share&&t[n].share)i.push(o);else{const t=s.get(n)??[];t.push(o),s.set(n,t)}});const a=new Set,o=t=>{if(!a.has(t)){a.add(t);for(const e of s.get(t)??[])o(e)}};return i.forEach(o),t.forEach((t,e)=>{if(!a.has(e)){for(const[t,i]of s)i.includes(e)&&s.set(t,i.filter(t=>t!==e));i.push(e),o(e)}}),i.sort((t,e)=>t-e),{top:i,kids:s}}function Ne(t,e){const{kids:i}=Ae(t),s=[],a=t=>{for(const o of i.get(t)??[])s.includes(o)||o===e||(s.push(o),a(o))};return a(e),s}let ze=0;function Pe(t){return`${t}_${Date.now().toString(36)}${(++ze).toString(36)}`}const Oe=(t,e,i)=>t.dispatchEvent(new CustomEvent(e,{detail:i,bubbles:!0,composed:!0})),Te=t=>t.stopPropagation(),Re=t=>{const e={...t};for(const t of Object.keys(e))void 0!==e[t]&&""!==e[t]||delete e[t];return e};class Be extends dt{constructor(){super(...arguments),this.workspace=!1,this._selected=-1,this._multi=[],this._note="",this._addMenu=!1,this._panel="settings",this._haReady=!1,this._pickerReady=!1,this._widthMode="auto",this._customWidth=1200,this._dashWidth=0,this._measured=0,this._fxMenu=!1,this._registered=!1,this._addTab="card",this._areaQuery="",this._picked=[],this._open=new Set,this._previews=new Map,this._live=!1,this._lastRender=0,this._undo=[],this._redo=[],this._onBusConfig=t=>{const e=t.detail;this._config=e,this._savedJson=JSON.stringify(e),this._publish(),Oe(this,"config-changed",{config:e})},this._onBusState=()=>{const t=Rt().configJson;if(t&&t!==JSON.stringify(this._config))try{this.setConfig(JSON.parse(t))}catch{}},this._onBusUndo=()=>this.undo(),this._onBusRedo=()=>this.redo(),this._onKey=t=>{if("Escape"===t.key&&(this._modal||this._menu))return t.preventDefault(),t.stopPropagation(),this._menu=void 0,void this._openModal(void 0);if(this._modal)return;if(!("Delete"!==t.key&&"Backspace"!==t.key||t.ctrlKey||t.metaKey||t.altKey)){const e=t.composedPath()[0];if(e&&(e.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)||e.closest?.(".cm-editor")))return;if(this._selected<0&&!this._multi.length)return;return t.preventDefault(),t.stopPropagation(),void this._delete(this._selected)}if(!t.ctrlKey&&!t.metaKey||t.altKey)return;const e=t.key.toLowerCase();if(!["z","y","c","v","d"].includes(e))return;const i=t.composedPath()[0];i&&(i.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(i.tagName)||i.closest?.(".cm-editor"))||("c"!==e&&"v"!==e||""===(window.getSelection()?.toString()??""))&&(t.preventDefault(),t.stopPropagation(),"c"===e?this._copyLayers():"v"===e?this._pasteLayers():"d"===e?this._selected>=0&&this._duplicate(this._selected):"y"===e||t.shiftKey?this.redo():this.undo())},this._onBusContext=t=>{const e=t.detail;e.index>=0&&e.index!==this._selected&&!this._multi.includes(e.index)&&(this._selected=e.index),this._menu=e},this._onBusShare=t=>{const e=t.detail;this._select(e),this._openModal({kind:"share",index:e})},this._onModeReset=t=>{const e=t.detail,i=this._selected;i<0||("transform"===e?this._patchLayer(i,{skew_x:void 0,skew_y:void 0,warp:void 0}):"crop"===e&&this._patchLayer(i,{crop:void 0}))},this._onBusPatch=t=>{const e=t.detail;if(!this._config||!this._layers[e.index])return;this._live=!e.commit;const i=[{index:e.index,patch:e.patch},...e.more??[]].filter(t=>Object.keys(t.patch).length&&this._layers[t.index]);if(i.length){const t=[...this._layers];for(const e of i)t[e.index]=Re({...t[e.index],...e.patch});this._setLayers(t,e.commit)}else e.commit&&this._fireChanged(this._config)},this._onBusSelect=t=>{const e=t.detail;e!==this._selected&&(this._selected=e,"picker"===this._panel&&(this._panel="settings"))},this._onBusMulti=t=>{this._multi=t.detail??[]},this._onBusMeasured=()=>{this._measured++}}set hass(t){this._hass=t,this.requestUpdate("hass")}get hass(){return this._hass}setConfig(t){this._config={...t,layers:[...t.layers??[]]},void 0===this._origJson&&(this._origJson=JSON.stringify(t)),this._selected>=this._config.layers.length&&(this._selected=this._config.layers.length-1);const e=JSON.stringify(this._config);void 0!==this._savedJson&&e!==this._savedJson&&this._pushUndo(this._savedJson),this._savedJson=e,this._publish()}shouldUpdate(){const t=performance.now();return this._live&&t-this._lastRender<150?(this._trail||(this._trail=window.setTimeout(()=>{this._trail=void 0,this.requestUpdate()},160)),!1):(this._lastRender=t,!0)}_pushUndo(t){this._undo.push(t),this._undo.length>100&&this._undo.shift(),this._redo=[]}_fireChanged(t){const e=JSON.stringify(t);void 0!==this._savedJson&&e!==this._savedJson&&this._pushUndo(this._savedJson),this._savedJson=e,this._send(t),this.requestUpdate()}_send(t){this.workspace?Rt().dispatchEvent(new CustomEvent("config",{detail:t})):Oe(this,"config-changed",{config:t})}_restore(t){const e=JSON.parse(t);this._config=e,this._savedJson=t,this._selected>=e.layers.length&&(this._selected=e.layers.length-1),this._publish(),this._send(e),this.requestUpdate()}undo(){const t=this._undo.pop();void 0!==t&&this._config&&(this._redo.push(JSON.stringify(this._config)),this._restore(t))}redo(){const t=this._redo.pop();void 0!==t&&this._config&&(this._undo.push(JSON.stringify(this._config)),this._restore(t))}connectedCallback(){super.connectedCallback(),this._loadHaEditors();const t=Rt();if(!this.workspace)return this._registered||(t.active++,this._registered=!0),t.widthMode=this._widthMode,t.customWidth=this._customWidth,t.addEventListener("config",this._onBusConfig),this._detectDashWidth(),this._timer=window.setInterval(()=>this._detectDashWidth(),2e3),void this._publish();t.selected=this._selected,t.addEventListener("patch",this._onBusPatch),t.addEventListener("select",this._onBusSelect),t.addEventListener("multi",this._onBusMulti),t.addEventListener("measured",this._onBusMeasured),t.addEventListener("state",this._onBusState),t.addEventListener("undo",this._onBusUndo),t.addEventListener("redo",this._onBusRedo),t.addEventListener("context",this._onBusContext),t.addEventListener("share",this._onBusShare),t.addEventListener("mode-reset",this._onModeReset),window.addEventListener("keydown",this._onKey,!0)}disconnectedCallback(){super.disconnectedCallback();const t=Rt();this._registered&&(t.active=Math.max(0,t.active-1),this._registered=!1),t.removeEventListener("config",this._onBusConfig),t.removeEventListener("state",this._onBusState),t.removeEventListener("undo",this._onBusUndo),t.removeEventListener("redo",this._onBusRedo),t.removeEventListener("patch",this._onBusPatch),t.removeEventListener("select",this._onBusSelect),t.removeEventListener("multi",this._onBusMulti),t.removeEventListener("measured",this._onBusMeasured),t.removeEventListener("context",this._onBusContext),t.removeEventListener("share",this._onBusShare),t.removeEventListener("mode-reset",this._onModeReset),this.workspace&&(t.gradEdit=void 0,t.layout=""),this._timer&&window.clearInterval(this._timer),window.removeEventListener("keydown",this._onKey,!0),Bt("state")}_openModal(t){this._modal=t,this._menu=void 0,Rt().modal=!!t,!t||"add"!==t.kind&&"change"!==t.kind||(this._picked=[],this._previews.clear())}updated(){if(!this.workspace)return;const t=Rt(),e=this._selected,i=this._layers[e];let s;i&&"shape"===this._panel&&i.shape?.gradient?s={index:e,key:"shape"}:i&&"shape"!==this._panel&&"card"!==this._panel&&i.background_gradient&&!i.background_image?.url&&(s={index:e,key:"background"}),JSON.stringify(s)!==JSON.stringify(t.gradEdit)&&(t.gradEdit=s,Bt("state"))}_publish(){const t=Rt();this._config&&(t.configJson=JSON.stringify(this._config)),this._origJson&&(t.origJson=this._origJson),Bt("state")}_selection(){return this._multi.length?this._multi:this._selected>=0?[this._selected]:[]}_copyLayers(){const t=this._selection().map(t=>this._layers[t]).filter(Boolean);if(!t.length)return;const e=JSON.stringify({layerCard:1,layers:t});try{localStorage.setItem("layer-card-clipboard",e)}catch{}navigator.clipboard?.writeText(e).catch(()=>{}),this._note=`Copied ${t.length} layer${t.length>1?"s":""}`}_pasteLayers(){let t;try{t=JSON.parse(localStorage.getItem("layer-card-clipboard")??"null")}catch{t=void 0}const e=(t?.layers??[]).filter(t=>t&&(t.card&&t.card.type||t.shape||t.text||t.adjust||t.folder||t.share));if(!e.length)return void(this._note="Nothing to paste yet: copy a layer first");const i=new Set(this._layers.map(t=>t.name)),s=e.map(t=>{const e=JSON.parse(JSON.stringify(t));return e.name&&i.has(e.name)&&(e.name=`${e.name} copy`),e}),a=[...this._layers,...s];this._setLayers(a);const o=this._layers.length-s.length;this._setMulti(s.length>1?s.map((t,e)=>o+e):[]),this._select(a.length-1),this._note=`Pasted ${s.length} layer${s.length>1?"s":""}`}_styleOf(t){const e={};for(const i of Be.STYLE_KEYS)void 0!==t[i]&&(e[i]=JSON.parse(JSON.stringify(t[i])));return e}_applyStyle(t){const e=this._selection(),i=this._layers.map((i,s)=>{if(!e.includes(s))return i;const a={...i};for(const t of Be.STYLE_KEYS)delete a[t];return Re({...a,...JSON.parse(JSON.stringify(t))})});this._setLayers(i)}_savedStyles(){try{return JSON.parse(localStorage.getItem("layer-card-styles")??"{}")}catch{return{}}}_saveStyles(t){try{localStorage.setItem("layer-card-styles",JSON.stringify(t))}catch{}this.requestUpdate()}_renderStyles(t,e){const i=this._savedStyles(),s=Object.keys(i).sort();return W`<details class="section styles">
       <summary>Styles <span class="muted">copy the look between layers</span></summary>
       <div class="arrange-row">
         <button title="Copy this layer's look" @click=${()=>{this._styleClip=this._styleOf(e),this._note="Style copied"}}>Copy style</button>
@@ -38,78 +38,86 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
       </div>
       <div class="arrange-row">
         <input type="text" class="style-name" placeholder="Name, e.g. Glass panel" />
-        <button @click=${t=>{const s=t.target.parentElement?.querySelector(".style-name"),o=s?.value.trim();o&&(this._saveStyles({...i,[o]:this._styleOf(e)}),s&&(s.value=""),this._note=`Saved style "${o}"`)}}>Save style</button>
+        <button @click=${t=>{const s=t.target.parentElement?.querySelector(".style-name"),a=s?.value.trim();a&&(this._saveStyles({...i,[a]:this._styleOf(e)}),s&&(s.value=""),this._note=`Saved style "${a}"`)}}>Save style</button>
       </div>
-      ${s.length?F`<div class="saved-styles">
-            ${s.map(t=>F`<span class="chip">
+      ${s.length?W`<div class="saved-styles">
+            ${s.map(t=>W`<span class="chip">
                 <button class="chip-apply" title="Apply to the selected layers" @click=${()=>this._applyStyle(i[t])}>${t}</button>
                 <button class="chip-x" title="Forget this style" @click=${()=>{const e={...i};delete e[t],this._saveStyles(e)}}>✕</button>
               </span>`)}
-          </div>`:F`<div class="muted">Saved styles are kept in this browser and work in every Layer Card.</div>`}
-    </details>`}_setView(t){const e=Pt();void 0!==t.grid&&(e.grid=t.grid),void 0!==t.rulers&&(e.rulers=t.rulers);try{localStorage.setItem("layer-card-view",JSON.stringify({grid:e.grid,rulers:e.rulers}))}catch{}Ot("state"),this.requestUpdate()}_setMulti(t){const e=t.length>1?[...new Set(t)].sort((t,e)=>t-e):[];this._multi=e,Pt().multi=e,Ot("multi",e)}_arrange(t){const e=Pt(),i=this._multi.filter(t=>this._layers[t]&&!this._layers[t].locked&&e.rects[t]?.width);if(i.length<2)return;const s=i.map(t=>e.rects[t]),o="dist-x"===t?Jt(s,"x"):"dist-y"===t?Jt(s,"y"):function(t,e){if(!t.length)return t;const i=Math.min(...t.map(t=>t.left)),s=Math.max(...t.map(t=>t.left+t.width)),o=Math.min(...t.map(t=>t.top)),a=Math.max(...t.map(t=>t.top+t.height));return t.map(t=>{switch(e){case"left":return{...t,left:i};case"right":return{...t,left:s-t.width};case"hcenter":return{...t,left:(i+s)/2-t.width/2};case"top":return{...t,top:o};case"bottom":return{...t,top:a-t.height};case"vcenter":return{...t,top:(o+a)/2-t.height/2}}})}(s,t),a=[...this._layers];i.forEach((t,i)=>{const r=a[t],n={};o[i].left===s[i].left||ie(r.x)||(n.x=Ht(o[i].left,e.canvas.width,r.x)),o[i].top===s[i].top||ie(r.y)||(n.y=Ht(o[i].top,e.canvas.height,r.y)),a[t]={...r,...n}}),this._setLayers(a)}_group(){const t=new Set(this._layers.map(t=>t.group).filter(Boolean));let e=1;for(;t.has(`Group ${e}`);)e++;const i=`Group ${e}`;this._setLayers(this._layers.map((t,e)=>this._multi.includes(e)?{...t,group:i}:t))}_ungroup(){const t=this._multi.length?this._multi:[this._selected],e=new Set(t.map(t=>this._layers[t]?.group).filter(Boolean));this._setLayers(this._layers.map(t=>t.group&&e.has(t.group)?ce({...t,group:void 0}):t))}_renderArrange(){const t=this._multi,e=(t.length?t:[this._selected]).some(t=>this._layers[t]?.group);if(t.length<2&&!e)return F``;const i=(e,i,s,o=2)=>F`<button title=${s} ?disabled=${t.length<o} @click=${()=>this._arrange(e)}>${i}</button>`;return F`<div class="arrange">
-      ${t.length>=2?F`<div class="muted">${t.length} layers selected</div>`:K}
+          </div>`:W`<div class="muted">Saved styles are kept in this browser and work in every Layer Card.</div>`}
+    </details>`}_setView(t){const e=Rt();void 0!==t.grid&&(e.grid=t.grid),void 0!==t.rulers&&(e.rulers=t.rulers);try{localStorage.setItem("layer-card-view",JSON.stringify({grid:e.grid,rulers:e.rulers}))}catch{}Bt("state"),this.requestUpdate()}_setMulti(t){const e=t.length>1?[...new Set(t)].sort((t,e)=>t-e):[];this._multi=e,Rt().multi=e,Bt("multi",e)}_arrange(t){const e=Rt(),i=this._multi.filter(t=>this._layers[t]&&!this._layers[t].locked&&e.rects[t]?.width);if(i.length<2)return;const s=i.map(t=>e.rects[t]),a="dist-x"===t?Wt(s,"x"):"dist-y"===t?Wt(s,"y"):function(t,e){if(!t.length)return t;const i=Math.min(...t.map(t=>t.left)),s=Math.max(...t.map(t=>t.left+t.width)),a=Math.min(...t.map(t=>t.top)),o=Math.max(...t.map(t=>t.top+t.height));return t.map(t=>{switch(e){case"left":return{...t,left:i};case"right":return{...t,left:s-t.width};case"hcenter":return{...t,left:(i+s)/2-t.width/2};case"top":return{...t,top:a};case"bottom":return{...t,top:o-t.height};case"vcenter":return{...t,top:(a+o)/2-t.height/2}}})}(s,t),o=[...this._layers];i.forEach((t,i)=>{const n=o[t],r={};a[i].left===s[i].left||ne(n.x)||(r.x=Ft(a[i].left,e.canvas.width,n.x)),a[i].top===s[i].top||ne(n.y)||(r.y=Ft(a[i].top,e.canvas.height,n.y)),o[t]={...n,...r}}),this._setLayers(o)}_wrap(t){const e=this._selection();if(!e.length)return;const i=this._layers,s=Pe("folder"===t?"folder":"space"),a=Math.max(...e),o=i[e[0]]?.parent,n=new Set(i.map(t=>t.name));let r=1;const l="folder"===t?"Folder":"Shared space";for(;n.has(`${l} ${r}`);)r++;const d="folder"===t?{name:`${l} ${r}`,id:s,folder:{}}:(()=>{const t=Rt(),i=e.map(e=>t.rects[e]).filter(t=>t&&t.width),a=t.canvas.width||1,o=t.canvas.height||1,n=i.length?Math.min(...i.map(t=>t.left)):0,d=i.length?Math.min(...i.map(t=>t.top)):0,c=i.length?Math.max(...i.map(t=>t.left+t.width)):a,h=i.length?Math.max(...i.map(t=>t.top+t.height)):o,p=(t,e)=>Math.round(t/e*1e3)/10;return{name:`${l} ${r}`,id:s,share:{arrange:"row",gap:8},x:`${p(n,a)}%`,y:`${p(d,o)}%`,width:`${p(c-n,a)}%`,height:`${p(h-d,o)}%`}})();o&&"folder"===t&&(d.parent=o);const c=i.map((t,i)=>e.includes(i)?Re({...t,parent:s,group:void 0}):t);c.splice(a+1,0,d),this._setMulti([]),this._setLayers(c),this._select(a+1),"share"===t&&this._openModal({kind:"share",index:a+1})}_unwrap(){const t=this._selection(),e=this._layers,i=t.filter(t=>e[t]?.folder||e[t]?.share),s=new Set(i.map(t=>e[t].id)),a=e.map((a,o)=>{if(!i.includes(o)){if(a.parent&&s.has(a.parent))return Re({...a,parent:e[i.find(t=>e[t].id===a.parent)].parent});if(t.includes(o)&&a.parent){const t=Le(e).get(a.parent);return Re({...a,parent:void 0!==t?e[t].parent:void 0})}return t.includes(o)&&a.group?Re({...a,group:void 0}):a}}).filter(t=>!!t);this._setMulti([]),this._setLayers(a),this._select(-1)}_setParent(t,e){this._patchLayer(t,{parent:e||void 0,group:void 0})}_renderArrange(){const t=this._multi,e=(t.length?t:[this._selected]).some(t=>this._layers[t]?.group||this._layers[t]?.parent);if(t.length<2&&!e)return W``;const i=(e,i,s,a=2)=>W`<button title=${s} ?disabled=${t.length<a} @click=${()=>this._arrange(e)}>${i}</button>`;return W`<div class="arrange">
+      ${t.length>=2?W`<div class="muted">${t.length} layers selected</div>`:q}
       <div class="arrange-row">
         ${i("left","⇤","Align left edges")}${i("hcenter","↔","Align centres across")}${i("right","⇥","Align right edges")}
         ${i("top","⤒","Align top edges")}${i("vcenter","↕","Align middles")}${i("bottom","⤓","Align bottom edges")}
         ${i("dist-x","⋯","Spread out evenly across",3)}${i("dist-y","⋮","Spread out evenly down",3)}
       </div>
       <div class="arrange-row">
-        ${t.length>=2?F`<button @click=${()=>this._group()}>Group</button>`:K}
-        ${e?F`<button @click=${()=>this._ungroup()}>Ungroup</button>`:K}
+        ${t.length>=2?W`<button title="Put them in a folder" @click=${()=>this._wrap("folder")}>📁 Folder</button>`:q}
+        ${t.length>=2?W`<button title="Make them share one space" @click=${()=>this._wrap("share")}>▦ Share space</button>`:q}
+        ${e?W`<button @click=${()=>this._unwrap()}>Take out</button>`:q}
       </div>
-    </div>`}_select(t){this._selected=t,Pt().selected=t,Ot("select",t)}async _loadHaEditors(){try{if((()=>!customElements.get("hui-card-element-editor")||!customElements.get("hui-card-picker"))()&&window.loadCardHelpers){const t=await window.loadCardHelpers();let e=t.createCardElement({type:"vertical-stack",cards:[]}).constructor;e.getConfigElement||(await customElements.whenDefined("hui-vertical-stack-card"),e=customElements.get("hui-vertical-stack-card")),await(e.getConfigElement?.())}}catch{}this._haReady=!!customElements.get("hui-card-element-editor"),this._pickerReady=!!customElements.get("hui-card-picker")}get _layers(){return this._config?.layers??[]}_commit(t,e=!0){this._config=t,this._publish(),e&&this._fireChanged(t)}_setLayers(t,e=!0){this._config&&this._commit({...this._config,layers:t},e)}_patchLayer(t,e,i=!0){const s=[...this._layers];s[t]=ce({...s[t],...e}),this._setLayers(s,i)}_patchCard(t){this._config&&this._commit(ce({...this._config,...t}))}_detectDashWidth(){const t=[];for(const e of Pt().cards){const i=e.isConnected?e.getBoundingClientRect().width:0;i>0&&t.push({json:e.configJson,w:i})}const e=t.find(t=>t.json===this._origJson)??(1===t.length?t[0]:void 0),i=Math.round(e?.w??0);i!==this._dashWidth&&(this._dashWidth=i,Pt().dashWidth=i,Ot("state"))}_addLayer(){this._multi.length&&this._setMulti([]);const t=[...this._layers,{name:`Layer ${this._layers.length+1}`,card:{type:"markdown",content:"New layer"},x:10,y:10,width:40,height:"auto"}];this._setLayers(t),this._select(t.length-1),this._panel="picker"}_addShape(t,e=!1){this._multi.length&&this._setMulti([]);const i=e?{type:"rectangle",gradient:{type:"linear",angle:180,colors:["#03a9f4","rgba(3,169,244,0)"]}}:"line"===t?{type:t,stroke:"#ffffff",stroke_width:3}:{type:t,fill:"#03a9f4"},s=e||"rectangle"===t,o=[...this._layers,{name:e?"Gradient":qt[t],shape:i,x:s?0:35,y:s?0:30,width:s?100:30,height:"line"===t?4:s?100:40,interactive:!1}];this._setLayers(o),this._select(o.length-1),this._panel="shape"}_gradientEditor(t,e,i=!0){const s=t.colors??[];return F`${i?F`<label>Gradient type <select @change=${i=>e({...t,type:i.target.value})}>
-            ${[["linear","Linear"],["radial","Radial"],["conic","Angle"]].map(([e,i])=>F`<option value=${e} ?selected=${(t.type??"linear")===e}>${i}</option>`)}
-          </select></label>`:K}
-      ${"radial"!==t.type?this._range("Angle",Number(t.angle??180),0,360,1,"°",i=>e({...t,angle:i})):K}
-      ${s.map((i,o)=>F`<div class="with-link">
-          ${this._colorField(`Colour ${o+1}`,i,i=>e({...t,colors:s.map((t,e)=>e===o?i??"transparent":t)}))}
-          ${s.length>2?F`<button class="link-btn" title="Remove this colour" @click=${()=>e({...t,colors:s.filter((t,e)=>e!==o)})}>✕</button>`:K}
-        </div>`)}
-      <button @click=${()=>e({...t,colors:[...s,s[s.length-1]??"#ffffff"]})}>+ Colour stop</button>`}_renderShapeEditor(t,e){const i=e.shape,s=e=>{const s={...i,...e};for(const t of Object.keys(s))void 0===s[t]&&delete s[t];this._patchLayer(t,{shape:s})},o=i.gradient,a=o?o.type??"linear":"solid",r=o?.colors??[];return F`<div class="section">
+    </div>`}_select(t){this._selected=t,Rt().selected=t,Bt("select",t)}async _loadHaEditors(){try{if((()=>!customElements.get("hui-card-element-editor")||!customElements.get("hui-card-picker"))()&&window.loadCardHelpers){const t=await window.loadCardHelpers();let e=t.createCardElement({type:"vertical-stack",cards:[]}).constructor;e.getConfigElement||(await customElements.whenDefined("hui-vertical-stack-card"),e=customElements.get("hui-vertical-stack-card")),await(e.getConfigElement?.())}}catch{}this._haReady=!!customElements.get("hui-card-element-editor"),this._pickerReady=!!customElements.get("hui-card-picker")}get _layers(){return this._config?.layers??[]}_commit(t,e=!0){this._config=t,this._publish(),e&&this._fireChanged(t)}_setLayers(t,e=!0){this._config&&this._commit({...this._config,layers:t},e)}_patchLayer(t,e,i=!0){const s=[...this._layers];e=Me(s[t],e,Rt().layout||void 0),s[t]=Re({...s[t],...e}),this._setLayers(s,i)}_patchCard(t){this._config&&this._commit(Re({...this._config,...t}))}_detectDashWidth(){const t=[];for(const e of Rt().cards){const i=e.isConnected?e.getBoundingClientRect().width:0;i>0&&t.push({json:e.configJson,w:i})}const e=t.find(t=>t.json===this._origJson)??(1===t.length?t[0]:void 0),i=Math.round(e?.w??0);i!==this._dashWidth&&(this._dashWidth=i,Rt().dashWidth=i,Bt("state"))}_addLayer(){this._multi.length&&this._setMulti([]);const t=[...this._layers,{name:`Layer ${this._layers.length+1}`,card:{type:"markdown",content:"New layer"},x:10,y:10,width:40,height:"auto"}];this._setLayers(t),this._select(t.length-1),this._panel="picker"}_addShape(t,e=!1){this._multi.length&&this._setMulti([]);const i=e?{type:"rectangle",gradient:{type:"linear",angle:180,colors:["#03a9f4","rgba(3,169,244,0)"]}}:"line"===t?{type:t,stroke:"#ffffff",stroke_width:3}:{type:t,fill:"#03a9f4"},s=e||"rectangle"===t,a=[...this._layers,{name:e?"Gradient":Xt[t],shape:i,x:s?0:35,y:s?0:30,width:s?100:30,height:"line"===t?4:s?100:40,interactive:!1}];this._setLayers(a),this._select(a.length-1),this._panel="shape"}_gradientEditor(t,e,i=!0){const s=t.colors??[];return W`${i?W`<label>Gradient type <select @change=${i=>e({...t,type:i.target.value})}>
+            ${[["linear","Linear"],["radial","Radial"],["conic","Angle"]].map(([e,i])=>W`<option value=${e} ?selected=${(t.type??"linear")===e}>${i}</option>`)}
+          </select></label>`:q}
+      ${"radial"!==t.type?this._range("Angle",Number(t.angle??180),0,360,1,"°",i=>e({...t,angle:i})):q}
+      ${s.map((i,a)=>{const o="number"==typeof t.stops?.[a]?t.stops[a]:s.length>1?Math.round(a/(s.length-1)*100):0;return W`<div class="with-link">
+          ${this._colorField(`Colour ${a+1}`,i,i=>e({...t,colors:s.map((t,e)=>e===a?i??"transparent":t)}))}
+          <span class="pair stop-pos"><input type="number" class="small" min="0" max="100" .value=${String(o)} title="Where this colour sits (%)"
+            @change=${i=>{const o=s.map((e,i)=>"number"==typeof t.stops?.[i]?t.stops[i]:s.length>1?Math.round(i/(s.length-1)*100):0);o[a]=Math.max(0,Math.min(100,Number(i.target.value)||0)),e({...t,stops:o})}} /><span class="muted">%</span></span>
+          ${s.length>2?W`<button class="link-btn" title="Remove this colour" @click=${()=>e({...t,colors:s.filter((t,e)=>e!==a),stops:t.stops?.filter((t,e)=>e!==a)})}>✕</button>`:q}
+        </div>`})}
+      <button @click=${()=>e({...t,colors:[...s,s[s.length-1]??"#ffffff"],stops:t.stops?[...t.stops,100]:void 0})}>+ Colour stop</button>
+      <div class="muted">Tip: drag the gradient's ends and colours on the canvas. Click its line to add a colour.</div>`}_renderShapeEditor(t,e){const i=e.shape,s=e=>{const s={...i,...e};for(const t of Object.keys(s))void 0===s[t]&&delete s[t];this._patchLayer(t,{shape:s})},a=i.gradient,o=a?a.type??"linear":"solid",n=a?.colors??[];return W`<div class="section">
       <div class="grid2">
         <label>Shape
           <select @change=${t=>s({type:t.target.value})}>
-            ${Object.keys(qt).map(t=>F`<option value=${t} ?selected=${i.type===t}>${qt[t]}</option>`)}
+            ${Object.keys(Xt).map(t=>W`<option value=${t} ?selected=${i.type===t}>${Xt[t]}</option>`)}
           </select>
         </label>
         <label>Fill
-          <select @change=${t=>{const e=t.target.value;s("solid"===e?{gradient:void 0,fill:i.fill??r[0]??"#03a9f4"}:{gradient:{type:e,angle:o?.angle??180,colors:r.length>=2?r:[i.fill??"#03a9f4","rgba(0,0,0,0)"]}})}}>
-            ${[["solid","Solid colour"],["linear","Linear gradient"],["radial","Radial gradient"],["conic","Angle gradient"]].map(([t,e])=>F`<option value=${t} ?selected=${a===t}>${e}</option>`)}
+          <select @change=${t=>{const e=t.target.value;s("solid"===e?{gradient:void 0,fill:i.fill??n[0]??"#03a9f4"}:{gradient:{type:e,angle:a?.angle??180,colors:n.length>=2?n:[i.fill??"#03a9f4","rgba(0,0,0,0)"]}})}}>
+            ${[["solid","Solid colour"],["linear","Linear gradient"],["radial","Radial gradient"],["conic","Angle gradient"]].map(([t,e])=>W`<option value=${t} ?selected=${o===t}>${e}</option>`)}
           </select>
         </label>
       </div>
-      ${o?this._gradientEditor(o,t=>s({gradient:t}),!1):"line"===i.type?K:this._colorField("Fill colour",i.fill,t=>s({fill:t}))}
+      ${a?this._gradientEditor(a,t=>s({gradient:t}),!1):"line"===i.type?q:this._colorField("Fill colour",i.fill,t=>s({fill:t}))}
       ${this._colorField("line"===i.type?"Line colour":"Outline colour",i.stroke,t=>s({stroke:t}))}
       ${this._range("line"===i.type?"Thickness":"Outline width",Number(i.stroke_width??("line"===i.type?2:0)),0,40,1,"px",t=>s({stroke_width:t||void 0}))}
-      ${"rectangle"===i.type?this._range("Corner radius",Number(i.radius??0),0,200,1,"px",t=>s({radius:t||void 0})):K}
-      ${"polygon"===i.type||"star"===i.type?this._range("star"===i.type?"Points":"Sides",Number(i.sides??("star"===i.type?5:6)),3,24,1,"",t=>s({sides:t})):K}
-    </div>`}_toggleLockScale(t){const e=this._layers[t];if(!e)return;if(e.lock_scale)return void this._patchLayer(t,{lock_scale:void 0});const i=Pt().rects[t];if(!i||!i.width||!i.height)return void(this._note="Show the layer first, so its size can be measured");const s={lock_scale:{width:Math.round(i.width),height:Math.round(i.height)}};void 0!==e.height&&"auto"!==e.height||(s.height=`${Math.round(i.height)}px`),this._patchLayer(t,s)}_duplicate(t){this._multi.length&&this._setMulti([]);const e=JSON.parse(JSON.stringify(this._layers[t]));e.name=`${e.name??"Layer"} copy`;const i=[...this._layers];i.splice(t+1,0,e),this._setLayers(i),this._select(t+1)}_delete(t){const e=this._multi.length?this._multi:[t];this._multi.length&&this._setMulti([]);const i=this._layers.filter((t,i)=>!e.includes(i));this._setLayers(i),this._select(Math.min(t,i.length-1))}_move(t,e){this._multi.length&&this._setMulti([]),e<0||e>=this._layers.length||t===e||(this._setLayers(Dt(this._layers,t,e)),this._select(e))}render(){if(!this._config)return K;if(!this.workspace){const t=this._config.design,e=this._config.layers.length;return F`<div class="launcher">
-        <button class="edit-btn" @click=${()=>function(t,e,i){const s=Pt();if(!s.configJson||Ft?.open)return;Ft=document.createElement("dialog"),Ft.className="lc-ws",Ft.innerHTML='<style>\n.lc-ws {\n  width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0;\n  padding: 0; border: none; border-radius: 0; background: #1e1e1e; color: #ddd;\n  font: 13px var(--ha-font-family-body, Roboto, sans-serif);\n}\n.lc-ws::backdrop { background: rgba(0,0,0,.6); }\n.lc-ws .ws { display: grid; height: 100%; grid-template-columns: 44px 1fr 400px; grid-template-rows: 40px 1fr 24px; }\n.lc-ws .opts { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; padding: 0 10px;\n  background: #323232; border-bottom: 1px solid #1a1a1a; }\n.lc-ws .opts .title { font-weight: 500; margin-right: 12px; color: #fff; }\n.lc-ws .opts .spacer { flex: 1; }\n.lc-ws button { font: inherit; color: #ddd; background: #3c3c3c; border: 1px solid #222; border-radius: 4px;\n  padding: 4px 10px; cursor: pointer; }\n.lc-ws button:hover { background: #4a4a4a; }\n.lc-ws button.primary { background: var(--primary-color, #03a9f4); color: #fff; border-color: transparent; }\n.lc-ws .zoom-val { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; }\n.lc-ws .tools { background: #323232; border-right: 1px solid #1a1a1a; display: flex; flex-direction: column;\n  align-items: center; padding-top: 8px; gap: 4px; }\n.lc-ws .tools button { width: 32px; height: 32px; padding: 0; font-size: 16px; background: transparent; border-color: transparent; }\n.lc-ws .tools button.on { background: #555; border-color: #666; }\n.lc-ws .view { position: relative; overflow: hidden; background: #262626; }\n.lc-ws .view > layer-card { position: absolute; inset: 0; color: var(--primary-text-color, #212121); font-size: 14px; }\n.lc-ws .view.hand, .lc-ws .view.hand * { cursor: grab !important; }\n.lc-ws .view.panning, .lc-ws .view.panning * { cursor: grabbing !important; }\n.lc-ws .view.zoom, .lc-ws .view.zoom * { cursor: zoom-in !important; }\n.lc-ws .view.zoom.out, .lc-ws .view.zoom.out * { cursor: zoom-out !important; }\n.lc-ws .side { grid-row: 2 / 4; grid-column: 3; overflow: auto; background: var(--card-background-color, #fff);\n  color: var(--primary-text-color, #212121); border-left: 1px solid #1a1a1a; padding: 8px; }\n.lc-ws .status { grid-column: 1 / 3; background: #323232; border-top: 1px solid #1a1a1a; display: flex;\n  align-items: center; gap: 16px; padding: 0 10px; font-size: 12px; color: #aaa; }\n</style><div class="ws">\n    <div class="opts">\n      <span class="title">Layer Card</span>\n      <button data-a="undo" title="Undo (Ctrl+Z)">↶</button>\n      <button data-a="redo" title="Redo (Ctrl+Shift+Z)">↷</button>\n      <span style="width:12px"></span>\n      <button data-a="out" title="Zoom out (Ctrl -)">−</button>\n      <span class="zoom-val">100%</span>\n      <button data-a="in" title="Zoom in (Ctrl +)">+</button>\n      <button data-a="fit" title="Fit on screen (Ctrl 0)">Fit</button>\n      <button data-a="100" title="Actual pixels (Ctrl 1)">100%</button>\n      <span class="spacer"></span>\n      <button data-a="done" class="primary">Done</button>\n    </div>\n    <div class="tools">\n      <button data-t="move" class="on" title="Move (V)">✥</button>\n      <button data-t="hand" title="Hand (H, or hold Space)">✋</button>\n      <button data-t="zoom" title="Zoom (Z, Alt to zoom out)">🔍</button>\n    </div>\n    <div class="view"></div>\n    <div class="side"></div>\n    <div class="status"><span class="st-zoom"></span><span class="st-hint">Space+drag pans · Ctrl+wheel zooms · wheel scrolls</span></div>\n  </div>';const o=Ft.querySelector(".view"),a=Ft.querySelector(".zoom-val"),r=Ft.querySelector(".st-zoom");jt=document.createElement("layer-card"),jt.expanded=!0,jt.preview=!0,jt.setConfig(JSON.parse(s.configJson)),t&&(jt.hass=t),o.appendChild(jt),jt.addEventListener("lc-zoom",t=>{const e=`${Math.round(100*t.detail.scale)}%`;a.textContent=e,r.textContent=`Zoom ${e}`}),It=document.createElement("layer-card-editor"),It.workspace=!0,i&&(It.lovelace=i),t&&(It.hass=t),It.setConfig(JSON.parse(s.configJson)),Ft.querySelector(".side").appendChild(It);let n="move",l=!1,d=!1;const c=t=>{n=t,Ft.querySelectorAll(".tools button").forEach(e=>e.classList.toggle("on",e.dataset.t===t)),h()},h=()=>{const t=l?"hand":n;o.classList.toggle("hand","hand"===t),o.classList.toggle("zoom","zoom"===t),o.classList.toggle("out","zoom"===t&&d)};Ft.querySelectorAll(".tools button").forEach(t=>t.addEventListener("click",()=>c(t.dataset.t)));const p=t=>{const e=o.getBoundingClientRect();return[t.clientX-e.left,t.clientY-e.top]};let u;o.addEventListener("pointerdown",t=>{const e=l?"hand":n;if("move"!==e||1===t.button){if(t.stopPropagation(),t.preventDefault(),"zoom"===e&&0===t.button){const[e,i]=p(t);return void jt.zoomBy(t.altKey?1/1.5:1.5,e,i)}u={x:t.clientX,y:t.clientY,id:t.pointerId},o.setPointerCapture(t.pointerId),o.classList.add("panning")}},!0),o.addEventListener("pointermove",t=>{u&&t.pointerId===u.id&&(jt.panBy(t.clientX-u.x,t.clientY-u.y),u.x=t.clientX,u.y=t.clientY)});const g=t=>{u&&t.pointerId===u.id&&(u=void 0,o.classList.remove("panning"))};o.addEventListener("pointerup",g),o.addEventListener("pointercancel",g),o.addEventListener("wheel",t=>{if(t.preventDefault(),t.ctrlKey||t.metaKey){const[e,i]=p(t);jt.zoomBy(Math.exp(.0025*-t.deltaY),e,i)}else t.shiftKey?jt.panBy(-t.deltaY,0):jt.panBy(-t.deltaX,-t.deltaY)},{passive:!1});const f=t=>{"in"===t?jt.zoomBy(1.25):"out"===t?jt.zoomBy(.8):"fit"===t?jt.zoomTo(0):"100"===t?jt.zoomTo(1):"undo"===t?s.dispatchEvent(new CustomEvent("undo")):"redo"===t?s.dispatchEvent(new CustomEvent("redo")):"done"===t&&Ft?.close()};Ft.querySelectorAll(".opts button").forEach(t=>t.addEventListener("click",()=>f(t.dataset.a)));const m=t=>{if(d=t.altKey,(t=>{const e=t.composedPath()[0];return!!e&&(e.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)||!!e.closest?.(".cm-editor"))})(t))return;const e=t.key.toLowerCase();if(t.ctrlKey||t.metaKey){const i={"=":"in","+":"in","-":"out",0:"fit",1:"100"};return i[e]&&(t.preventDefault(),t.stopPropagation(),f(i[e])),void h()}if(" "===t.key)return l||(l=!0,h()),void t.preventDefault();"v"===e?c("move"):"h"===e?c("hand"):"z"===e&&c("zoom"),h()},v=t=>{d=t.altKey," "===t.key&&(l=!1),h()};window.addEventListener("keydown",m,!0),window.addEventListener("keyup",v,!0),Kt=()=>{window.removeEventListener("keydown",m,!0),window.removeEventListener("keyup",v,!0)},Ft.addEventListener("cancel",t=>{u&&t.preventDefault()}),Ft.addEventListener("close",()=>{const t=Ft;Kt?.(),Kt=void 0,Ft=void 0,jt=void 0,It=void 0,t?.remove(),s.dispatchEvent(new CustomEvent("state"))}),Ft.addEventListener("config-changed",t=>t.stopPropagation()),Ft.addEventListener("keydown",t=>t.stopPropagation()),Ft.addEventListener("keyup",t=>t.stopPropagation()),(e??document.body).appendChild(Ft),Ft.showModal()}(this.hass,this.renderRoot,this.lovelace)}>Edit</button>
-        <div class="muted">${e} layer${1===e?"":"s"}${t?F` · canvas ${t.width} × ${t.height} px`:" · fluid canvas"}</div>
-      </div>`}return F`
+      ${"rectangle"===i.type?this._range("Corner radius",Number(i.radius??0),0,200,1,"px",t=>s({radius:t||void 0})):q}
+      ${"polygon"===i.type||"star"===i.type?this._range("star"===i.type?"Points":"Sides",Number(i.sides??("star"===i.type?5:6)),3,24,1,"",t=>s({sides:t})):q}
+    </div>`}_toggleLockScale(t){const e=this._layers[t];if(!e)return;if(e.lock_scale)return void this._patchLayer(t,{lock_scale:void 0});const i=Rt().rects[t];if(!i||!i.width||!i.height)return void(this._note="Show the layer first, so its size can be measured");const s={lock_scale:{width:Math.round(i.width),height:Math.round(i.height)}};void 0!==e.height&&"auto"!==e.height||(s.height=`${Math.round(i.height)}px`),this._patchLayer(t,s)}_duplicate(t){this._multi.length&&this._setMulti([]);const e=this._layers[t],i=JSON.parse(JSON.stringify(e));i.name=`${i.name??"Layer"} copy`;const s=[...this._layers],a=e.folder||e.share?Ne(this._layers,t):[],o=new Map,n=t=>{if(t.id){const e=Pe(t.folder?"folder":"space");o.set(t.id,e),t.id=e}};n(i);const r=a.map(t=>{const e=JSON.parse(JSON.stringify(this._layers[t]));return n(e),e});for(const t of r)t.parent&&o.has(t.parent)&&(t.parent=o.get(t.parent));s.splice(t+1,0,...r,i),this._setLayers(s),this._select(t+1+r.length)}_delete(t){const e=this._multi.length?[...new Set([...this._multi,t])]:[t],i=[...new Set(e.flatMap(t=>[t,...Ne(this._layers,t)]))].filter(t=>t>=0);this._multi.length&&this._setMulti([]);const s=this._layers.filter((t,e)=>!i.includes(e));this._setLayers(s),this._select(Math.min(t,s.length-1))}_move(t,e){this._multi.length&&this._setMulti([]),e<0||e>=this._layers.length||t===e||(this._setLayers(Ut(this._layers,t,e)),this._select(e))}render(){if(!this._config)return q;if(!this.workspace){const t=this._config.design,e=this._config.layers.length;return W`<div class="launcher">
+        <button class="edit-btn" @click=${()=>function(t,e,i){const s=Rt();if(!s.configJson||qt?.open)return;qt=document.createElement("dialog"),qt.className="lc-ws",qt.innerHTML=`<style>\n.lc-ws {\n  width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0;\n  padding: 0; border: none; border-radius: 0; background: #1e1e1e; color: #ddd;\n  font: 13px var(--ha-font-family-body, Roboto, sans-serif);\n}\n.lc-ws::backdrop { background: rgba(0,0,0,.6); }\n.lc-ws .ws { display: grid; height: 100%; grid-template-columns: 44px 1fr 400px; grid-template-rows: 40px 1fr 24px; }\n.lc-ws .opts { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; padding: 0 10px;\n  background: #323232; border-bottom: 1px solid #1a1a1a; }\n.lc-ws .opts .title { font-weight: 500; margin-right: 12px; color: #fff; }\n.lc-ws .opts .spacer { flex: 1; }\n.lc-ws button { font: inherit; color: #ddd; background: #3c3c3c; border: 1px solid #222; border-radius: 4px;\n  padding: 4px 10px; cursor: pointer; }\n.lc-ws button:hover { background: #4a4a4a; }\n.lc-ws button.primary { background: var(--primary-color, #03a9f4); color: #fff; border-color: transparent; }\n.lc-ws .zoom-val { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; }\n.lc-ws .tools { background: #323232; border-right: 1px solid #1a1a1a; display: flex; flex-direction: column;\n  align-items: center; padding-top: 8px; gap: 4px; }\n.lc-ws .tools button { width: 32px; height: 32px; padding: 0; font-size: 16px; background: transparent; border-color: transparent; }\n.lc-ws .tools button.on { background: #555; border-color: #666; }\n.lc-ws .view { position: relative; overflow: hidden; background: #262626; }\n.lc-ws .view > layer-card { position: absolute; inset: 0; color: var(--primary-text-color, #212121); font-size: 14px; }\n.lc-ws .view.hand, .lc-ws .view.hand * { cursor: grab !important; }\n.lc-ws .view.panning, .lc-ws .view.panning * { cursor: grabbing !important; }\n.lc-ws .view.zoom, .lc-ws .view.zoom * { cursor: zoom-in !important; }\n.lc-ws .view.zoom.out, .lc-ws .view.zoom.out * { cursor: zoom-out !important; }\n.lc-ws .side { grid-row: 2 / 4; grid-column: 3; overflow: auto; background: var(--card-background-color, #fff);\n  color: var(--primary-text-color, #212121); border-left: 1px solid #1a1a1a; padding: 8px; }\n.lc-ws .tools .sep { width: 24px; border-top: 1px solid #555; margin: 4px 0; }\n.lc-ws .keys { position: absolute; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center;\n  background: rgba(0,0,0,.55); }\n.lc-ws .keys.on { display: flex; }\n.lc-ws .keys .sheet { background: #2b2b2b; color: #ddd; border: 1px solid #444; border-radius: 8px; padding: 16px 20px;\n  max-width: 760px; max-height: 80vh; overflow: auto; box-shadow: 0 10px 40px rgba(0,0,0,.5); }\n.lc-ws .keys h3 { margin: 0 0 10px; color: #fff; font-weight: 500; }\n.lc-ws .keys .cols { columns: 2; column-gap: 28px; }\n.lc-ws .keys .k { display: flex; justify-content: space-between; gap: 16px; padding: 3px 0; break-inside: avoid; }\n.lc-ws .keys kbd { background: #444; border: 1px solid #555; border-bottom-width: 2px; border-radius: 4px; padding: 0 6px;\n  font: 12px ui-monospace, monospace; color: #fff; white-space: nowrap; }\n.lc-ws .mode-bar { position: absolute; left: 50%; top: 10px; translate: -50% 0; z-index: 5; display: none;\n  background: #323232; border: 1px solid #555; border-radius: 6px; padding: 4px 6px 4px 12px; gap: 8px; align-items: center; }\n.lc-ws .mode-bar.on { display: flex; }\n.lc-ws .status { grid-column: 1 / 3; background: #323232; border-top: 1px solid #1a1a1a; display: flex;\n  align-items: center; gap: 16px; padding: 0 10px; font-size: 12px; color: #aaa; }\n</style><div class="ws">\n    <div class="opts">\n      <span class="title">Layer Card</span>\n      <button data-a="undo" title="Undo (Ctrl+Z)">↶</button>\n      <button data-a="redo" title="Redo (Ctrl+Shift+Z)">↷</button>\n      <span style="width:12px"></span>\n      <button data-a="out" title="Zoom out (Ctrl -)">−</button>\n      <span class="zoom-val">100%</span>\n      <button data-a="in" title="Zoom in (Ctrl +)">+</button>\n      <button data-a="fit" title="Fit on screen (Ctrl 0)">Fit</button>\n      <button data-a="100" title="Actual pixels (Ctrl 1)">100%</button>\n      <span class="spacer"></span>\n      <button data-a="keys" title="Keyboard shortcuts (?)">?</button>\n      <button data-a="done" class="primary">Done</button>\n    </div>\n    <div class="tools">\n      <button data-t="move" class="on" title="Move (V)">✥</button>\n      <button data-t="hand" title="Hand (H, or hold Space)">✋</button>\n      <button data-t="zoom" title="Zoom (Z, Alt to zoom out)">🔍</button>\n      <span class="sep"></span>\n      <button data-m="transform" title="Free Transform: slant and perspective (T or Ctrl+T)">⬚</button>\n      <button data-m="crop" title="Crop (C)">⛶</button>\n    </div>\n    <div class="view"><div class="mode-bar"><span class="mode-text"></span><button data-a="mode-reset">Reset</button><button data-a="mode-done" class="primary">Done (Enter)</button></div>\n      <div class="keys"><div class="sheet"><h3>Keyboard shortcuts</h3><div class="cols">${[["Move tool","V"],["Hand tool","H, or hold Space"],["Zoom tool","Z (Alt zooms out)"],["Free Transform","T or Ctrl+T"],["Crop","C"],["Finish transform or crop","Enter or Esc"],["Zoom in / out","Ctrl + / Ctrl −"],["Fit on screen","Ctrl 0"],["Actual pixels","Ctrl 1"],["Zoom at the pointer","Ctrl + wheel"],["Scroll","Wheel, Shift + wheel"],["Undo / redo","Ctrl Z / Ctrl Shift Z"],["Copy / paste layers","Ctrl C / Ctrl V"],["Duplicate layer","Ctrl D"],["Delete layer","Delete"],["Nudge 1 px (10 with Shift)","Arrow keys"],["Select several","Shift or Ctrl click"],["Pick one layer of a group","Alt click"],["Keep proportions","Shift + drag a corner"],["Resize from the centre","Alt + drag"],["Snap rotation to 15°","Shift + rotate"],["Turn snapping off","Hold Ctrl"],["Layer menu","Right-click"],["Gradient: add a colour","Click the gradient line"],["Gradient: remove a colour","Drag it off the line"],["This list","?"]].map(([t,e])=>`<div class="k"><span>${t}</span><kbd>${e}</kbd></div>`).join("")}</div></div></div>\n    </div>\n    <div class="side"></div>\n    <div class="status"><span class="st-zoom"></span><span class="st-hint">Space+drag pans · Ctrl+wheel zooms · wheel scrolls</span></div>\n  </div>`;const a=qt.querySelector(".view"),o=qt.querySelector(".keys"),n=qt.querySelector(".mode-bar");o.addEventListener("pointerdown",t=>{t.stopPropagation(),o.classList.remove("on")},!0);const r=()=>{const t=s.mode;qt?.querySelectorAll(".tools button[data-m]").forEach(e=>e.classList.toggle("on",e.dataset.m===t)),n.classList.toggle("on","move"!==t);const e=qt?.querySelector(".mode-text");e&&(e.textContent="transform"===t?"Free Transform: drag corners for perspective, edge dots to slant":"crop"===t?"Crop: drag the edges in":"")};s.addEventListener("state",r);const l=t=>{"move"!==t&&Rt().selected<0&&(t="move"),s.mode=t,qt.querySelectorAll(".tools button[data-m]").forEach(e=>e.classList.toggle("on",e.dataset.m===t)),n.classList.toggle("on","move"!==t),qt.querySelector(".mode-text").textContent="transform"===t?"Free Transform: drag corners for perspective, edge dots to slant":"crop"===t?"Crop: drag the edges in":"",Bt("state")};qt.querySelectorAll(".tools button[data-m]").forEach(t=>t.addEventListener("click",()=>l(s.mode===t.dataset.m?"move":t.dataset.m)));const d=()=>{"move"!==s.mode&&s.selected<0&&l("move")};s.addEventListener("select",d);const c=qt.querySelector(".zoom-val"),h=qt.querySelector(".st-zoom");Kt=document.createElement("layer-card"),Kt.expanded=!0,Kt.preview=!0,Kt.setConfig(JSON.parse(s.configJson)),t&&(Kt.hass=t),a.appendChild(Kt),Kt.addEventListener("lc-zoom",t=>{const e=`${Math.round(100*t.detail.scale)}%`;c.textContent=e,h.textContent=`Zoom ${e}`}),Yt=document.createElement("layer-card-editor"),Yt.workspace=!0,i&&(Yt.lovelace=i),t&&(Yt.hass=t),Yt.setConfig(JSON.parse(s.configJson)),qt.querySelector(".side").appendChild(Yt);let p="move",u=!1,g=!1;const f=t=>{p=t,qt.querySelectorAll(".tools button").forEach(e=>e.classList.toggle("on",e.dataset.t===t)),m()},m=()=>{const t=u?"hand":p;a.classList.toggle("hand","hand"===t),a.classList.toggle("zoom","zoom"===t),a.classList.toggle("out","zoom"===t&&g)};qt.querySelectorAll(".tools button").forEach(t=>t.addEventListener("click",()=>f(t.dataset.t)));const v=t=>{const e=a.getBoundingClientRect();return[t.clientX-e.left,t.clientY-e.top]};let y;a.addEventListener("pointerdown",t=>{const e=u?"hand":p;if("move"!==e||1===t.button){if(t.stopPropagation(),t.preventDefault(),"zoom"===e&&0===t.button){const[e,i]=v(t);return void Kt.zoomBy(t.altKey?1/1.5:1.5,e,i)}y={x:t.clientX,y:t.clientY,id:t.pointerId},a.setPointerCapture(t.pointerId),a.classList.add("panning")}},!0),a.addEventListener("pointermove",t=>{y&&t.pointerId===y.id&&(Kt.panBy(t.clientX-y.x,t.clientY-y.y),y.x=t.clientX,y.y=t.clientY)});const _=t=>{y&&t.pointerId===y.id&&(y=void 0,a.classList.remove("panning"))};a.addEventListener("pointerup",_),a.addEventListener("pointercancel",_),a.addEventListener("wheel",t=>{if(t.preventDefault(),t.ctrlKey||t.metaKey){const[e,i]=v(t);Kt.zoomBy(Math.exp(.0025*-t.deltaY),e,i)}else t.shiftKey?Kt.panBy(-t.deltaY,0):Kt.panBy(-t.deltaX,-t.deltaY)},{passive:!1});const b=t=>{"in"===t?Kt.zoomBy(1.25):"out"===t?Kt.zoomBy(.8):"fit"===t?Kt.zoomTo(0):"100"===t?Kt.zoomTo(1):"undo"===t?s.dispatchEvent(new CustomEvent("undo")):"redo"===t?s.dispatchEvent(new CustomEvent("redo")):"done"===t?qt?.close():"keys"===t?o.classList.toggle("on"):"mode-done"===t?l("move"):"mode-reset"===t&&s.dispatchEvent(new CustomEvent("mode-reset",{detail:s.mode}))};qt.querySelectorAll(".opts button, .mode-bar button").forEach(t=>t.addEventListener("click",()=>b(t.dataset.a)));const $=t=>{if(g=t.altKey,(t=>{const e=t.composedPath()[0];return!!e&&(e.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName)||!!e.closest?.(".cm-editor"))})(t))return;const e=t.key.toLowerCase();if("?"===t.key)return o.classList.toggle("on"),void t.preventDefault();if(("Enter"===t.key||"Escape"===t.key)&&("move"!==s.mode||o.classList.contains("on")))return t.preventDefault(),t.stopPropagation(),o.classList.remove("on"),void l("move");if((t.ctrlKey||t.metaKey)&&"t"===e)return t.preventDefault(),void l("transform"===s.mode?"move":"transform");if(t.ctrlKey||t.metaKey){const i={"=":"in","+":"in","-":"out",0:"fit",1:"100"};return i[e]&&(t.preventDefault(),t.stopPropagation(),b(i[e])),void m()}if(" "===t.key)return u||(u=!0,m()),void t.preventDefault();"v"===e?f("move"):"h"===e?f("hand"):"z"===e?f("zoom"):"t"!==e||t.altKey?"c"!==e||t.altKey||l("crop"===s.mode?"move":"crop"):l("transform"===s.mode?"move":"transform"),m()},x=t=>{g=t.altKey," "===t.key&&(u=!1),m()};window.addEventListener("keydown",$,!0),window.addEventListener("keyup",x,!0),Gt=()=>{window.removeEventListener("keydown",$,!0),window.removeEventListener("keyup",x,!0),s.removeEventListener("select",d),s.removeEventListener("state",r),s.mode="move"},qt.addEventListener("cancel",t=>{(y||"move"!==s.mode||o.classList.contains("on")||s.modal)&&t.preventDefault()}),qt.addEventListener("close",()=>{const t=qt;Gt?.(),Gt=void 0,qt=void 0,Kt=void 0,Yt=void 0,t?.remove(),s.dispatchEvent(new CustomEvent("state"))}),qt.addEventListener("config-changed",t=>t.stopPropagation()),qt.addEventListener("keydown",t=>t.stopPropagation()),qt.addEventListener("keyup",t=>t.stopPropagation()),(e??document.body).appendChild(qt),qt.showModal()}(this.hass,this.renderRoot,this.lovelace)}>Edit</button>
+        <div class="muted">${e} layer${1===e?"":"s"}${t?W` · canvas ${t.width} × ${t.height} px`:" · fluid canvas"}</div>
+      </div>`}return W`
       <div class="editor">
         ${this._renderCardSettings()}
-        ${this._config.design?K:this._renderWidthControl()}
+        ${this._renderLayouts()}
+        ${this._config.design?q:this._renderWidthControl()}
         <div class="view-aids">
           <label class="inline">Grid
             <select @change=${t=>this._setView({grid:Number(t.target.value)})}>
-              ${[0,5,10,20,25,50].map(t=>F`<option value=${t} ?selected=${Pt().grid===t}>${t?`${t} px`:"Off"}</option>`)}
+              ${[0,5,10,20,25,50].map(t=>W`<option value=${t} ?selected=${Rt().grid===t}>${t?`${t} px`:"Off"}</option>`)}
             </select>
           </label>
-          <label class="check"><input type="checkbox" .checked=${Pt().rulers}
+          <label class="check"><input type="checkbox" .checked=${Rt().rulers}
             @change=${t=>this._setView({rulers:t.target.checked})} /> Rulers</label>
           <span class="muted">Layers snap to the grid while it shows. Hold Ctrl to turn snapping off.</span>
         </div>
         <div class="hint">
           Drag layers on the canvas: drag to move, corners resize (Shift keeps the shape), the round handle rotates
           (Shift snaps to 15°), Alt resizes from the centre, Ctrl turns snapping off, Delete removes the layer, arrow keys nudge.
+          Right-click for more, T for Free Transform, C to crop, ? for every shortcut.
         </div>
         <div class="panels">
           ${this._renderLayersPanel()}
           ${this._renderLayerPanel()}
         </div>
+        ${this._menu?this._renderMenu():q}
+        ${this._modal?this._renderModal():q}
       </div>
-    `}_renderWidthControl(){const t="auto"===this._widthMode?this._dashWidth?`Laid out at the dashboard's ${this._dashWidth}px and scaled to fit`:"Card not found on the dashboard, so the preview's own width is used":"fit"===this._widthMode?"Laid out at the preview's own width":`Laid out at ${this._customWidth}px and scaled to fit`,e=t=>{this._widthMode=t,Pt().widthMode=t,this._detectDashWidth(),Ot("state")};return F`<div class="row width-row">
+    `}_renderWidthControl(){const t="auto"===this._widthMode?this._dashWidth?`Laid out at the dashboard's ${this._dashWidth}px and scaled to fit`:"Card not found on the dashboard, so the preview's own width is used":"fit"===this._widthMode?"Laid out at the preview's own width":`Laid out at ${this._customWidth}px and scaled to fit`,e=t=>{this._widthMode=t,Rt().widthMode=t,this._detectDashWidth(),Bt("state")};return W`<div class="row width-row">
       <label class="inline">Preview width
         <select .value=${this._widthMode} @change=${t=>e(t.target.value)}>
           <option value="auto">Dashboard width</option>
@@ -117,27 +125,27 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
           <option value="custom">Custom width</option>
         </select>
       </label>
-      ${"custom"===this._widthMode?F`<input type="number" class="small" min="100" step="10" .value=${String(this._customWidth)}
-            @change=${t=>{this._customWidth=Number(t.target.value)||1200,Pt().customWidth=this._customWidth,Ot("state")}} /><span class="muted">px</span>`:K}
+      ${"custom"===this._widthMode?W`<input type="number" class="small" min="100" step="10" .value=${String(this._customWidth)}
+            @change=${t=>{this._customWidth=Number(t.target.value)||1200,Rt().customWidth=this._customWidth,Bt("state")}} /><span class="muted">px</span>`:q}
       <span class="muted">${t}</span>
-    </div>`}_renderCanvasSettings(){const t=this._config,e=t.design,i=e?e.preset&&Ut.some(t=>t.id===e.preset)?e.preset:"custom":"fluid",s=e?.orientation??(e&&e.width>=e.height?"landscape":"portrait"),o=t=>{if("fluid"===t)return this._patchCard({design:void 0,fit:void 0});if("custom"===t)return this._patchCard({design:{preset:"custom",width:e?.width??1280,height:e?.height??800}});const i=Ut.find(e=>e.id===t);this._patchCard({design:{preset:i.id,orientation:i.orientation,...Wt(i,i.orientation)},aspect_ratio:void 0,height:void 0})},a=t=>{if(!e)return;const i=Ut.find(t=>t.id===e.preset),s=i?Wt(i,t):{width:"portrait"===t?Math.min(e.width,e.height):Math.max(e.width,e.height),height:"portrait"===t?Math.max(e.width,e.height):Math.min(e.width,e.height)};this._patchCard({design:{...e,orientation:t,...s}})};return F`
+    </div>`}_renderCanvasSettings(){const t=this._config,e=t.design,i=e?e.preset&&It.some(t=>t.id===e.preset)?e.preset:"custom":"fluid",s=e?.orientation??(e&&e.width>=e.height?"landscape":"portrait"),a=t=>{if("fluid"===t)return this._patchCard({design:void 0,fit:void 0});if("custom"===t)return this._patchCard({design:{preset:"custom",width:e?.width??1280,height:e?.height??800}});const i=It.find(e=>e.id===t);this._patchCard({design:{preset:i.id,orientation:i.orientation,...Jt(i,i.orientation)},aspect_ratio:void 0,height:void 0})},o=t=>{if(!e)return;const i=It.find(t=>t.id===e.preset),s=i?Jt(i,t):{width:"portrait"===t?Math.min(e.width,e.height):Math.max(e.width,e.height),height:"portrait"===t?Math.max(e.width,e.height):Math.min(e.width,e.height)};this._patchCard({design:{...e,orientation:t,...s}})};return W`
       <label>Canvas
-        <select @change=${t=>o(t.target.value)}>
+        <select @change=${t=>a(t.target.value)}>
           <option value="fluid" ?selected=${"fluid"===i}>Fluid (fills the width)</option>
-          ${Ut.map(t=>F`<option value=${t.id} ?selected=${i===t.id}>${t.label}</option>`)}
+          ${It.map(t=>W`<option value=${t.id} ?selected=${i===t.id}>${t.label}</option>`)}
           <option value="custom" ?selected=${"custom"===i}>Custom size</option>
         </select>
       </label>
-      ${e?F`${"custom"===i?F`<label>Width (px)
+      ${e?W`${"custom"===i?W`<label>Width (px)
                     <input type="number" min="100" .value=${String(e.width)}
                       @change=${t=>this._patchCard({design:{...e,width:Number(t.target.value)||e.width}})} />
                   </label>
                   <label>Height (px)
                     <input type="number" min="100" .value=${String(e.height)}
                       @change=${t=>this._patchCard({design:{...e,height:Number(t.target.value)||e.height}})} />
-                  </label>`:K}
+                  </label>`:q}
             <label>Orientation
-              <select @change=${t=>a(t.target.value)}>
+              <select @change=${t=>o(t.target.value)}>
                 <option value="landscape" ?selected=${"landscape"===s}>Landscape</option>
                 <option value="portrait" ?selected=${"portrait"===s}>Portrait</option>
               </select>
@@ -148,7 +156,7 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
                 <option value="screen" ?selected=${"screen"===t.fit}>Fit the screen (no scrolling)</option>
               </select>
             </label>
-            <div class="muted design-size">Designed at ${e.width} × ${e.height} px, scaled as one piece.</div>`:F`<label>Shape
+            <div class="muted design-size">Designed at ${e.width} × ${e.height} px, scaled as one piece.</div>`:W`<label>Shape
               <input type="text" placeholder="16:9" .value=${String(t.aspect_ratio??"")}
                 @change=${t=>this._patchCard({aspect_ratio:t.target.value||void 0})} />
             </label>
@@ -156,98 +164,179 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
               <input type="text" placeholder="e.g. 320px" .value=${String(t.height??"")}
                 @change=${t=>this._patchCard({height:t.target.value||void 0})} />
             </label>`}
-    `}_renderCardSettings(){const t=this._config.background??"default",e="default"===t||"transparent"===t?t:"custom";return F`
+    `}_renderCardSettings(){const t=this._config,e=t.background??"default",i=t.background_image?"picture":t.background_gradient?"gradient":"default"===e||"transparent"===e?e:"custom",s=t.background_image;return W`
       <div class="row card-settings">
         ${this._renderCanvasSettings()}
         <label>Card background
-          <select .value=${e} @change=${t=>{const e=t.target.value;this._patchCard({background:"custom"===e?"#00000080":"default"===e?void 0:e})}}>
-            <option value="default">Default</option>
-            <option value="transparent">Transparent</option>
-            <option value="custom">Custom</option>
+          <select @change=${t=>{const e=t.target.value,i={background_gradient:void 0,background_image:void 0};"gradient"===e?this._patchCard({...i,background:void 0,background_gradient:{type:"linear",angle:180,colors:["#3b6ee8","#141e30"]}}):"picture"===e?this._patchCard({...i,background:void 0,background_image:{url:"",fit:"cover"}}):this._patchCard({...i,background:"custom"===e?"#00000080":"default"===e?void 0:e})}}>
+            ${[["default","Default"],["transparent","Transparent"],["custom","Colour"],["gradient","Gradient"],["picture","Picture"]].map(([t,e])=>W`<option value=${t} ?selected=${i===t}>${e}</option>`)}
           </select>
         </label>
-        ${"custom"===e?F`<label>Colour <input type="text" .value=${t}
-              @change=${t=>this._patchCard({background:t.target.value})} /></label>`:K}
+        ${"custom"===i?W`<label>Colour <span class="pair"><input type="color" .value=${/^#[0-9a-f]{6}$/i.test(e)?e:"#000000"}
+                @input=${t=>this._patchCard({background:t.target.value})} />
+              <input type="text" .value=${e} @change=${t=>this._patchCard({background:t.target.value})} /></span></label>`:q}
+        ${"transparent"!==i?W`<div class="card-bg-opacity">${this._range("Background opacity",Number(t.background_opacity??1),0,1,.01,"",t=>this._patchCard({background_opacity:t>=1?void 0:t}))}</div>`:q}
       </div>
-    `}_renderLayersPanel(){const t=this._layers.length,e=this._layers.map((e,i)=>t-1-i),i=this._selected;return F`
+      ${"gradient"===i&&t.background_gradient?W`<div class="card-bg-extra">${this._gradientEditor(t.background_gradient,t=>this._patchCard({background_gradient:t}))}</div>`:q}
+      ${"picture"===i&&s?W`<div class="card-bg-extra">
+            <label>Picture URL <input type="text" .value=${s.url} placeholder="/local/wallpaper.jpg or https://…"
+              @change=${t=>this._patchCard({background_image:{...s,url:t.target.value.trim()}})} /></label>
+            <div class="grid2">
+              <label>Fit <select @change=${t=>this._patchCard({background_image:{...s,fit:t.target.value}})}>
+                ${[["cover","Fill (crop)"],["contain","Fit inside"],["stretch","Stretch"],["tile","Tile"]].map(([t,e])=>W`<option value=${t} ?selected=${(s.fit??"cover")===t}>${e}</option>`)}
+              </select></label>
+              <label>Position <select @change=${t=>this._patchCard({background_image:{...s,position:t.target.value}})}>
+                ${["center","top","bottom","left","right","top left","top right","bottom left","bottom right"].map(t=>W`<option value=${t} ?selected=${(s.position??"center")===t}>${t}</option>`)}
+              </select></label>
+            </div>
+            ${this._refreshField(s,t=>this._patchCard({background_image:t}))}
+          </div>`:q}
+    `}_kindIcon(t){return t.folder?"📁":t.share?"▦":t.adjust?"◐":t.text?"T":t.shape?"◆":""}_rowClick(t,e){const i=this._layers[e],s=this._selected;if(t.shiftKey||t.ctrlKey||t.metaKey){const t=this._multi.length?this._multi:s>=0?[s]:[],i=t.includes(e)?t.filter(t=>t!==e):[...t,e];this._setMulti(i),this._select(i.includes(e)?e:i[i.length-1]??-1)}else{const s=i.folder&&!t.altKey?Ne(this._layers,e):[];this._setMulti(s.length?[e,...s]:i.group&&!t.altKey?this._layers.flatMap((t,e)=>t.group===i.group?[e]:[]):[]),this._select(e)}"picker"===this._panel&&(this._panel="settings")}_renderRow(t,e,i){const s=this._layers[t],a=this._selected,o=!(!s.folder&&!s.share),n=i.kids.get(t)??[],r=!!s.folder?.collapsed||!!s.share&&!!s.share.collapsed;return W`<div
+        class="layer-row ${t===a?"selected":""} ${this._multi.includes(t)&&t!==a?"multi":""} ${o?"container":""}"
+        style="padding-left:${4+16*e}px"
+        @dragover=${t=>t.preventDefault()}
+        @drop=${e=>{e.preventDefault();const i=this._dragRow;if(this._dragRow=void 0,void 0===i||i===t)return;const a=this._layers[i],n=!o||a.share&&s.share||Ne(this._layers,i).includes(t)?s.parent:s.id;let r=Ut(this._layers,i,t);const l=r.indexOf(a);r=r.map((t,e)=>e===l?Re({...t,parent:n,group:void 0}):t),this._setMulti([]),this._setLayers(r),this._select(l)}}
+        @click=${e=>this._rowClick(e,t)}
+        @contextmenu=${e=>{e.preventDefault(),this._multi.includes(t)||this._rowClick(new MouseEvent("click"),t),this._menu={index:t,x:e.clientX,y:e.clientY}}}
+      >
+        ${o?W`<button class="twisty" title=${r?"Open":"Close"} @click=${e=>{e.stopPropagation(),s.folder?this._patchLayer(t,{folder:{...s.folder,collapsed:!r||void 0}}):this._patchLayer(t,{share:{...s.share,collapsed:!r||void 0}})}}>${r?"▸":"▾"}</button>`:q}
+        <span class="grip" title="Drag to reorder, or onto a folder" draggable="true" @dragstart=${()=>this._dragRow=t}>⋮⋮</span>
+        ${o||s.adjust||s.text?W`<span class="kind">${this._kindIcon(s)}</span>`:this._thumb(t,s)}
+        <span class="name ${s.hidden?"dim":""}">${s.name??s.card?.type??s.shape?.type??(s.text?s.text.content.slice(0,24):s.adjust?we[s.adjust.type]?.label:"Layer")}</span>
+        ${s.share?W`<button class="icon" title="Shared space options" @click=${e=>{e.stopPropagation(),this._select(t),this._openModal({kind:"share",index:t})}}>⚙</button>`:q}
+        ${s.group?W`<span class="group-tag" title="Group">${s.group}</span>`:q}
+        <button class="icon ${s.hidden?"off":""}" title=${s.hidden?"Show":"Hide"}
+          @click=${e=>{e.stopPropagation(),this._patchLayer(t,{hidden:!s.hidden||void 0})}}>
+          ${s.hidden?"◌":"◉"}
+        </button>
+        <button class="icon ${s.locked?"on":""}" title=${s.locked?"Unlock":"Lock"}
+          @click=${e=>{e.stopPropagation(),this._patchLayer(t,{locked:!s.locked||void 0})}}>
+          ${s.locked?"🔒":"🔓"}
+        </button>
+        ${o||s.adjust?W`<span class="icon"></span>`:W`<button class="icon ${s.lock_scale?"on":""}" title=${s.lock_scale?"Lock scale is on: resizing zooms the card. Click to turn off":"Lock scale: resizing zooms the card like a picture"}
+              @click=${e=>{e.stopPropagation(),this._toggleLockScale(t)}}>
+              ${s.lock_scale?"⤡":"↔"}
+            </button>`}
+      </div>
+      ${o&&!r?[...n].reverse().map(t=>this._renderRow(t,e+1,i)):q}`}_addMenuItems(){const t=()=>this._addMenu=!1;return W`<div class="fx-menu add-menu">
+      <button @click=${()=>{t(),this._openModal({kind:"add",index:-1})}}>🃏 Card…</button>
+      <button @click=${()=>{t(),this._addSpecial("text")}}>T Text</button>
+      ${Object.keys(Xt).map(e=>W`<button @click=${()=>{t(),this._addShape(e)}}>◆ ${Xt[e]}</button>`)}
+      <button @click=${()=>{t(),this._addShape("rectangle",!0)}}>◆ Gradient</button>
+      ${Object.entries(we).map(([e,i])=>W`<button @click=${()=>{t(),this._addSpecial("adjust",e)}}>◐ ${i.label}</button>`)}
+      <button @click=${()=>{t(),this._addSpecial("folder")}}>📁 Folder</button>
+    </div>`}_addSpecial(t,e){this._multi.length&&this._setMulti([]);const i=this._layers;let s;s="text"===t?{name:"Text",text:{content:"Hello",size:32,weight:500},x:10,y:10,width:40,height:15}:"folder"===t?{name:`Folder ${i.filter(t=>t.folder).length+1}`,id:Pe("folder"),folder:{}}:{name:we[e].label,adjust:{type:e,amount:we[e].amount,..."colorize"===e?{color:"#ff9800"}:{}},x:0,y:0,width:100,height:100};const a=i[this._selected],o=a?.folder?a.id:a?.parent&&i[Le(i).get(a.parent)??-1]?.folder?a.parent:void 0;o&&"folder"!==t&&(s.parent=o);const n=[...i,s];this._setLayers(n),this._select(n.length-1),this._panel="folder"===t?"settings":"shape"}_renderLayersPanel(){const t=this._layers.length,e=this._selected,i=Ae(this._layers);return W`
       <div class="panel layers">
         <div class="panel-title">Layers <span class="muted">top first</span></div>
         <div class="list">
-          ${e.map(t=>{const e=this._layers[t];return F`<div
-              class="layer-row ${t===i?"selected":""} ${this._multi.includes(t)&&t!==i?"multi":""}"
-              @dragover=${t=>t.preventDefault()}
-              @drop=${e=>{e.preventDefault(),void 0!==this._dragRow&&this._move(this._dragRow,t),this._dragRow=void 0}}
-              @click=${s=>{if(s.shiftKey||s.ctrlKey||s.metaKey){const e=this._multi.length?this._multi:i>=0?[i]:[],s=e.includes(t)?e.filter(e=>e!==t):[...e,t];this._setMulti(s),this._select(s.includes(t)?t:s[s.length-1]??-1)}else this._setMulti(e.group&&!s.altKey?this._layers.flatMap((t,i)=>t.group===e.group?[i]:[]):[]),this._select(t);"picker"===this._panel&&(this._panel="settings")}}
-            >
-              <span class="grip" title="Drag to reorder" draggable="true" @dragstart=${()=>this._dragRow=t}>⋮⋮</span>
-              ${this._thumb(t,e)}
-              <span class="name ${e.hidden?"dim":""}">${e.name??e.card?.type??e.shape?.type}</span>
-              ${e.group?F`<span class="group-tag" title="Group">${e.group}</span>`:K}
-              <button class="icon ${e.hidden?"off":""}" title=${e.hidden?"Show":"Hide"}
-                @click=${i=>{i.stopPropagation(),this._patchLayer(t,{hidden:!e.hidden||void 0})}}>
-                ${e.hidden?"◌":"◉"}
-              </button>
-              <button class="icon ${e.locked?"on":""}" title=${e.locked?"Unlock":"Lock"}
-                @click=${i=>{i.stopPropagation(),this._patchLayer(t,{locked:!e.locked||void 0})}}>
-                ${e.locked?"🔒":"🔓"}
-              </button>
-              <button class="icon ${e.lock_scale?"on":""}" title=${e.lock_scale?"Lock scale is on: resizing zooms the card. Click to turn off":"Lock scale: resizing zooms the card like a picture"}
-                @click=${e=>{e.stopPropagation(),this._toggleLockScale(t)}}>
-                ${e.lock_scale?"⤡":"↔"}
-              </button>
-            </div>`})}
-          ${0===t?F`<div class="muted empty">No layers yet</div>`:K}
+          ${[...i.top].reverse().map(t=>this._renderRow(t,0,i))}
+          ${0===t?W`<div class="muted empty">No layers yet</div>`:q}
         </div>
         <div class="actions">
           <button @click=${()=>this._addMenu=!this._addMenu}>+ Add</button>
-          <button ?disabled=${i<0} @click=${()=>this._duplicate(i)}>Duplicate</button>
-          <button ?disabled=${i<0||i>=t-1} @click=${()=>this._move(i,i+1)} title="Bring forward">↑</button>
-          <button ?disabled=${i<=0} @click=${()=>this._move(i,i-1)} title="Send backward">↓</button>
-          <button class="danger" ?disabled=${i<0} @click=${()=>this._delete(i)}>Delete</button>
+          <button ?disabled=${e<0} @click=${()=>this._duplicate(e)}>Duplicate</button>
+          <button ?disabled=${e<0||e>=t-1} @click=${()=>this._move(e,e+1)} title="Bring forward">↑</button>
+          <button ?disabled=${e<=0} @click=${()=>this._move(e,e-1)} title="Send backward">↓</button>
+          <button class="danger" ?disabled=${e<0} @click=${()=>this._delete(e)}>Delete</button>
         </div>
-        ${this._addMenu?F`<div class="fx-menu add-menu">
-              <button @click=${()=>{this._addMenu=!1,this._addLayer()}}>🃏 Card</button>
-              ${Object.keys(qt).map(t=>F`<button @click=${()=>{this._addMenu=!1,this._addShape(t)}}>${qt[t]}</button>`)}
-              <button @click=${()=>{this._addMenu=!1,this._addShape("rectangle",!0)}}>Gradient</button>
-            </div>`:K}
+        ${this._addMenu?this._addMenuItems():q}
         <div class="actions">
-          <button ?disabled=${i<0} title="Copy the selected layers (Ctrl+C)" @click=${()=>this._copyLayers()}>Copy</button>
+          <button ?disabled=${e<0} title="Copy the selected layers (Ctrl+C)" @click=${()=>this._copyLayers()}>Copy</button>
           <button title="Paste copied layers on top (Ctrl+V)" @click=${()=>this._pasteLayers()}>Paste</button>
-          ${this._note?F`<span class="muted note">${this._note}</span>`:K}
+          ${this._note?W`<span class="muted note">${this._note}</span>`:q}
         </div>
         ${this._renderArrange()}
-        <div class="muted small-hint">Shift or Ctrl click to select several layers.</div>
+        <div class="muted small-hint">Shift or Ctrl click to select several. Right-click a layer for more. Drag a layer onto a folder to put it inside.</div>
       </div>
-    `}_thumb(t,e){const i=Pt(),s=i.rects[t],o=i.canvas.width,a=i.canvas.height;if(!s||!o||!a)return F`<span class="thumb"></span>`;const r=Math.max(14,Math.min(30,Math.round(40*a/o))),n="string"==typeof e.background&&"default"!==e.background?"transparent"===e.background||"none"===e.background?"transparent":e.background:"var(--card-background-color, #fff)",l="number"==typeof e.rotation?e.rotation:0,d="number"==typeof e.opacity?Math.max(.25,e.opacity):1,c=`left:${s.left/o*100}%;top:${s.top/a*100}%;width:${Math.max(4,s.width/o*100)}%;height:${Math.max(6,s.height/a*100)}%;background:${n};transform:rotate(${l}deg);opacity:${d}`;return F`<span class="thumb" style="width:${40}px;height:${r}px"><span class="thumb-layer" style=${c}></span></span>`}_renderLayerPanel(){const t=this._selected,e=this._layers[t];return e?F`
+    `}_thumb(t,e){const i=Rt(),s=i.rects[t],a=i.canvas.width,o=i.canvas.height;if(!s||!a||!o)return W`<span class="thumb"></span>`;const n=Math.max(14,Math.min(30,Math.round(40*o/a))),r="string"==typeof e.background&&"default"!==e.background?"transparent"===e.background||"none"===e.background?"transparent":e.background:"var(--card-background-color, #fff)",l="number"==typeof e.rotation?e.rotation:0,d="number"==typeof e.opacity?Math.max(.25,e.opacity):1,c=`left:${s.left/a*100}%;top:${s.top/o*100}%;width:${Math.max(4,s.width/a*100)}%;height:${Math.max(6,s.height/o*100)}%;background:${r};transform:rotate(${l}deg);opacity:${d}`;return W`<span class="thumb" style="width:${40}px;height:${n}px"><span class="thumb-layer" style=${c}></span></span>`}_renderLayerPanel(){const t=this._selected,e=this._layers[t];if(!e)return W`<div class="panel settings"><div class="muted">Select a layer on the canvas or in the list.</div></div>`;const i=Ce(e,Rt().layout||void 0);if(i.folder)return W`<div class="panel settings">${this._renderFolderSettings(t,i)}</div>`;if(i.share)return W`<div class="panel settings">
+        <div class="section"><button class="primary-btn" @click=${()=>this._openModal({kind:"share",index:t})}>⚙ Shared space options…</button>
+        <div class="muted">${(Ae(this._layers).kids.get(t)??[]).length} layers share this space.</div></div>
+        ${this._renderSettings(t,i)}</div>`;const s=(t,e)=>W`<button class=${this._panel===t||"settings"===t&&!["shape","card","picker"].includes(this._panel)?"active":""} @click=${()=>this._panel=t}>${e}</button>`;return i.text||i.adjust?W`<div class="panel settings">
+        <div class="tabs">${s("shape",i.text?"Text":"Adjustment")}${s("settings","Layer")}</div>
+        ${"shape"===this._panel?i.text?this._renderTextEditor(t,i):this._renderAdjustEditor(t,i):this._renderSettings(t,i)}
+      </div>`:W`
       <div class="panel settings">
-        ${e.shape?F`<div class="tabs">
-                <button class=${"shape"!==this._panel?"active":""} @click=${()=>this._panel="settings"}>Layer</button>
-                <button class=${"shape"===this._panel?"active":""} @click=${()=>this._panel="shape"}>Shape</button>
-              </div>
-              ${"shape"===this._panel?this._renderShapeEditor(t,e):this._renderSettings(t,e)}`:F`<div class="tabs">
-                <button class=${"settings"===this._panel||"shape"===this._panel?"active":""} @click=${()=>this._panel="settings"}>Layer</button>
-                <button class=${"card"===this._panel?"active":""} @click=${()=>this._panel="card"}>Card</button>
-                <button class=${"picker"===this._panel?"active":""} @click=${()=>this._panel="picker"}>Change card</button>
-              </div>
-              ${"card"===this._panel?this._renderCardEditor(t,e):"picker"===this._panel?this._renderPicker(t):this._renderSettings(t,e)}`}
+        ${i.shape?W`<div class="tabs">${s("settings","Layer")}${s("shape","Shape")}</div>
+              ${"shape"===this._panel?this._renderShapeEditor(t,i):this._renderSettings(t,i)}`:W`<div class="tabs">${s("settings","Layer")}${s("card","Card")}</div>
+              ${"card"===this._panel?this._renderCardTab(t,i):this._renderSettings(t,i)}`}
       </div>
-    `:F`<div class="panel settings"><div class="muted">Select a layer on the canvas or in the list.</div></div>`}_lengthField(t,e,i,s){const o=e[i];if(ie(o))return this._bindingEditor(t,i,s,o);const a=o,r="height"===i,n=Rt(a,"height"===i?"auto":"%"),l=Pt(),d="x"===i||"width"===i?l.canvas.width:l.canvas.height,c=l.rects[t],h=c?"x"===i?c.left:"y"===i?c.top:"width"===i?c.width:c.height:0,p="auto"===n?"":void 0===a?"width"===i?"100":"0":String(parseFloat(String(a)));return F`<label class="len">${s}
+    `}_renderCardTab(t,e){return W`<div class="section">
+        <div class="card-type"><b>${e.card?.type}</b></div>
+        <div class="row">
+          <button class="primary-btn" @click=${()=>this._openModal({kind:"card",index:t})}>✎ Edit card…</button>
+          <button @click=${()=>this._openModal({kind:"change",index:t})}>⇄ Change card…</button>
+        </div>
+      </div>
+      <details class="section"><summary>Card YAML</summary>
+        ${this._yaml(e.card,e=>e&&"object"==typeof e&&e.type&&this._patchLayer(t,{card:e}))}
+      </details>`}_renderFolderSettings(t,e){const i=_t;return W`<div class="section">
+        <label>Folder name <input type="text" .value=${e.name??""}
+          @change=${e=>this._patchLayer(t,{name:e.target.value||void 0})} /></label>
+        <div class="muted">Everything in the folder gets these settings. An adjustment layer in a folder only changes the folder.</div>
+      </div>
+      <div class="section">
+        ${this._range("Opacity",Number(e.opacity??1),0,1,.01,"",e=>this._patchLayer(t,{opacity:1===e?void 0:e}))}
+        <label>Blend mode
+          <select @change=${e=>{const i=e.target.value;this._patchLayer(t,{blend_mode:"normal"===i?void 0:i})}}>${i.map(t=>W`<option value=${t} ?selected=${(e.blend_mode??"normal")===t}>${t.replace("-"," ")}</option>`)}</select>
+        </label>
+      </div>
+      ${this._renderEffects(t,e)}
+      <details class="section" ?open=${!!e.visibility?.length}>
+        <summary>Visibility conditions ${e.visibility?.length?W`<span class="badge">${e.visibility.length}</span>`:q}</summary>
+        <div class="muted">The whole folder shows only when all of these pass.</div>
+        ${this._conditionsEditor(e.visibility??[],e=>this._patchLayer(t,{visibility:e.length?e:void 0}))}
+      </details>`}_renderTextEditor(t,e){const i=e.text,s=e=>{const s={...i,...e};for(const t of Object.keys(s))void 0!==s[t]&&""!==s[t]||delete s[t];this._patchLayer(t,{text:s})};return W`<div class="section">
+      <label>Text
+        <textarea rows="3" .value=${i.content??""} @input=${t=>s({content:t.target.value})}></textarea>
+      </label>
+      <div class="muted">Live values: {{ sensor.lounge_temperature }}, {{ sensor.x | round(1) }}, {{ sensor.x | unit }}, {{ light.kitchen.brightness }}</div>
+      <div class="muted">Now shows: <b>${he(i.content??"",this._hass)}</b></div>
+      <div class="row">
+        <select @change=${t=>{const e=t.target.value;e&&s({content:`${i.content??""}{{ ${e} | unit }}`}),t.target.value=""}}>
+          <option value="">+ Insert an entity's value…</option>
+          ${Object.keys(this._hass?.states??{}).sort().map(t=>W`<option value=${t}>${t}</option>`)}
+        </select>
+      </div>
+      ${this._range("Size",Number(i.size??24),6,400,1,"px",t=>s({size:t}))}
+      <div class="grid2">
+        <label>Weight <select @change=${t=>s({weight:Number(t.target.value)})}>
+          ${[[300,"Light"],[400,"Regular"],[500,"Medium"],[700,"Bold"],[900,"Black"]].map(([t,e])=>W`<option value=${t} ?selected=${Number(i.weight??400)===t}>${e}</option>`)}
+        </select></label>
+        <label>Font <input type="text" list="lc-fonts" placeholder="theme font" .value=${i.font??""} @change=${t=>s({font:t.target.value||void 0})} /></label>
+        <datalist id="lc-fonts">${["system-ui","Roboto","Arial","Georgia","Courier New","monospace","serif","Impact"].map(t=>W`<option value=${t}></option>`)}</datalist>
+        <label>Across <select @change=${t=>s({align:t.target.value})}>
+          ${["left","center","right"].map(t=>W`<option value=${t} ?selected=${(i.align??"left")===t}>${t}</option>`)}
+        </select></label>
+        <label>Down <select @change=${t=>s({valign:t.target.value})}>
+          ${["top","middle","bottom"].map(t=>W`<option value=${t} ?selected=${(i.valign??"top")===t}>${t}</option>`)}
+        </select></label>
+      </div>
+      ${this._colorField("Text colour",i.color,t=>s({color:t}))}
+      ${this._range("Line height",Number(i.line_height??1.2),.6,3,.05,"",t=>s({line_height:t}))}
+    </div>`}_renderAdjustEditor(t,e){const i=e.adjust,s=we[i.type],a=e=>this._patchLayer(t,{adjust:{...i,...e}});return W`<div class="section">
+      <label>Adjustment <select @change=${t=>{const e=t.target.value;a({type:e,amount:we[e].amount,color:"colorize"===e?i.color??"#ff9800":void 0})}}>
+        ${Object.entries(we).map(([t,e])=>W`<option value=${t} ?selected=${i.type===t}>${e.label}</option>`)}
+      </select></label>
+      ${s?this._range("colorize"===i.type?"Strength":"Amount",Number(i.amount??s.amount),s.min,s.max,1,s.unit,t=>a({amount:t})):q}
+      ${"colorize"===i.type?this._colorField("Colour",i.color,t=>a({color:t??"#ff9800"})):q}
+      <div class="muted">Changes everything under this layer, inside its box. Put it in a folder to change only that folder.</div>
+    </div>`}_lengthField(t,e,i,s){const a=e[i];if(ne(a))return this._bindingEditor(t,i,s,a);const o=a,n="height"===i,r=Dt(o,"height"===i?"auto":"%"),l=Rt(),d="x"===i||"width"===i?l.canvas.width:l.canvas.height,c=l.rects[t],h=c?"x"===i?c.left:"y"===i?c.top:"width"===i?c.width:c.height:0,p="auto"===r?"":void 0===o?"width"===i?"100":"0":String(parseFloat(String(o)));return W`<label class="len">${s}
       <span class="pair">
-        <input type="number" step="0.1" .value=${p} ?disabled=${"auto"===n}
-          @change=${e=>{const s=e.target.value;if(""===s)return;const o="px"===n?`${s}px`:"string"==typeof a?`${s}%`:Number(s);this._patchLayer(t,{[i]:o})}} />
-        <select .value=${n} @change=${e=>{const s=e.target.value;this._patchLayer(t,{[i]:Tt(a,s,d,h)})}}>
-          <option value="%" ?selected=${"%"===n}>%</option>
-          <option value="px" ?selected=${"px"===n}>px</option>
-          ${r?F`<option value="auto" ?selected=${"auto"===n}>auto</option>`:K}
+        <input type="number" step="0.1" .value=${p} ?disabled=${"auto"===r}
+          @change=${e=>{const s=e.target.value;if(""===s)return;const a="px"===r?`${s}px`:"string"==typeof o?`${s}%`:Number(s);this._patchLayer(t,{[i]:a})}} />
+        <select .value=${r} @change=${e=>{const s=e.target.value;this._patchLayer(t,{[i]:Ht(o,s,d,h)})}}>
+          <option value="%" ?selected=${"%"===r}>%</option>
+          <option value="px" ?selected=${"px"===r}>px</option>
+          ${n?W`<option value="auto" ?selected=${"auto"===r}>auto</option>`:q}
         </select>
       </span>
       ${this._linkBtn(t,i)}
-    </label>`}_renderMotion(t,e){const i=e.animation;return F`<div class="section">
+    </label>`}_renderMotion(t,e){const i=e.animation;return W`<div class="section">
       <div class="grid2">
         <label>Animation
           <select @change=${e=>{const i=e.target.value;this._patchLayer(t,{animation:"none"===i?void 0:{type:i}})}}>
             <option value="none" ?selected=${!i}>None</option>
-            ${Object.entries(ne).map(([t,e])=>F`<option value=${t} ?selected=${i?.type===t}>${e.label}</option>`)}
+            ${Object.entries(Se).map(([t,e])=>W`<option value=${t} ?selected=${i?.type===t}>${e.label}</option>`)}
           </select>
         </label>
         <label>Smooth changes
@@ -255,9 +344,9 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
             @change=${e=>{const i=Number(e.target.value);this._patchLayer(t,{transition:i>0?i:void 0})}} /><span class="muted">ms</span></span>
         </label>
       </div>
-      ${i&&ne[i.type]?this._range("Loop length",Number(i.duration??ne[i.type].duration),.1,10,.1,"s",e=>this._patchLayer(t,{animation:{...i,duration:e}})):K}
+      ${i&&Se[i.type]?this._range("Loop length",Number(i.duration??Se[i.type].duration),.1,10,.1,"s",e=>this._patchLayer(t,{animation:{...i,duration:e}})):q}
       <div class="muted">Tip: add the animation in a conditional override to run it only while, say, the fan is on.</div>
-    </div>`}_renderShape(t,e){const i=e.mask,s=e=>this._patchLayer(t,{mask:void 0===e?void 0:{...i??{type:"linear"},...e}});return F`<div class="section">
+    </div>`}_renderShape(t,e){const i=e.mask,s=e=>this._patchLayer(t,{mask:void 0===e?void 0:{...i??{type:"linear"},...e}});return W`<div class="section">
       <div class="grid2">
         <label>Corner radius
           <span class="pair"><input type="number" min="0" .value=${void 0===e.radius?"":String(parseFloat(String(e.radius)))} placeholder="card default"
@@ -265,101 +354,104 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
         </label>
         <label>Blend mode
           <select @change=${e=>{const i=e.target.value;this._patchLayer(t,{blend_mode:"normal"===i?void 0:i})}}>
-            ${["normal","multiply","screen","overlay","darken","lighten","color-dodge","color-burn","hard-light","soft-light","difference","exclusion","hue","saturation","color","luminosity"].map(t=>F`<option value=${t} ?selected=${(e.blend_mode??"normal")===t}>${t.replace("-"," ")}</option>`)}
+            ${["normal","multiply","screen","overlay","darken","lighten","color-dodge","color-burn","hard-light","soft-light","difference","exclusion","hue","saturation","color","luminosity"].map(t=>W`<option value=${t} ?selected=${(e.blend_mode??"normal")===t}>${t.replace("-"," ")}</option>`)}
           </select>
         </label>
       </div>
       <label>Mask
-        <select @change=${e=>{const o=e.target.value;"none"===o?s(void 0):this._patchLayer(t,{mask:{...i??{},type:o}})}}>
-          ${[["none","None"],["linear","Fade in a direction"],["radial","Fade from the centre"],["circle","Circle"],["ellipse","Ellipse"],["image","Picture (uses its transparency)"]].map(([t,e])=>F`<option value=${t} ?selected=${(i?.type??"none")===t}>${e}</option>`)}
+        <select @change=${e=>{const a=e.target.value;"none"===a?s(void 0):this._patchLayer(t,{mask:{...i??{},type:a}})}}>
+          ${[["none","None"],["linear","Fade in a direction"],["radial","Fade from the centre"],["circle","Circle"],["ellipse","Ellipse"],["image","Picture (uses its transparency)"]].map(([t,e])=>W`<option value=${t} ?selected=${(i?.type??"none")===t}>${e}</option>`)}
         </select>
       </label>
-      ${!i||"linear"!==i.type&&"radial"!==i.type?K:F`${"linear"===i.type?this._range("Direction",Number(i.angle??180),0,360,1,"°",t=>s({angle:t})):K}
+      ${!i||"linear"!==i.type&&"radial"!==i.type?q:W`${"linear"===i.type?this._range("Direction",Number(i.angle??180),0,360,1,"°",t=>s({angle:t})):q}
             ${this._range("Fade starts",Number(i.start??50),0,100,1,"%",t=>s({start:t}))}
             ${this._range("Fade ends",Number(i.end??100),0,100,1,"%",t=>s({end:t}))}
             <label class="check"><input type="checkbox" .checked=${!!i.invert} @change=${t=>s({invert:t.target.checked||void 0})} /> Invert</label>`}
-      ${"image"===i?.type?F`<label>Picture URL <input type="text" .value=${i.url??""} placeholder="/local/mask.png"
-            @change=${t=>s({url:t.target.value.trim()||void 0})} /></label>`:K}
-    </div>`}_linkBtn(t,e){return F`<button class="link-btn" title="Follow an entity" @click=${i=>{i.preventDefault(),this._patchLayer(t,{[e]:this._defaultBinding(e)})}}>🔗</button>`}_defaultBinding(t){const e=Object.keys(this._hass?.states??{}),i=e.find(t=>t.startsWith("sensor."))??e[0]??"";if("color"===t||"background"===t){const s=e.find(t=>t.startsWith("light.")||t.startsWith("switch."))??i;return{entity:s,map:{on:"#ffc107",off:"color"===t?"#9e9e9e":"rgba(0,0,0,0.3)"}}}return"rotation"===t?{entity:i,min:0,max:100,from:0,to:360}:"opacity"===t?{entity:i,min:0,max:100,from:.2,to:1}:{entity:i,min:0,max:100,from:0,to:100}}_bindingEditor(t,e,i,s){const o=i=>{const o={...s,...i};for(const t of Object.keys(o))void 0!==o[t]&&""!==o[t]||delete o[t];this._patchLayer(t,{[e]:o})},a=s.map?"map":void 0!==s.min&&void 0!==s.max?"range":"raw",r=t=>""===t?void 0:Number(t),n="x"===e||"y"===e||"width"===e||"height"===e,l=this._entityValue(s);return F`<div class="binding">
+      ${"image"===i?.type?W`<label>Picture URL <input type="text" .value=${i.url??""} placeholder="/local/mask.png"
+            @change=${t=>s({url:t.target.value.trim()||void 0})} /></label>`:q}
+    </div>`}_linkBtn(t,e){return W`<button class="link-btn" title="Follow an entity" @click=${i=>{i.preventDefault(),this._patchLayer(t,{[e]:this._defaultBinding(e)})}}>🔗</button>`}_defaultBinding(t){const e=Object.keys(this._hass?.states??{}),i=e.find(t=>t.startsWith("sensor."))??e[0]??"";if("color"===t||"background"===t){const s=e.find(t=>t.startsWith("light.")||t.startsWith("switch."))??i;return{entity:s,map:{on:"#ffc107",off:"color"===t?"#9e9e9e":"rgba(0,0,0,0.3)"}}}return"rotation"===t?{entity:i,min:0,max:100,from:0,to:360}:"opacity"===t?{entity:i,min:0,max:100,from:.2,to:1}:{entity:i,min:0,max:100,from:0,to:100}}_bindingEditor(t,e,i,s){const a=i=>{const a={...s,...i};for(const t of Object.keys(a))void 0!==a[t]&&""!==a[t]||delete a[t];this._patchLayer(t,{[e]:a})},o=s.map?"map":void 0!==s.min&&void 0!==s.max?"range":"raw",n=t=>""===t?void 0:Number(t),r="x"===e||"y"===e||"width"===e||"height"===e,l=this._entityValue(s);return W`<div class="binding">
       <div class="binding-head">
         <b>${i}</b> follows an entity
         <button class="unlink" title="Stop following the entity" @click=${()=>this._patchLayer(t,{[e]:void 0})}>Unlink</button>
       </div>
       <label>Entity <input type="text" list="lc-entities" .value=${s.entity}
-        @change=${t=>o({entity:t.target.value.trim()})} /></label>
+        @change=${t=>a({entity:t.target.value.trim()})} /></label>
       <label>Attribute (optional) <input type="text" .value=${s.attribute??""} placeholder="state"
-        @change=${t=>o({attribute:t.target.value.trim()||void 0})} /></label>
-      ${void 0!==l?F`<div class="muted">Now: ${l}</div>`:K}
+        @change=${t=>a({attribute:t.target.value.trim()||void 0})} /></label>
+      ${void 0!==l?W`<div class="muted">Now: ${l}</div>`:q}
       <label>How
-        <select .value=${a} @change=${t=>{const i=t.target.value,s=this._defaultBinding(e);o("range"===i?{map:void 0,min:s.min??0,max:s.max??100,from:s.from??0,to:s.to??100}:"map"===i?{min:void 0,max:void 0,from:void 0,to:void 0,map:s.map??{on:100,off:0}}:{min:void 0,max:void 0,from:void 0,to:void 0,map:void 0})}}>
-          <option value="range" ?selected=${"range"===a}>Map a number range</option>
-          <option value="map" ?selected=${"map"===a}>Match states</option>
-          <option value="raw" ?selected=${"raw"===a}>Use the value as is</option>
+        <select .value=${o} @change=${t=>{const i=t.target.value,s=this._defaultBinding(e);a("range"===i?{map:void 0,min:s.min??0,max:s.max??100,from:s.from??0,to:s.to??100}:"map"===i?{min:void 0,max:void 0,from:void 0,to:void 0,map:s.map??{on:100,off:0}}:{min:void 0,max:void 0,from:void 0,to:void 0,map:void 0})}}>
+          <option value="range" ?selected=${"range"===o}>Map a number range</option>
+          <option value="map" ?selected=${"map"===o}>Match states</option>
+          <option value="raw" ?selected=${"raw"===o}>Use the value as is</option>
         </select>
       </label>
-      ${"range"===a?F`<div class="grid2">
-            <label>Entity from <input type="number" step="any" .value=${String(s.min??"")} @change=${t=>o({min:r(t.target.value)})} /></label>
-            <label>to <input type="number" step="any" .value=${String(s.max??"")} @change=${t=>o({max:r(t.target.value)})} /></label>
-            <label>${i} from <input type="number" step="any" .value=${String(s.from??"")} @change=${t=>o({from:r(t.target.value)})} /></label>
-            <label>to <input type="number" step="any" .value=${String(s.to??"")} @change=${t=>o({to:r(t.target.value)})} /></label>
-          </div>`:K}
-      ${"map"===a?F`<label>One per line, state: value (use <i>default</i> for anything else)
+      ${"range"===o?W`<div class="grid2">
+            <label>Entity from <input type="number" step="any" .value=${String(s.min??"")} @change=${t=>a({min:n(t.target.value)})} /></label>
+            <label>to <input type="number" step="any" .value=${String(s.max??"")} @change=${t=>a({max:n(t.target.value)})} /></label>
+            <label>${i} from <input type="number" step="any" .value=${String(s.from??"")} @change=${t=>a({from:n(t.target.value)})} /></label>
+            <label>to <input type="number" step="any" .value=${String(s.to??"")} @change=${t=>a({to:n(t.target.value)})} /></label>
+          </div>`:q}
+      ${"map"===o?W`<label>One per line, state: value (use <i>default</i> for anything else)
             <textarea rows="3" .value=${Object.entries(s.map??{}).map(([t,e])=>`${t}: ${e}`).join("\n")}
-              @change=${t=>{const e={};for(const i of t.target.value.split("\n")){const t=i.indexOf(":");if(t<1)continue;const s=i.slice(0,t).trim(),o=i.slice(t+1).trim();e[s]=""!==o&&isFinite(Number(o))&&!n?Number(o):o}o({map:e})}}></textarea></label>`:K}
-      ${n&&"map"!==a?F`<label>Unit <select @change=${t=>o({unit:"px"===t.target.value?"px":void 0})}>
+              @change=${t=>{const e={};for(const i of t.target.value.split("\n")){const t=i.indexOf(":");if(t<1)continue;const s=i.slice(0,t).trim(),a=i.slice(t+1).trim();e[s]=""!==a&&isFinite(Number(a))&&!r?Number(a):a}a({map:e})}}></textarea></label>`:q}
+      ${r&&"map"!==o?W`<label>Unit <select @change=${t=>a({unit:"px"===t.target.value?"px":void 0})}>
             <option value="%" ?selected=${"px"!==s.unit}>%</option><option value="px" ?selected=${"px"===s.unit}>px</option>
-          </select></label>`:K}
+          </select></label>`:q}
       <label>While unavailable <input type="text" .value=${String(s.default??"")} placeholder="leave the setting off"
-        @change=${t=>{const e=t.target.value.trim();o({default:""===e?void 0:isFinite(Number(e))?Number(e):e})}} /></label>
-    </div>`}_entityValue(t){const e=this._hass?.states?.[t.entity];if(!e)return;const i=t.attribute?e.attributes?.[t.attribute]:e.state;return void 0===i?void 0:String(i)}_setEffects(t,e){this._patchLayer(t,{effects:e,shadow:void 0,blur:void 0,backdrop_blur:void 0,tint:void 0})}_renderEffects(t,e){const i=xt(e),s=e=>this._setEffects(t,e),o=(t,e)=>s(i.map((i,s)=>s===t?{...i,...e}:i)),a=Object.keys(ft);return F`<div class="section">
+        @change=${t=>{const e=t.target.value.trim();a({default:""===e?void 0:isFinite(Number(e))?Number(e):e})}} /></label>
+    </div>`}_entityValue(t){const e=this._hass?.states?.[t.entity];if(!e)return;const i=t.attribute?e.attributes?.[t.attribute]:e.state;return void 0===i?void 0:String(i)}_setEffects(t,e){this._patchLayer(t,{effects:e,shadow:void 0,blur:void 0,backdrop_blur:void 0,tint:void 0})}_renderEffects(t,e){const i=St(e),s=e=>this._setEffects(t,e),a=(t,e)=>s(i.map((i,s)=>s===t?{...i,...e}:i)),o=Object.keys(ft);return W`<div class="section">
       <div class="fx-head">
         <strong>Effects</strong>
         <span class="muted">applied top to bottom</span>
         <button class="add-fx" @click=${()=>this._fxMenu=!this._fxMenu}>+ Add effect</button>
       </div>
-      ${this._fxMenu?F`<div class="fx-menu">
-            ${a.map(e=>F`<button @click=${()=>{this._fxMenu=!1,this._fxOpen=`${t}:${i.length}`,s([...i,mt(e)])}}>${ft[e].label}</button>`)}
-          </div>`:K}
-      ${0===i.length?F`<div class="muted">No effects yet.</div>`:K}
-      ${i.map((e,a)=>{const r=ft[e.type],n=this._fxOpen===`${t}:${a}`;return F`<div
+      ${this._fxMenu?W`<div class="fx-menu">
+            ${o.map(e=>W`<button @click=${()=>{this._fxMenu=!1,this._fxOpen=`${t}:${i.length}`,s([...i,mt(e)])}}>${ft[e].label}</button>`)}
+          </div>`:q}
+      ${0===i.length?W`<div class="muted">No effects yet.</div>`:q}
+      ${i.map((e,o)=>{const n=ft[e.type],r=this._fxOpen===`${t}:${o}`;return W`<div
           class="fx ${!1===e.enabled?"off":""}"
           @dragover=${t=>t.preventDefault()}
-          @drop=${t=>{t.preventDefault(),t.stopPropagation(),void 0!==this._dragFx&&this._dragFx!==a&&s(Dt(i,this._dragFx,a)),this._dragFx=void 0}}
+          @drop=${t=>{t.preventDefault(),t.stopPropagation(),void 0!==this._dragFx&&this._dragFx!==o&&s(Ut(i,this._dragFx,o)),this._dragFx=void 0}}
         >
           <div class="fx-row">
             <span class="grip" title="Drag to reorder" draggable="true"
-              @dragstart=${t=>{t.stopPropagation(),this._dragFx=a}}>⋮⋮</span>
+              @dragstart=${t=>{t.stopPropagation(),this._dragFx=o}}>⋮⋮</span>
             <button class="icon" title=${!1===e.enabled?"Show effect":"Hide effect"}
-              @click=${()=>o(a,{enabled:!1===e.enabled&&void 0})}>${!1===e.enabled?"◌":"◉"}</button>
-            <span class="name fx-name" @click=${()=>this._fxOpen=n?void 0:`${t}:${a}`}>${n?"▾":"▸"} ${r?.label??e.type}</span>
-            <button class="icon" title="Move up" ?disabled=${0===a} @click=${()=>s(Dt(i,a,a-1))}>↑</button>
-            <button class="icon" title="Move down" ?disabled=${a===i.length-1} @click=${()=>s(Dt(i,a,a+1))}>↓</button>
-            <button class="icon danger" title="Remove effect" @click=${()=>s(i.filter((t,e)=>e!==a))}>✕</button>
+              @click=${()=>a(o,{enabled:!1===e.enabled&&void 0})}>${!1===e.enabled?"◌":"◉"}</button>
+            <span class="name fx-name" @click=${()=>this._fxOpen=r?void 0:`${t}:${o}`}>${r?"▾":"▸"} ${n?.label??e.type}</span>
+            <button class="icon" title="Move up" ?disabled=${0===o} @click=${()=>s(Ut(i,o,o-1))}>↑</button>
+            <button class="icon" title="Move down" ?disabled=${o===i.length-1} @click=${()=>s(Ut(i,o,o+1))}>↓</button>
+            <button class="icon danger" title="Remove effect" @click=${()=>s(i.filter((t,e)=>e!==o))}>✕</button>
           </div>
-          ${n&&r?F`<div class="fx-params">${r.params.map(t=>this._fxParam(e,t,e=>o(a,{[t.key]:e})))}</div>`:K}
+          ${r&&n?W`<div class="fx-params">${n.params.map(t=>this._fxParam(e,t,e=>a(o,{[t.key]:e})))}
+                ${yt.has(e.type)?W`<label>Blend mode <select @change=${t=>{const e=t.target.value;a(o,{blend:"normal"===e?void 0:e})}}>${_t.map(t=>W`<option value=${t} ?selected=${(e.blend??"normal")===t}>${t.replace("-"," ")}</option>`)}</select></label>`:q}</div>`:q}
         </div>`})}
-    </div>`}_fxParam(t,e,i){const s=vt(t,e.key);if("color"===e.kind)return this._colorField(e.label,String(s),t=>i(t??e.default));const o="px"===e.kind?"px":"percent"===e.kind?"%":"angle"===e.kind?"°":"";return this._range(e.label,Number(s),e.min??0,e.max??100,e.step??1,o,t=>i(t))}_colorField(t,e,i){const s=e&&/^#[0-9a-f]{6}$/i.test(e)?e:"#000000",o=window.EyeDropper;return F`<label>${t}
+    </div>`}_fxParam(t,e,i){const s=vt(t,e.key);if("color"===e.kind)return this._colorField(e.label,String(s),t=>i(t??e.default));const a="px"===e.kind?"px":"percent"===e.kind?"%":"angle"===e.kind?"°":"";return this._range(e.label,Number(s),e.min??0,e.max??100,e.step??1,a,t=>i(t))}_colorField(t,e,i){const s=e&&/^#[0-9a-f]{6}$/i.test(e)?e:"#000000",a=window.EyeDropper;return W`<label>${t}
       <span class="pair">
         <input type="color" .value=${s} @input=${t=>i(t.target.value)} />
-        ${o?F`<button title="Pick a colour from the screen" @click=${async t=>{t.preventDefault();try{const t=await(new o).open();i(t.sRGBHex)}catch{}}}>Dropper</button>`:K}
+        ${a?W`<button title="Pick a colour from the screen" @click=${async t=>{t.preventDefault();try{const t=await(new a).open();i(t.sRGBHex)}catch{}}}>Dropper</button>`:q}
         <input type="text" placeholder="none" .value=${e??""}
           @change=${t=>i(t.target.value||void 0)} />
         <button ?disabled=${!e} @click=${t=>{t.preventDefault(),i(void 0)}}>Clear</button>
       </span>
-    </label>`}_range(t,e,i,s,o,a,r){return F`<label class="range">${t}
+    </label>`}_range(t,e,i,s,a,o,n){return W`<label class="range">${t}
       <span class="pair">
-        <input type="range" min=${i} max=${s} step=${o} .value=${String(e)}
-          @input=${t=>r(Number(t.target.value))} />
-        <input type="number" class="small" min=${i} max=${s} step=${o} .value=${String(e)}
-          @change=${t=>r(Number(t.target.value))} />
-        <span class="muted">${a}</span>
+        <input type="range" min=${i} max=${s} step=${a} .value=${String(e)}
+          @input=${t=>n(Number(t.target.value))} />
+        <input type="number" class="small" min=${i} max=${s} step=${a} .value=${String(e)}
+          @change=${t=>n(Number(t.target.value))} />
+        <span class="muted">${o}</span>
       </span>
-    </label>`}_renderSettings(t,e){const i="string"==typeof e.background?e.background:"default",s=e.background_image?"picture":e.background_gradient?"gradient":"default"===i||"transparent"===i?i:"custom";return F`
+    </label>`}_renderSettings(t,e){const i="string"==typeof e.background?e.background:"default",s=e.background_image?"picture":e.background_gradient?"gradient":"default"===i||"transparent"===i?i:"custom";return W`
       <div class="section">
         <label>Name <input type="text" .value=${e.name??""}
           @change=${e=>this._patchLayer(t,{name:e.target.value||void 0})} /></label>
-        ${e.group?F`<label>Group <input type="text" .value=${e.group} @change=${t=>{const i=t.target.value.trim(),s=e.group;this._setLayers(this._layers.map(t=>t.group===s?ce({...t,group:i||void 0}):t))}} /></label>`:K}
+        ${this._parentSelect(t,e)}
+        ${e.group?W`<label>Group <input type="text" .value=${e.group} @change=${t=>{const i=t.target.value.trim(),s=e.group;this._setLayers(this._layers.map(t=>t.group===s?Re({...t,group:i||void 0}):t))}} /></label>`:q}
       </div>
+      ${Rt().layout?W`<div class="layout-note">Editing the <b>${this._config?.layouts?.find(t=>t.id===Rt().layout)?.name??Rt().layout}</b> layout: position, size, rotation and hiding apply to it only.</div>`:q}
       <div class="section grid2">
         ${this._lengthField(t,e,"x","X")}
         ${this._lengthField(t,e,"y","Y")}
@@ -367,39 +459,55 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
         ${this._lengthField(t,e,"height","Height")}
       </div>
       <div class="section">
-        ${ie(e.rotation)?this._bindingEditor(t,"rotation","Rotation",e.rotation):F`<div class="with-link">${this._range("Rotation",Number(e.rotation??0),-180,180,1,"°",e=>this._patchLayer(t,{rotation:e||void 0}))}${this._linkBtn(t,"rotation")}</div>`}
-        ${ie(e.opacity)?this._bindingEditor(t,"opacity","Opacity",e.opacity):F`<div class="with-link">${this._range("Opacity",Number(e.opacity??1),0,1,.01,"",e=>this._patchLayer(t,{opacity:1===e?void 0:e}))}${this._linkBtn(t,"opacity")}</div>`}
+        ${ne(e.rotation)?this._bindingEditor(t,"rotation","Rotation",e.rotation):W`<div class="with-link">${this._range("Rotation",Number(e.rotation??0),-180,180,1,"°",e=>this._patchLayer(t,{rotation:e||void 0}))}${this._linkBtn(t,"rotation")}</div>`}
+        ${ne(e.opacity)?this._bindingEditor(t,"opacity","Opacity",e.opacity):W`<div class="with-link">${this._range("Opacity",Number(e.opacity??1),0,1,.01,"",e=>this._patchLayer(t,{opacity:1===e?void 0:e}))}${this._linkBtn(t,"opacity")}</div>`}
       </div>
       <div class="section">
-        ${ie(e.background)?this._bindingEditor(t,"background","Background",e.background):F`
+        ${ne(e.background)?this._bindingEditor(t,"background","Background",e.background):W`
         <div class="with-link"><div><label>Background
           <select @change=${e=>{const i=e.target.value,s={background_gradient:void 0,background_image:void 0};"gradient"===i?this._patchLayer(t,{...s,background:void 0,background_gradient:{type:"linear",angle:180,colors:["#3b6ee8","#141e30"]}}):"picture"===i?this._patchLayer(t,{...s,background:void 0,background_image:{url:"",fit:"cover"}}):this._patchLayer(t,{...s,background:"custom"===i?"rgba(0,0,0,0.3)":"default"===i?void 0:i})}}>
-            ${[["default","Card default"],["transparent","Transparent"],["custom","Colour"],["gradient","Gradient"],["picture","Picture"]].map(([t,e])=>F`<option value=${t} ?selected=${s===t}>${e}</option>`)}
+            ${[["default","Card default"],["transparent","Transparent"],["custom","Colour"],["gradient","Gradient"],["picture","Picture"]].map(([t,e])=>W`<option value=${t} ?selected=${s===t}>${e}</option>`)}
           </select>
         </label>
-        ${"gradient"===s&&e.background_gradient?this._gradientEditor(e.background_gradient,e=>this._patchLayer(t,{background_gradient:e})):K}
-        ${"picture"===s&&e.background_image?F`<label>Picture URL <input type="text" .value=${e.background_image.url} placeholder="/local/photo.jpg or https://…"
+        ${"gradient"===s&&e.background_gradient?this._gradientEditor(e.background_gradient,e=>this._patchLayer(t,{background_gradient:e})):q}
+        ${"picture"===s&&e.background_image?W`<label>Picture URL <input type="text" .value=${e.background_image.url} placeholder="/local/photo.jpg or https://…"
                 @change=${i=>this._patchLayer(t,{background_image:{...e.background_image,url:i.target.value.trim()}})} /></label>
               <div class="grid2">
                 <label>Fit <select @change=${i=>this._patchLayer(t,{background_image:{...e.background_image,fit:i.target.value}})}>
-                  ${[["cover","Fill (crop)"],["contain","Fit inside"],["stretch","Stretch"],["tile","Tile"]].map(([t,i])=>F`<option value=${t} ?selected=${(e.background_image.fit??"cover")===t}>${i}</option>`)}
+                  ${[["cover","Fill (crop)"],["contain","Fit inside"],["stretch","Stretch"],["tile","Tile"]].map(([t,i])=>W`<option value=${t} ?selected=${(e.background_image.fit??"cover")===t}>${i}</option>`)}
                 </select></label>
                 <label>Position <select @change=${i=>this._patchLayer(t,{background_image:{...e.background_image,position:i.target.value}})}>
-                  ${["center","top","bottom","left","right","top left","top right","bottom left","bottom right"].map(t=>F`<option value=${t} ?selected=${(e.background_image.position??"center")===t}>${t}</option>`)}
+                  ${["center","top","bottom","left","right","top left","top right","bottom left","bottom right"].map(t=>W`<option value=${t} ?selected=${(e.background_image.position??"center")===t}>${t}</option>`)}
                 </select></label>
-              </div>`:K}
-        ${"custom"===s?F`<label>Colour <span class="pair">
+              </div>
+              ${this._refreshField(e.background_image,e=>this._patchLayer(t,{background_image:e}))}`:q}
+        ${"transparent"!==s?this._range("Background opacity",Number(e.background_opacity??1),0,1,.01,"",e=>this._patchLayer(t,{background_opacity:e>=1?void 0:e})):q}
+        ${"custom"===s?W`<label>Colour <span class="pair">
               <input type="color" .value=${/^#[0-9a-f]{6}$/i.test(i)?i:"#000000"}
                 @input=${e=>this._patchLayer(t,{background:e.target.value})} />
               <input type="text" .value=${i} @change=${e=>this._patchLayer(t,{background:e.target.value})} />
-            </span></label>`:K}</div>
+            </span></label>`:q}</div>
         ${this._linkBtn(t,"background")}</div>`}
       </div>
       <div class="section">
-        ${ie(e.color)?this._bindingEditor(t,"color","Text and icon colour",e.color):F`<div class="with-link">${this._colorField("Text and icon colour",e.color,e=>this._patchLayer(t,{color:e}))}${this._linkBtn(t,"color")}</div>`}
+        ${ne(e.color)?this._bindingEditor(t,"color","Text and icon colour",e.color):W`<div class="with-link">${this._colorField("Text and icon colour",e.color,e=>this._patchLayer(t,{color:e}))}${this._linkBtn(t,"color")}</div>`}
+        <div class="grid2">
+          <label>Automatic text colour
+            <select @change=${e=>{const i=e.target.value;this._patchLayer(t,{auto_color:"auto"===i||("difference"===i?"difference":void 0)})}}>
+              <option value="off" ?selected=${!e.auto_color}>Off</option>
+              <option value="auto" ?selected=${!0===e.auto_color}>Light or dark from what's behind</option>
+              <option value="difference" ?selected=${"difference"===e.auto_color}>Invert against what's behind</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" .checked=${!!e.text_shadow}
+            @change=${e=>this._patchLayer(t,{text_shadow:e.target.checked||void 0})} /> Readability shadow</label>
+        </div>
+        ${!0===e.auto_color?W`<div class="muted">Uses the colours, gradients and pictures of the layers under this one (pictures only when their server allows it).</div>`:q}
+        ${"difference"===e.auto_color?W`<div class="muted">Makes the whole layer invert against the layers under it. Best for text layers.</div>`:q}
       </div>
-      <datalist id="lc-entities">${Object.keys(this._hass?.states??{}).map(t=>F`<option value=${t}></option>`)}</datalist>
+      <datalist id="lc-entities">${Object.keys(this._hass?.states??{}).map(t=>W`<option value=${t}></option>`)}</datalist>
       ${this._renderShape(t,e)}
+      ${this._renderTransform(t,e)}
       ${this._renderMotion(t,e)}
       ${this._renderEffects(t,e)}
       ${this._renderStyles(t,e)}
@@ -408,13 +516,14 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
           @change=${e=>this._patchLayer(t,{interactive:!!e.target.checked&&void 0})} />
           Taps reach this layer (untick to let taps pass through)</label>
       </div>
+      ${e.adjust?q:this._renderActions(t,e)}
       <details class="section" ?open=${!!e.visibility?.length}>
-        <summary>Visibility conditions ${e.visibility?.length?F`<span class="badge">${e.visibility.length}</span>`:K}</summary>
+        <summary>Visibility conditions ${e.visibility?.length?W`<span class="badge">${e.visibility.length}</span>`:q}</summary>
         <div class="muted">The layer shows only when all of these pass.</div>
         ${this._conditionsEditor(e.visibility??[],e=>this._patchLayer(t,{visibility:e.length?e:void 0}))}
       </details>
       <details class="section" ?open=${!!e.overrides?.length}>
-        <summary>Conditional overrides ${e.overrides?.length?F`<span class="badge">${e.overrides.length}</span>`:K}</summary>
+        <summary>Conditional overrides ${e.overrides?.length?W`<span class="badge">${e.overrides.length}</span>`:q}</summary>
         <div class="muted">When a rule's conditions pass, its settings replace the ones above. For each setting the first matching rule wins.</div>
         ${(e.overrides??[]).map((i,s)=>this._renderOverride(t,e,i,s))}
         <button @click=${()=>this._patchLayer(t,{overrides:[...e.overrides??[],{conditions:[],set:{opacity:.5}}]})}>+ Add override</button>
@@ -424,54 +533,235 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
         <label>Extra CSS <input type="text" placeholder="e.g. mix-blend-mode: screen" .value=${e.css??""}
           @change=${e=>this._patchLayer(t,{css:e.target.value||void 0})} /></label>
       </details>
-    `}_renderOverride(t,e,i,s){const o=o=>{const a=[...e.overrides??[]];null===o?a.splice(s,1):a[s]={...i,...o},this._patchLayer(t,{overrides:a.length?a:void 0})};return F`<div class="override">
+    `}_parentSelect(t,e){const i=this._layers,s=new Set(Ne(i,t)),a=i.map((t,e)=>({x:t,j:e})).filter(({x:i,j:a})=>a!==t&&i.id&&(i.folder||i.share&&!e.share)&&!s.has(a));return a.length||e.parent?W`<label>In folder or shared space
+      <select @change=${e=>this._setParent(t,e.target.value)}>
+        <option value="" ?selected=${!e.parent}>None (top level)</option>
+        ${a.map(({x:t})=>W`<option value=${t.id} ?selected=${e.parent===t.id}>${t.folder?"📁":"▦"} ${t.name??t.id}</option>`)}
+      </select>
+    </label>`:W``}_refreshField(t,e){return W`<label>Load a new picture every
+      <span class="pair"><input type="number" min="0" step="1" class="small" placeholder="off" .value=${t.refresh?String(t.refresh):""}
+        @change=${i=>{const s=Number(i.target.value);e({...t,refresh:s>0?s:void 0})}} /><span class="muted">minutes (for changing or random pictures; fades to the new one)</span></span>
+    </label>`}_renderTransform(t,e){const i=e.crop??{},s=!!e.warp?.some(t=>Number(t)),a=(e,s)=>{const a={...i,[e]:s||void 0};for(const t of Object.keys(a))a[t]||delete a[t];this._patchLayer(t,{crop:Object.keys(a).length?a:void 0})},o=t=>{const e=Rt();e.mode=e.mode===t?"move":t,Bt("state"),this.requestUpdate()};return W`<details class="section" ?open=${!!(e.skew_x||e.skew_y||s||e.crop)}>
+      <summary>Transform and crop</summary>
+      <div class="row">
+        <button class=${"transform"===Rt().mode?"active-btn":""} @click=${()=>o("transform")}>⬚ Free Transform on canvas (T)</button>
+        <button class=${"crop"===Rt().mode?"active-btn":""} @click=${()=>o("crop")}>⛶ Crop on canvas (C)</button>
+      </div>
+      ${this._range("Slant across",Number(e.skew_x??0),-70,70,.5,"°",e=>this._patchLayer(t,{skew_x:e||void 0}))}
+      ${this._range("Slant down",Number(e.skew_y??0),-70,70,.5,"°",e=>this._patchLayer(t,{skew_y:e||void 0}))}
+      <div class="row">
+        <span class="muted">Perspective: ${s?"set (drag the corners in Free Transform)":"drag the corners in Free Transform"}</span>
+        ${s?W`<button @click=${()=>this._patchLayer(t,{warp:void 0})}>Reset perspective</button>`:q}
+      </div>
+      <div class="muted">Crop (% hidden from each edge)</div>
+      <div class="grid2 crop-grid">
+        ${["top","right","bottom","left"].map(t=>W`<label>${t[0].toUpperCase()+t.slice(1)} <span class="pair"><input type="number" min="0" max="99" step="0.5" .value=${String(i[t]??0)}
+            @change=${e=>a(t,Number(e.target.value))} /><span class="muted">%</span></span></label>`)}
+      </div>
+    </details>`}_renderActions(t,e){const i=[["tap_action","Tap"],["hold_action","Hold"],["double_tap_action","Double tap"]],s=[["none","Nothing (the card's own)"],["toggle","Toggle"],["more-info","Show more info"],["navigate","Go to a view"],["url","Open a web address"],["perform-action","Run an action or script"],["assist","Open Assist"]],a=i.some(([t])=>e[t]&&"none"!==e[t].action),o=e.entity??e.card?.entity??"";return W`<details class="section" ?open=${a}>
+      <summary>Tap actions ${a?W`<span class="badge">on</span>`:q}</summary>
+      <div class="muted">Make this layer a button. When set, these take over from the card's own taps.</div>
+      <label>Entity <input type="text" list="lc-entities" .value=${o} placeholder="e.g. light.kitchen"
+        @change=${e=>this._patchLayer(t,{entity:e.target.value.trim()||void 0})} /></label>
+      ${i.map(([i,a])=>{const o=e[i],n=e=>{if(!e)return this._patchLayer(t,{[i]:void 0});const s={...o??{action:"none"},...e};for(const t of Object.keys(s))void 0!==s[t]&&""!==s[t]||delete s[t];this._patchLayer(t,{[i]:s})};return W`<div class="action-row">
+          <label>${a}
+            <select @change=${t=>{const e=t.target.value;n("none"===e?void 0:{action:e})}}>${s.map(([t,e])=>W`<option value=${t} ?selected=${(o?.action??"none")===t}>${e}</option>`)}</select>
+          </label>
+          ${"navigate"===o?.action?W`<label>View path <input type="text" placeholder="/lovelace/lights" .value=${o.navigation_path??""}
+                @change=${t=>n({navigation_path:t.target.value.trim()})} /></label>`:q}
+          ${"url"===o?.action?W`<label>Web address <input type="text" placeholder="https://…" .value=${o.url_path??""}
+                @change=${t=>n({url_path:t.target.value.trim()})} /></label>`:q}
+          ${"perform-action"===o?.action||"call-service"===o?.action?W`<label>Action <input type="text" placeholder="script.goodnight or light.turn_on" .value=${String(o.perform_action??o.service??"")}
+                  @change=${t=>n({action:"perform-action",perform_action:t.target.value.trim(),service:void 0})} /></label>
+                <div class="muted">Data (YAML), optional</div>
+                ${this._yaml(o.data??{},t=>n({data:t&&"object"==typeof t&&Object.keys(t).length?t:void 0}))}`:q}
+        </div>`})}
+    </details>`}_renderLayouts(){const t=this._config,e=t.layouts??[],i=Rt().layout,s=t=>{Rt().layout=t,Bt("state"),this.requestUpdate()},a=t=>this._patchCard({layouts:t.length?t:void 0}),o=[["phone","Phone","(max-width: 600px)"],["tablet","Tablet","(min-width: 601px) and (max-width: 1100px)"],["portrait","Portrait screens","(orientation: portrait)"],["wide","Wide screens","(min-width: 1101px)"]],n=e.find(t=>t.id===i);return W`<div class="row layouts-row">
+        <label class="inline">Device layout
+          <select @change=${t=>{const i=t.target.value;if(i.startsWith("+")){const t=o.find(t=>t[0]===i.slice(1));let n=t[0],r=2;for(;e.some(t=>t.id===n);)n=`${t[0]}${r++}`;a([...e,{id:n,name:t[1],media:t[2]}]),s(n)}else s(i)}}>
+            <option value="" ?selected=${!i}>Default</option>
+            ${e.map(t=>W`<option value=${t.id} ?selected=${i===t.id}>${t.name??t.id}</option>`)}
+            <optgroup label="Add a layout">
+              ${o.map(([t,e])=>W`<option value=${`+${t}`}>+ ${e}</option>`)}
+            </optgroup>
+          </select>
+        </label>
+        ${n?W`<label class="inline">Used when <input type="text" .value=${n.media??""} title="A CSS media query"
+                @change=${t=>a(e.map(e=>e.id===n.id?{...e,media:t.target.value.trim()||void 0}:e))} /></label>
+              ${t.design?W`<label class="inline">Canvas <input type="number" class="small" min="100" .value=${String(n.design?.width??t.design.width)}
+                      @change=${i=>a(e.map(e=>e.id===n.id?{...e,design:{...e.design??t.design,width:Number(i.target.value)||t.design.width}}:e))} />
+                    × <input type="number" class="small" min="100" .value=${String(n.design?.height??t.design.height)}
+                      @change=${i=>a(e.map(e=>e.id===n.id?{...e,design:{...e.design??t.design,height:Number(i.target.value)||t.design.height}}:e))} /> px</label>`:q}
+              <button class="danger" @click=${()=>{a(e.filter(t=>t.id!==n.id)),this._setLayers(this._layers.map(t=>{if(!t.layouts?.[n.id])return t;const e={...t.layouts};return delete e[n.id],Re({...t,layouts:Object.keys(e).length?e:void 0})})),s("")}}>Remove layout</button>`:W`<span class="muted">${e.length?"Pick a layout to move and resize layers for it.":"Add phone or tablet layouts: one card, laid out per device."}</span>`}
+      </div>`}_renderMenu(){const t=this._menu,e=t.index,i=this._layers[e],s=this._selection(),a=()=>this._menu=void 0,o=(t,e,i=!1)=>W`<button ?disabled=${i} @click=${()=>{a(),e()}}>${t}</button>`,n=t=>{Rt().mode=t,Bt("state")},r=this._layers.length,l=Math.min(t.x,window.innerWidth-230),d=t.y>window.innerHeight/2?`bottom:${Math.max(4,window.innerHeight-t.y)}px`:`top:${Math.max(4,t.y)}px`;return W`<div class="menu-back" @pointerdown=${a} @contextmenu=${t=>{t.preventDefault(),a()}}></div>
+      <div class="ctx-menu" style="left:${l}px;${d}">
+        ${i?W`<div class="ctx-title">${i.name??i.card?.type??"Layer"}${s.length>1?" + "+(s.length-1):""}</div>
+              ${i.card?o("Edit card…",()=>this._openModal({kind:"card",index:e})):q}
+              ${i.card?o("Change card…",()=>this._openModal({kind:"change",index:e})):q}
+              ${i.share?o("Shared space options…",()=>this._openModal({kind:"share",index:e})):q}
+              ${o("Duplicate",()=>this._duplicate(e))}
+              ${o("Delete",()=>this._delete(e))}
+              <hr />
+              ${o("Bring to front",()=>this._move(e,r-1),e>=r-1)}
+              ${o("Bring forward",()=>this._move(e,e+1),e>=r-1)}
+              ${o("Send backward",()=>this._move(e,e-1),e<=0)}
+              ${o("Send to back",()=>this._move(e,0),e<=0)}
+              <hr />
+              ${s.length>1?o("Share space",()=>this._wrap("share")):q}
+              ${o(s.length>1?"Put in a new folder":"Put in a folder",()=>this._wrap("folder"))}
+              ${i.parent||i.folder||i.share?o(i.folder||i.share?"Remove folder, keep layers":"Take out of folder",()=>this._unwrap()):q}
+              ${i.folder||i.share||i.adjust?q:o(i.lock_scale?"Turn lock scale off":"Lock scale",()=>this._toggleLockScale(e))}
+              ${o(i.locked?"Unlock":"Lock",()=>this._patchLayer(e,{locked:!i.locked||void 0}))}
+              ${o(i.hidden?"Show":"Hide",()=>this._patchLayer(e,{hidden:!i.hidden||void 0}))}
+              ${i.folder?q:o("Free Transform (T)",()=>n("transform"))}
+              ${i.folder?q:o("Crop (C)",()=>n("crop"))}
+              <hr />
+              ${o("Copy layers",()=>this._copyLayers())}
+              ${o("Paste layers",()=>this._pasteLayers())}
+              ${o("Copy style",()=>{this._styleClip=this._styleOf(i),this._note="Style copied"})}
+              ${o("Paste style",()=>this._styleClip&&this._applyStyle(this._styleClip),!this._styleClip)}`:W`${o("Paste layers",()=>this._pasteLayers())}
+              ${o("Add a card…",()=>this._openModal({kind:"add",index:-1}))}
+              ${o("Add text",()=>this._addSpecial("text"))}
+              ${o("New folder",()=>this._addSpecial("folder"))}`}
+      </div>`}_renderModal(){const t=this._modal,e=()=>this._openModal(void 0),i=this._layers[t.index];let s="",a=q;return"card"===t.kind&&i?.card?(s=`Edit card: ${i.name??i.card.type}`,a=this._renderCardEditor(t.index,i)):"add"===t.kind||"change"===t.kind?(s="add"===t.kind?"Add a card":`Change card: ${i?.name??""}`,a=this._renderAddDialog("change"===t.kind?t.index:-1)):"share"===t.kind&&i?.share?(s=`Shared space: ${i.name??""}`,a=this._renderShareDialog(t.index,i)):queueMicrotask(e),W`<div class="modal-back" @pointerdown=${t=>t.target===t.currentTarget&&e()}>
+      <div class="modal ${t.kind}">
+        <div class="modal-head"><b>${s}</b><span class="spacer"></span><button class="primary-btn" @click=${e}>Done</button></div>
+        <div class="modal-body">${a}</div>
+      </div>
+    </div>`}_renderShareDialog(t,e){const i=e.share,s=e=>this._patchLayer(t,{share:{...i,...e}}),a=Ae(this._layers).kids.get(t)??[],o=this._layers.map((t,e)=>({x:t,j:e})).filter(({x:e,j:i})=>!(i===t||a.includes(i)||e.folder||e.share||e.adjust||Ne(this._layers,t).includes(i))),n=i.arrange??"row",r=t=>{const e=this._layers[t].visibility;if(!e?.length)return{mode:"always",entity:"",state:"on"};const i=e[0];return 1===e.length&&"state"===i.condition&&(i.entity||i.entity_id)?{mode:"entity",entity:String(i.entity??i.entity_id),state:String(i.state??"on")}:{mode:"custom",entity:"",state:""}},l=(t,e,i)=>this._patchLayer(t,{visibility:e?[{condition:"state",entity:e,state:i||"on"}]:void 0});return W`<div class="share-dialog">
+      <div class="share-arrange">
+        ${[["row","▥ Side by side"],["column","☰ Stacked"],["grid","▦ Grid"],["turns","⟳ Take turns"]].map(([t,e])=>W`<button class="choice ${n===t?"on":""}" @click=${()=>s({arrange:t})}>${e}</button>`)}
+      </div>
+      <div class="grid2">
+        ${"turns"===n?this._range("Each shows for",Number(i.interval??5),1,60,1,"s",t=>s({interval:t})):this._range("Gap",Number(i.gap??8),0,64,1,"px",t=>s({gap:t}))}
+        ${"row"===n||"column"===n?W`<label>Line up <select @change=${t=>s({align:t.target.value})}>
+              ${[["stretch","Fill"],["start","Start"],["center","Centre"],["end","End"]].map(([t,e])=>W`<option value=${t} ?selected=${(i.align??"stretch")===t}>${e}</option>`)}
+            </select></label>`:q}
+      </div>
+      <div class="muted">Members that are hidden give their space to the others. ${"turns"===n?"Members that are showing take turns.":""}</div>
+      <div class="member-list">
+        <div class="member head"><span>Member</span><span>Show</span><span>Order</span><span></span></div>
+        ${a.map((t,e)=>{const i=this._layers[t],s=r(t);return W`<div class="member">
+            <span class="name">${this._kindIcon(i)} ${i.name??i.card?.type??"Layer"}</span>
+            <span class="show">
+              ${"custom"===s.mode?W`<span class="muted">custom conditions</span> <button @click=${()=>l(t,"","")}>Always</button>`:W`<select @change=${e=>{if("always"===e.target.value)l(t,"","");else{const e=Object.keys(this._hass?.states??{}).find(t=>/^(switch|binary_sensor|light|input_boolean|fan)\./.test(t))??"";l(t,s.entity||e||"binary_sensor.example","on")}}}>
+                    <option value="always" ?selected=${"always"===s.mode}>Always</option>
+                    <option value="entity" ?selected=${"entity"===s.mode}>When an entity is…</option>
+                  </select>
+                  ${"entity"===s.mode?W`<input type="text" list="lc-entities" .value=${s.entity} @change=${e=>l(t,e.target.value.trim(),s.state)} />
+                        <input type="text" class="small" .value=${s.state} title="State, e.g. on" @change=${e=>l(t,s.entity,e.target.value.trim())} />
+                        <span class="muted">${this._hass?.states?.[s.entity]?`now ${this._hass.states[s.entity].state}`:""}</span>`:q}`}
+            </span>
+            <span>
+              <button class="icon" ?disabled=${0===e} title="Earlier" @click=${()=>this._swap(t,a[e-1])}>↑</button>
+              <button class="icon" ?disabled=${e===a.length-1} title="Later" @click=${()=>this._swap(t,a[e+1])}>↓</button>
+            </span>
+            <button class="icon" title="Take out of the shared space" @click=${()=>this._setParent(t,"")}>✕</button>
+          </div>`})}
+        ${0===a.length?W`<div class="muted">No members yet.</div>`:q}
+      </div>
+      ${o.length?W`<label>Add a member <select @change=${t=>{const i=Number(t.target.value);i>=0&&this._setParent(i,e.id)}}>
+            <option value="-1">Pick a layer…</option>
+            ${o.map(({x:t,j:e})=>W`<option value=${e}>${t.name??t.card?.type??`Layer ${e+1}`}</option>`)}
+          </select></label>`:q}
+      <datalist id="lc-entities">${Object.keys(this._hass?.states??{}).map(t=>W`<option value=${t}></option>`)}</datalist>
+    </div>`}_useCards(t,e){if(!t.length)return;if(e>=0)return this._patchLayer(e,{card:t[0]}),void this._openModal({kind:"card",index:e});this._multi.length&&this._setMulti([]);const i=this._layers,s=i[this._selected],a=s?.folder?s.id:void 0,o=t.map((t,e)=>{const i=t.entity,s={name:String(i?this._hass?.states?.[i]?.attributes?.friendly_name??i:t.type),card:t,x:10+4*e,y:10+6*e,width:40,height:"auto"};return a&&(s.parent=a),s}),n=[...i,...o];this._setLayers(n),o.length>1&&this._setMulti(o.map((t,e)=>i.length+e)),this._select(n.length-1),this._panel="settings",1===o.length?this._openModal({kind:"card",index:n.length-1}):this._openModal(void 0)}_preview(t){const e=JSON.stringify(t);let i=this._previews.get(e);return i?(i.hass=this._hass,i):(i=document.createElement("div"),i.className="preview-wait",i.textContent="Loading preview…",this._previews.set(e,i),(async()=>{try{const i=(await window.loadCardHelpers()).createCardElement(t);i.hass=this._hass,i.preview=!0,this._previews.set(e,i)}catch{i.textContent="No preview"}this.requestUpdate()})(),i)}_suggestions(t){if(!t.length)return[];const e=this._hass?.states??{},i=t=>e[t]&&isFinite(parseFloat(e[t].state))&&!!e[t].attributes?.unit_of_measurement,s=[];if(1===t.length){const e=t[0],a=e.split(".")[0];s.push({label:"Tile",cards:[{type:"tile",entity:e}]});const o={light:{type:"light",entity:e},climate:{type:"thermostat",entity:e},water_heater:{type:"thermostat",entity:e},humidifier:{type:"humidifier",entity:e},media_player:{type:"media-control",entity:e},camera:{type:"picture-entity",entity:e},weather:{type:"weather-forecast",entity:e,forecast_type:"daily"},alarm_control_panel:{type:"alarm-panel",entity:e},plant:{type:"plant-status",entity:e},todo:{type:"todo-list",entity:e},calendar:{type:"calendar",entities:[e]},person:{type:"entity",entity:e},image:{type:"picture-entity",entity:e}};return o[a]&&s.push({label:String(o[a].type).replace(/-/g," "),cards:[o[a]]}),i(e)&&(s.push({label:"Gauge",cards:[{type:"gauge",entity:e}]}),s.push({label:"Sensor",cards:[{type:"sensor",entity:e,graph:"line"}]}),s.push({label:"History graph",cards:[{type:"history-graph",entities:[e]}]})),["light","switch","input_boolean","fan","script","scene","lock","cover","button","input_button"].includes(a)&&s.push({label:"Button",cards:[{type:"button",entity:e}]}),s.push({label:"Entity",cards:[{type:"entity",entity:e}]}),s}s.push({label:"Entities list",cards:[{type:"entities",entities:t}]}),s.push({label:"Glance",cards:[{type:"glance",entities:t}]}),s.push({label:`A tile for each (${t.length} layers)`,cards:t.map(t=>({type:"tile",entity:t}))});const a=t.filter(i);return a.length&&s.push({label:"History graph",cards:[{type:"history-graph",entities:a}]}),s.push({label:"Tiles in a grid",cards:[{type:"grid",columns:Math.min(4,t.length),square:!1,cards:t.map(t=>({type:"tile",entity:t}))}]}),s}_entityTree(){const t=this._hass??{},e=this._areaQuery.trim().toLowerCase(),i=t.areas??{},s=t.devices??{},a=t.entities??{},o=/^(input_\w+|counter|timer|schedule|template|group|utility_meter|threshold|derivative|min_max)$/,n=new Map,r=(t,e,i,s,a)=>{let o=n.get(t);o||n.set(t,o={id:t,name:e,devices:new Map});let r=o.devices.get(i);r||o.devices.set(i,r={id:i,name:s,ents:[]}),r.ents.push(a)};for(const n of Object.keys(t.states??{}).sort()){const l=a[n];if(l&&(l.hidden||l.hidden_by||l.entity_category))continue;const d=l?.device_id?s[l.device_id]:void 0,c=l?.area_id??d?.area_id,h=c?i[c]:void 0,p=String(t.states[n].attributes?.friendly_name??n),u=d?d.name_by_user||d.name||"Device":"";e&&![n,p,u,h?.name??""].some(t=>t.toLowerCase().includes(e))||(h?r(`area:${c}`,h.name,d?`dev:${l.device_id}`:"dev:-",u||"Other",n):d?r("service"===d.entry_type?"un:services":"un:devices","service"===d.entry_type?"Unassigned: services":"Unassigned: devices",`dev:${l.device_id}`,u,n):o.test(n.split(".")[0])?r("un:helpers","Unassigned: helpers","dev:-","",n):r("un:entities","Unassigned: entities","dev:-","",n))}const l=[...n.values()].map(t=>({id:t.id,name:t.name,devices:[...t.devices.values()].sort((t,e)=>t.name.localeCompare(e.name))}));return l.sort((t,e)=>(t.id.startsWith("un:")?1:0)-(e.id.startsWith("un:")?1:0)||t.name.localeCompare(e.name))}_renderAddDialog(t){const e=this._addTab;return W`<div class="tabs add-tabs">
+        <button class=${"entity"===e?"active":""} @click=${()=>this._addTab="entity"}>By entity</button>
+        <button class=${"card"===e?"active":""} @click=${()=>this._addTab="card"}>By card</button>
+      </div>
+      ${"entity"===e?this._renderByEntity(t):this._renderByCard(t)}`}_renderByCard(t){const e=e=>{const i=e.trim();if(!i)return;const s=Object.keys(this._hass?.states??{}),a={type:i};if("custom:layer-card"===i)a.layers=[];else if("markdown"===i)a.content="New layer";else if(["vertical-stack","horizontal-stack","grid"].includes(i))a.cards=[];else if(["tile","entity","button","gauge","sensor","light","thermostat","media-control","picture-entity","weather-forecast"].includes(i)&&s.length){const t={light:"light.",thermostat:"climate.","media-control":"media_player.","weather-forecast":"weather.",gauge:"sensor.",sensor:"sensor.","picture-entity":"camera."};a.entity=s.find(e=>e.startsWith(t[i]??""))??s[0]}else["entities","glance","history-graph"].includes(i)&&s.length&&(a.entities=s.slice(0,3));this._useCards([a],t)};return W`<div class="by-card">
+      <div class="quick-grid">${[["tile","Tile"],["entity","Entity"],["entities","Entities"],["button","Button"],["glance","Glance"],["gauge","Gauge"],["sensor","Sensor"],["history-graph","History graph"],["picture","Picture"],["picture-entity","Picture entity"],["markdown","Markdown"],["clock","Clock"],["weather-forecast","Weather"],["thermostat","Thermostat"],["light","Light"],["media-control","Media"],["map","Map"],["iframe","Web page"],["vertical-stack","Vertical stack"],["horizontal-stack","Horizontal stack"],["grid","Grid"],["custom:layer-card","Layer Card"]].map(([t,i])=>W`<button @click=${()=>e(t)}>${i}</button>`)}</div>
+      <div class="pair">
+        <input type="text" list="lc-custom-types" placeholder="Any card type, e.g. custom:mushroom-template-card" class="type-input"
+          @keydown=${t=>"Enter"===t.key&&e(t.target.value)} />
+        <datalist id="lc-custom-types">
+          ${(window.customCards??[]).map(t=>W`<option value=${`custom:${String(t.type)}`}>${String(t.name??t.type)}</option>`)}
+        </datalist>
+        <button @click=${t=>e(t.target.parentElement?.querySelector(".type-input")?.value??"")}>Use</button>
+      </div>
+      ${this._pickerReady&&this.lovelace?W`<hui-card-picker
+            .hass=${this._hass}
+            .lovelace=${this.lovelace}
+            @config-changed=${e=>{e.stopPropagation(),e.detail?.config&&this._useCards([e.detail.config],t)}}
+          ></hui-card-picker>`:W`<div class="muted">Home Assistant's card gallery isn't available here; pick a type above.</div>`}
+    </div>`}_renderByEntity(t){const e=this._entityTree(),i=this._hass?.states??{},s=this._picked,a=(t,e)=>{const i=new Set(s);for(const s of t)e?i.add(s):i.delete(s);this._picked=[...i]},o=t=>{const e=new Set(this._open);e.has(t)?e.delete(t):e.add(t),this._open=e},n=!!this._areaQuery.trim(),r=this._suggestions(s);return W`<div class="by-entity">
+      <div class="ent-tree">
+        <input type="search" placeholder="Search entities, devices and areas" .value=${this._areaQuery}
+          @input=${t=>this._areaQuery=t.target.value} />
+        ${0===e.length?W`<div class="muted">No entities found.</div>`:q}
+        ${e.map(t=>{const e=n||this._open.has(t.id),r=t.devices.flatMap(t=>t.ents);return W`<div class="area">
+            <div class="area-head" @click=${()=>o(t.id)}>
+              <span>${e?"▾":"▸"}</span><b>${t.name}</b><span class="muted">${r.length}</span>
+            </div>
+            ${e?t.devices.map(e=>{const r=n||"dev:-"===e.id||this._open.has(`${t.id}|${e.id}`),l=e.ents.every(t=>s.includes(t));return W`${"dev:-"!==e.id?W`<div class="dev-head">
+                          <input type="checkbox" .checked=${l} title="Pick all of this device" @change=${t=>a(e.ents,t.target.checked)} />
+                          <span @click=${()=>o(`${t.id}|${e.id}`)}>${r?"▾":"▸"} ${e.name}</span>
+                          <span class="muted">${e.ents.length}</span>
+                        </div>`:q}
+                    ${r?e.ents.map(t=>W`<label class="ent ${"dev:-"===e.id?"flat":""}">
+                            <input type="checkbox" .checked=${s.includes(t)} @change=${e=>a([t],e.target.checked)} />
+                            <span class="ent-name">${String(i[t]?.attributes?.friendly_name??t)}</span>
+                            <span class="muted ent-id">${t}</span>
+                          </label>`):q}`}):q}
+          </div>`})}
+      </div>
+      <div class="suggest">
+        ${s.length?W`<div class="muted">${s.length} picked · choose a card <button class="link" @click=${()=>this._picked=[]}>Clear</button></div>
+              <div class="sugg-grid">
+                ${r.map(e=>W`<div class="sugg" @click=${()=>this._useCards(e.cards,t)}>
+                    <div class="sugg-label">${e.label}</div>
+                    <div class="sugg-preview">${this._preview(1===e.cards.length?e.cards[0]:{type:"vertical-stack",cards:e.cards})}</div>
+                  </div>`)}
+              </div>`:W`<div class="muted empty-sugg">Tick one or more entities on the left to see suggested cards.</div>`}
+      </div>
+    </div>`}_swap(t,e){const i=[...this._layers];[i[t],i[e]]=[i[e],i[t]],this._setLayers(i)}_renderOverride(t,e,i,s){const a=a=>{const o=[...e.overrides??[]];null===a?o.splice(s,1):o[s]={...i,...a},this._patchLayer(t,{overrides:o.length?o:void 0})};return W`<div class="override">
       <div class="override-head">
         <strong>Rule ${s+1}</strong>
-        <button class="danger" @click=${()=>o(null)}>Remove</button>
+        <button class="danger" @click=${()=>a(null)}>Remove</button>
       </div>
       <div class="muted">When</div>
-      ${this._conditionsEditor(i.conditions??[],t=>o({conditions:t}))}
+      ${this._conditionsEditor(i.conditions??[],t=>a({conditions:t}))}
       <div class="muted">Set (YAML), e.g. opacity, blur, rotation, x, background</div>
-      ${this._yaml(i.set??{},t=>o({set:t??{}}))}
-    </div>`}_conditionsEditor(t,e){return customElements.get("ha-card-conditions-editor")?F`<ha-card-conditions-editor
+      ${this._yaml(i.set??{},t=>a({set:t??{}}))}
+    </div>`}_conditionsEditor(t,e){return customElements.get("ha-card-conditions-editor")?W`<ha-card-conditions-editor
         .hass=${this._hass}
         .conditions=${t}
         @value-changed=${t=>{t.stopPropagation(),e(t.detail.value)}}
-      ></ha-card-conditions-editor>`:this._yaml(t,t=>e(Array.isArray(t)?t:[]))}_yaml(t,e){return customElements.get("ha-yaml-editor")?F`<ha-yaml-editor
+      ></ha-card-conditions-editor>`:this._yaml(t,t=>e(Array.isArray(t)?t:[]))}_yaml(t,e){return customElements.get("ha-yaml-editor")?W`<ha-yaml-editor
         .hass=${this._hass}
         .defaultValue=${t}
         @value-changed=${t=>{t.stopPropagation(),!1!==t.detail.isValid&&e(t.detail.value)}}
-      ></ha-yaml-editor>`:F`<textarea
+      ></ha-yaml-editor>`:W`<textarea
       .value=${JSON.stringify(t,null,2)}
       @change=${t=>{try{e(JSON.parse(t.target.value))}catch{}}}
-    ></textarea>`}_renderCardEditor(t,e){return this._haReady?F`<hui-card-element-editor
+    ></textarea>`}_renderCardEditor(t,e){return this._haReady?W`<hui-card-element-editor
         .hass=${this._hass}
         .lovelace=${this.lovelace}
         .value=${e.card}
         @config-changed=${e=>{e.stopPropagation(),e.detail?.config&&this._patchLayer(t,{card:e.detail.config})}}
-        @GUImode-changed=${de}
-      ></hui-card-element-editor>`:F`<div class="muted">Home Assistant's card editor isn't available here, so edit this layer's card as YAML.</div>
-      ${this._yaml(e.card,e=>e&&"object"==typeof e&&e.type&&this._patchLayer(t,{card:e}))}`}_renderPicker(t){const e=e=>{const i=e.trim();if(!i)return;const s="custom:layer-card"===i?{type:i,layers:[]}:{type:i};this._patchLayer(t,{card:s}),this._panel="card"};return F`
+        @GUImode-changed=${Te}
+      ></hui-card-element-editor>`:W`<div class="muted">Home Assistant's card editor isn't available here, so edit this layer's card as YAML.</div>
+      ${this._yaml(e.card,e=>e&&"object"==typeof e&&e.type&&this._patchLayer(t,{card:e}))}`}_renderPicker(t){const e=e=>{const i=e.trim();if(!i)return;const s="custom:layer-card"===i?{type:i,layers:[]}:{type:i};this._patchLayer(t,{card:s}),this._panel="card"};return W`
       <div class="quick">
         <div class="muted">Pick a card type, or type any card's type (custom cards start with custom:)</div>
         <div class="row">
-          ${["tile","entity","button","picture","picture-entity","markdown","clock","weather-forecast","gauge","sensor"].map(t=>F`<button @click=${()=>e(t)}>${t}</button>`)}
+          ${["tile","entity","button","picture","picture-entity","markdown","clock","weather-forecast","gauge","sensor"].map(t=>W`<button @click=${()=>e(t)}>${t}</button>`)}
         </div>
         <div class="pair">
           <input type="text" list="lc-custom-types" placeholder="e.g. custom:mushroom-template-card"
             @keydown=${t=>"Enter"===t.key&&e(t.target.value)} />
           <datalist id="lc-custom-types">
-            ${(window.customCards??[]).map(t=>F`<option value=${`custom:${String(t.type)}`}>${String(t.name??t.type)}</option>`)}
+            ${(window.customCards??[]).map(t=>W`<option value=${`custom:${String(t.type)}`}>${String(t.name??t.type)}</option>`)}
           </datalist>
           <button @click=${t=>e(t.target.previousElementSibling?.previousElementSibling?.value??"")}>Use</button>
         </div>
       </div>
-      ${this._pickerReady&&this.lovelace?F`<hui-card-picker
+      ${this._pickerReady&&this.lovelace?W`<hui-card-picker
             .hass=${this._hass}
             .lovelace=${this.lovelace}
             @config-changed=${e=>{e.stopPropagation(),e.detail?.config&&(this._patchLayer(t,{card:e.detail.config}),this._panel="card")}}
-          ></hui-card-picker>`:K}
-    `}}he.properties={hass:{attribute:!1},lovelace:{attribute:!1},workspace:{type:Boolean,reflect:!0},_config:{state:!0},_selected:{state:!0},_multi:{state:!0},_note:{state:!0},_addMenu:{state:!0},_panel:{state:!0},_haReady:{state:!0},_pickerReady:{state:!0},_dashWidth:{state:!0},_widthMode:{state:!0},_customWidth:{state:!0},_measured:{state:!0},_fxMenu:{state:!0},_fxOpen:{state:!0}},he.STYLE_KEYS=["opacity","background","background_gradient","background_image","color","tint","effects","shadow","blur","backdrop_blur","blend_mode","radius","mask","transition","animation"],he.styles=a`
+          ></hui-card-picker>`:q}
+    `}}Be.properties={hass:{attribute:!1},lovelace:{attribute:!1},workspace:{type:Boolean,reflect:!0},_config:{state:!0},_selected:{state:!0},_multi:{state:!0},_note:{state:!0},_addMenu:{state:!0},_panel:{state:!0},_haReady:{state:!0},_pickerReady:{state:!0},_dashWidth:{state:!0},_widthMode:{state:!0},_customWidth:{state:!0},_measured:{state:!0},_fxMenu:{state:!0},_fxOpen:{state:!0},_menu:{state:!0},_modal:{state:!0},_addTab:{state:!0},_areaQuery:{state:!0},_picked:{state:!0},_open:{state:!0}},Be.STYLE_KEYS=["opacity","background","background_gradient","background_image","color","tint","effects","shadow","blur","backdrop_blur","blend_mode","radius","mask","transition","animation"],Be.styles=o`
     :host {
       display: block;
       --lc-accent: var(--primary-color, #03a9f4);
@@ -898,6 +1188,305 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
       border: 1px solid var(--primary-color, #03a9f4);
       border-radius: 1px;
     }
+    .layer-row .twisty {
+      border: none;
+      background: none;
+      padding: 0 2px;
+      cursor: pointer;
+      color: inherit;
+      font-size: 12px;
+    }
+    .layer-row .kind {
+      display: inline-flex;
+      width: 40px;
+      justify-content: center;
+      font-weight: 700;
+      opacity: 0.8;
+    }
+    .layer-row.container .name {
+      font-weight: 500;
+    }
+    .layout-note {
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: color-mix(in srgb, var(--lc-accent) 15%, transparent);
+      font-size: 13px;
+    }
+    .layouts-row {
+      align-items: center;
+    }
+    .card-bg-extra {
+      border-left: 3px solid color-mix(in srgb, var(--lc-accent) 40%, transparent);
+      padding-left: 10px;
+    }
+    .active-btn {
+      background: var(--lc-accent) !important;
+      color: #fff !important;
+    }
+    .primary-btn {
+      background: var(--lc-accent);
+      color: var(--text-primary-color, #fff);
+      border: none;
+      border-radius: 6px;
+      padding: 6px 14px;
+      cursor: pointer;
+      font: inherit;
+    }
+    .stop-pos {
+      flex: 0 0 auto;
+      align-self: end;
+    }
+    .action-row {
+      border-top: 1px solid var(--divider-color, #e0e0e0);
+      padding-top: 6px;
+      margin-top: 6px;
+    }
+    .menu-back {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+    }
+    .ctx-menu {
+      position: fixed;
+      z-index: 1001;
+      min-width: 210px;
+      max-height: calc(100vh - 16px);
+      overflow: auto;
+      display: flex;
+      flex-direction: column;
+      padding: 4px;
+      border-radius: 8px;
+      background: #2b2b2b;
+      color: #eee;
+      border: 1px solid #444;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+      font-size: 13px;
+    }
+    .ctx-menu button {
+      text-align: left;
+      background: none;
+      border: none;
+      color: inherit;
+      padding: 6px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      font: inherit;
+    }
+    .ctx-menu button:hover:not(:disabled) {
+      background: var(--lc-accent);
+      color: #fff;
+    }
+    .ctx-menu button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    .ctx-menu hr {
+      border: none;
+      border-top: 1px solid #444;
+      margin: 4px 0;
+      width: 100%;
+    }
+    .ctx-title {
+      padding: 4px 12px 6px;
+      color: #aaa;
+      font-size: 12px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .modal-back {
+      position: fixed;
+      inset: 0;
+      z-index: 2000;
+      background: rgba(0, 0, 0, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal {
+      width: min(1100px, 94vw);
+      height: min(86vh, 900px);
+      display: flex;
+      flex-direction: column;
+      background: var(--card-background-color, #fff);
+      color: var(--primary-text-color, #212121);
+      border-radius: 12px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+      overflow: hidden;
+    }
+    .modal.share {
+      width: min(760px, 94vw);
+      height: auto;
+      max-height: 86vh;
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--divider-color, #e0e0e0);
+      font-size: 16px;
+    }
+    .modal-head .spacer {
+      flex: 1;
+    }
+    .modal-body {
+      flex: 1;
+      overflow: auto;
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+    }
+    .quick-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+      gap: 6px;
+    }
+    .quick-grid button {
+      padding: 10px 6px;
+    }
+    .by-entity {
+      display: grid;
+      grid-template-columns: minmax(260px, 2fr) 3fr;
+      gap: 12px;
+      flex: 1;
+      min-height: 0;
+    }
+    .ent-tree,
+    .suggest {
+      overflow: auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .ent-tree input[type="search"] {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      padding: 8px;
+      margin-bottom: 6px;
+    }
+    .area-head,
+    .dev-head {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      cursor: pointer;
+      padding: 4px 2px;
+    }
+    .area-head {
+      border-bottom: 1px solid var(--divider-color, #e0e0e0);
+      margin-top: 4px;
+    }
+    .dev-head {
+      padding-left: 14px;
+    }
+    .ent {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      column-gap: 6px;
+      padding: 2px 0 2px 36px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .ent.flat {
+      padding-left: 16px;
+    }
+    .ent .ent-id {
+      grid-column: 2;
+      font-size: 11px;
+    }
+    .sugg-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 10px;
+    }
+    .sugg {
+      border: 1px solid var(--divider-color, #e0e0e0);
+      border-radius: 10px;
+      padding: 8px;
+      cursor: pointer;
+      background: var(--secondary-background-color, #f5f5f5);
+    }
+    .sugg:hover {
+      outline: 2px solid var(--lc-accent);
+    }
+    .sugg-label {
+      font-weight: 500;
+      margin-bottom: 6px;
+      text-transform: capitalize;
+    }
+    .sugg-preview {
+      pointer-events: none;
+      max-height: 260px;
+      overflow: hidden;
+    }
+    .preview-wait {
+      padding: 20px;
+      text-align: center;
+      opacity: 0.6;
+    }
+    .empty-sugg {
+      padding: 40px 10px;
+      text-align: center;
+    }
+    button.link {
+      background: none;
+      border: none;
+      color: var(--lc-accent);
+      cursor: pointer;
+      padding: 0 4px;
+    }
+    .share-arrange {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    .choice {
+      padding: 12px 6px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .choice.on {
+      background: var(--lc-accent);
+      color: #fff;
+    }
+    .member-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .member {
+      display: grid;
+      grid-template-columns: 1.2fr 2.4fr auto auto;
+      gap: 8px;
+      align-items: center;
+      padding: 4px 0;
+      border-bottom: 1px solid var(--divider-color, #e0e0e0);
+    }
+    .member.head {
+      font-size: 12px;
+      opacity: 0.7;
+    }
+    .member .show {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .member .show input {
+      min-width: 0;
+      flex: 1;
+    }
+    .member .show input.small {
+      flex: 0 0 60px;
+    }
+    .card-type {
+      margin-bottom: 6px;
+    }
     .launcher {
       display: flex;
       flex-direction: column;
@@ -1045,14 +1634,32 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
     .quick .pair input {
       flex: 1;
     }
-  `,customElements.get("layer-card-editor")||customElements.define("layer-card-editor",he);const pe=["nw","n","ne","e","se","s","sw","w"];class ue extends dt{constructor(){super(...arguments),this.layers=[],this.rects=[],this.W=0,this.H=0,this.scale=1,this.selected=-1,this.multi=[],this.grid=0,this.rulers=!1,this._guides={x:[],y:[]},this._move=t=>{const e=this._drag;if(!e||t.pointerId!==e.pointerId)return;const i=this.scale||1,s=(t.clientX-e.startX)/i,o=(t.clientY-e.startY)/i,a=e.rect,r=e.layer,{W:n,H:l}=this,d={},c=12;if("move"===e.mode){let c=a.left+s,h=a.top+o;const p=t.ctrlKey||t.metaKey;if(this.grid>0&&!p){const t=this.grid;c=Math.round(c/t)*t,h=Math.round(h/t)*t,this._guides={x:[],y:[]}}else if(p)this._guides={x:[],y:[]};else{const t=[0,n/2,n],s=[0,l/2,l],o=new Set([e.index,...e.others.map(t=>t.index)]);this.rects.forEach((e,i)=>{!o.has(i)&&e.width&&(t.push(e.left,e.left+e.width/2,e.left+e.width),s.push(e.top,e.top+e.height/2,e.top+e.height))});const r=function(t,e,i,s){const o=(t,e)=>{let i,o=0,a=s+1;for(const s of t)for(const t of e){const e=Math.abs(t-s);e<a&&(a=e,o=t-s,i=t)}return a<=s?{delta:o,guide:i}:{delta:0,guide:void 0}},a=o([t.left,t.left+t.width/2,t.left+t.width],e),r=o([t.top,t.top+t.height/2,t.top+t.height],i);return{left:t.left+a.delta,top:t.top+r.delta,guidesX:void 0===a.guide?[]:[a.guide],guidesY:void 0===r.guide?[]:[r.guide]}}({left:c,top:h,width:a.width,height:a.height},t,s,6/i);c=r.left,h=r.top,this._guides={x:r.guidesX,y:r.guidesY}}d.x=Ht(c,n,r.x),d.y=Ht(h,l,r.y),this._readout={left:c,top:h+a.height,text:`x ${Math.round(c)}  y ${Math.round(h)} px`};const u=c-a.left,g=h-a.top,f=e.others.map(t=>({index:t.index,patch:this._strip(t.index,{x:Ht(t.rect.left+u,n,t.layer.x),y:Ht(t.rect.top+g,l,t.layer.y)})}));return void this._emit("lc-patch",{index:e.index,patch:d,commit:!1,more:f})}if("rotate"===e.mode){const e=this.renderRoot.querySelector(".overlay").getBoundingClientRect(),s=e.left+(a.left+a.width/2)*i,o=e.top+(a.top+a.height/2)*i;d.rotation=function(t,e,i,s,o){let a=180*Math.atan2(s-e,i-t)/Math.PI+90;return a>180&&(a-=360),o&&(a=Math.round(a/o)*o),Math.round(a)}(s,o,t.clientX,t.clientY,t.shiftKey?15:void 0),this._readout={left:a.left,top:a.top+a.height,text:`${Math.round(Number(d.rotation))}°`}}else{let{left:i,top:h,width:p,height:u}=a;const g=Number(r.rotation??0)*Math.PI/180,f=Math.cos(g),m=Math.sin(g),v=g?s*f+o*m:s,_=g?-s*m+o*f:o;if(e.mode.includes("e")&&(p=Math.max(c,a.width+v)),e.mode.includes("s")&&(u=Math.max(c,a.height+_)),e.mode.includes("w")&&(p=Math.max(c,a.width-v),i=a.left+a.width-p),e.mode.includes("n")&&(u=Math.max(c,a.height-_),h=a.top+a.height-u),t.altKey&&(e.mode.includes("e")&&(p=Math.max(c,a.width+2*v)),e.mode.includes("w")&&(p=Math.max(c,a.width-2*v)),e.mode.includes("s")&&(u=Math.max(c,a.height+2*_)),e.mode.includes("n")&&(u=Math.max(c,a.height-2*_))),this.grid>0&&!t.ctrlKey&&!t.metaKey&&!t.altKey&&!t.shiftKey&&!g){const t=this.grid,s=e=>Math.round(e/t)*t;if(e.mode.includes("e")&&(p=Math.max(c,s(i+p)-i)),e.mode.includes("s")&&(u=Math.max(c,s(h+u)-h)),e.mode.includes("w")){const t=a.left+a.width;i=s(i),p=Math.max(c,t-i)}if(e.mode.includes("n")){const t=a.top+a.height;h=s(h),u=Math.max(c,t-h)}}if(t.shiftKey&&2===e.mode.length&&a.height>0){const t=a.width/a.height;p/u>t?p=u*t:u=p/t,e.mode.includes("w")&&(i=a.left+a.width-p),e.mode.includes("n")&&(h=a.top+a.height-u)}if(t.altKey&&(i=a.left+(a.width-p)/2,h=a.top+(a.height-u)/2),g){const t=i+p/2-(a.left+a.width/2),e=h+u/2-(a.top+a.height/2);i=a.left+a.width/2+t*f-e*m-p/2,h=a.top+a.height/2+t*m+e*f-u/2}if(this._readout={left:i,top:h+u,text:`${Math.round(p)} × ${Math.round(u)} px`},i!==a.left&&(d.x=Ht(i,n,r.x)),h!==a.top&&(d.y=Ht(h,l,r.y)),p!==a.width&&(d.width=Ht(p,n,r.width??"100%")),u!==a.height){const t=Rt(r.height,"auto");d.height=Ht(u,l,r.height,"auto"===t?"px":t)}}this._emit("lc-patch",{index:e.index,patch:d,commit:!1})},this._up=t=>{const e=this._drag;e&&t.pointerId===e.pointerId&&(this._drag=void 0,this._guides={x:[],y:[]},this._readout=void 0,this._emit("lc-patch",{index:e.index,patch:{},commit:!0,more:e.others.map(t=>({index:t.index,patch:{}}))}))},this._key=t=>{const e=this.selected,i=this.layers[e];if(!i||i.locked)return;const s=t.shiftKey?10:1,o=(t,e)=>{if("px"===Rt(t))return`${Math.round(parseFloat(String(t))+e)}px`;const i="number"==typeof t?t:parseFloat(String(t??0))||0,s=Number((i+e).toFixed(1));return"string"==typeof t?`${s}%`:s},a={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[t.key];if(!a)return;t.preventDefault(),t.stopPropagation();const r=t=>a[0]?{x:o(t.x,a[0]*s)}:{y:o(t.y,a[1]*s)},n=this.multi.filter(t=>t!==e&&this.layers[t]&&!this.layers[t].locked).map(t=>({index:t,patch:this._strip(t,r(this.layers[t]))}));this._emit("lc-patch",{index:e,patch:r(i),commit:!0,more:n})}}_emit(t,e){if("lc-patch"===t){const t=e,i=this.layers[t.index]?._bound;if(i?.length){const s={...t.patch};for(const t of i)delete s[t];e={...t,patch:s}}}this.dispatchEvent(new CustomEvent(t,{detail:e,bubbles:!0,composed:!0}))}_select(t){t!==this.selected&&(this.selected=t,this._emit("lc-select",t))}_setMulti(t){const e=t.length>1?[...new Set(t)].sort((t,e)=>t-e):[];JSON.stringify(e)!==JSON.stringify(this.multi)&&(this.multi=e,this._emit("lc-multi",e))}_start(t,e,i){if(t.stopPropagation(),t.preventDefault(),"move"===i&&(t.shiftKey||t.ctrlKey||t.metaKey)){const t=this.multi.length?this.multi:this.selected>=0?[this.selected]:[],i=t.includes(e)?t.filter(t=>t!==e):[...t,e];return this._setMulti(i),void this._select(i.includes(e)?e:i[i.length-1]??-1)}if("move"===i&&!this.multi.includes(e)){const i=this.layers[e]?.group;this._setMulti(i&&!t.altKey?this.layers.flatMap((t,e)=>t.group===i?[e]:[]):[])}this._select(e),this.renderRoot.querySelector(".overlay")?.focus();const s=this.layers[e];if(!s||s.locked)return;this.renderRoot.querySelector(".overlay").setPointerCapture(t.pointerId);const o="move"===i?this.multi.filter(t=>t!==e&&this.layers[t]&&!this.layers[t].locked&&this.rects[t]?.width).map(t=>({index:t,rect:{...this.rects[t]},layer:{...this.layers[t]}})):[];this._drag={index:e,mode:i,startX:t.clientX,startY:t.clientY,rect:{...this.rects[e]},layer:{...s},pointerId:t.pointerId,others:o}}_strip(t,e){const i=this.layers[t]?._bound;if(!i?.length)return e;const s={...e};for(const t of i)delete s[t];return s}_renderRulers(){const t=this.scale||1,e=[10,25,50,100,200,250,500].find(e=>e*t>=45)??1e3,i=[];for(let t=0;t<=this.W;t+=e)i.push(t);const s=[];for(let t=0;t<=this.H;t+=e)s.push(t);const o=this.rects[this.selected];return F`<div class="ruler top">
-        ${i.map(t=>F`<span class="tick" style="left:${t}px"><i>${t}</i></span>`)}
-        ${o?F`<span class="mark" style="left:${o.left}px;width:${o.width}px"></span>`:K}
+  `,customElements.get("layer-card-editor")||customElements.define("layer-card-editor",Be);const De=["nw","n","ne","e","se","s","sw","w"];class je extends dt{constructor(){super(...arguments),this.layers=[],this.rects=[],this.W=0,this.H=0,this.scale=1,this.selected=-1,this.multi=[],this.grid=0,this.rulers=!1,this.mode="move",this._removing=-1,this._guides={x:[],y:[]},this._move=t=>{if(this._op&&t.pointerId===this._op.id)return void this._op.move(t);const e=this._drag;if(!e||t.pointerId!==e.pointerId)return;const i=this.scale||1,s=(t.clientX-e.startX)/i,a=(t.clientY-e.startY)/i,o=e.rect,n=e.layer,{W:r,H:l}=this,d={},c=12;if("move"===e.mode){let c=o.left+s,h=o.top+a;const p=t.ctrlKey||t.metaKey;if(this.grid>0&&!p){const t=this.grid;c=Math.round(c/t)*t,h=Math.round(h/t)*t,this._guides={x:[],y:[]}}else if(p)this._guides={x:[],y:[]};else{const t=[0,r/2,r],s=[0,l/2,l],a=new Set([e.index,...e.others.map(t=>t.index)]);this.rects.forEach((e,i)=>{!a.has(i)&&e.width&&(t.push(e.left,e.left+e.width/2,e.left+e.width),s.push(e.top,e.top+e.height/2,e.top+e.height))});const n=function(t,e,i,s){const a=(t,e)=>{let i,a=0,o=s+1;for(const s of t)for(const t of e){const e=Math.abs(t-s);e<o&&(o=e,a=t-s,i=t)}return o<=s?{delta:a,guide:i}:{delta:0,guide:void 0}},o=a([t.left,t.left+t.width/2,t.left+t.width],e),n=a([t.top,t.top+t.height/2,t.top+t.height],i);return{left:t.left+o.delta,top:t.top+n.delta,guidesX:void 0===o.guide?[]:[o.guide],guidesY:void 0===n.guide?[]:[n.guide]}}({left:c,top:h,width:o.width,height:o.height},t,s,6/i);c=n.left,h=n.top,this._guides={x:n.guidesX,y:n.guidesY}}d.x=Ft(c,r,n.x),d.y=Ft(h,l,n.y),this._readout={left:c,top:h+o.height,text:`x ${Math.round(c)}  y ${Math.round(h)} px`};const u=c-o.left,g=h-o.top,f=e.others.map(t=>({index:t.index,patch:this._strip(t.index,{x:Ft(t.rect.left+u,r,t.layer.x),y:Ft(t.rect.top+g,l,t.layer.y)})}));return void this._emit("lc-patch",{index:e.index,patch:d,commit:!1,more:f})}if("rotate"===e.mode){const e=this.renderRoot.querySelector(".overlay").getBoundingClientRect(),s=e.left+(o.left+o.width/2)*i,a=e.top+(o.top+o.height/2)*i;d.rotation=function(t,e,i,s,a){let o=180*Math.atan2(s-e,i-t)/Math.PI+90;return o>180&&(o-=360),a&&(o=Math.round(o/a)*a),Math.round(o)}(s,a,t.clientX,t.clientY,t.shiftKey?15:void 0),this._readout={left:o.left,top:o.top+o.height,text:`${Math.round(Number(d.rotation))}°`}}else{let{left:i,top:h,width:p,height:u}=o;const g=Number(n.rotation??0)*Math.PI/180,f=Math.cos(g),m=Math.sin(g),v=g?s*f+a*m:s,y=g?-s*m+a*f:a;if(e.mode.includes("e")&&(p=Math.max(c,o.width+v)),e.mode.includes("s")&&(u=Math.max(c,o.height+y)),e.mode.includes("w")&&(p=Math.max(c,o.width-v),i=o.left+o.width-p),e.mode.includes("n")&&(u=Math.max(c,o.height-y),h=o.top+o.height-u),t.altKey&&(e.mode.includes("e")&&(p=Math.max(c,o.width+2*v)),e.mode.includes("w")&&(p=Math.max(c,o.width-2*v)),e.mode.includes("s")&&(u=Math.max(c,o.height+2*y)),e.mode.includes("n")&&(u=Math.max(c,o.height-2*y))),this.grid>0&&!t.ctrlKey&&!t.metaKey&&!t.altKey&&!t.shiftKey&&!g){const t=this.grid,s=e=>Math.round(e/t)*t;if(e.mode.includes("e")&&(p=Math.max(c,s(i+p)-i)),e.mode.includes("s")&&(u=Math.max(c,s(h+u)-h)),e.mode.includes("w")){const t=o.left+o.width;i=s(i),p=Math.max(c,t-i)}if(e.mode.includes("n")){const t=o.top+o.height;h=s(h),u=Math.max(c,t-h)}}if(t.shiftKey&&2===e.mode.length&&o.height>0){const t=o.width/o.height;p/u>t?p=u*t:u=p/t,e.mode.includes("w")&&(i=o.left+o.width-p),e.mode.includes("n")&&(h=o.top+o.height-u)}if(t.altKey&&(i=o.left+(o.width-p)/2,h=o.top+(o.height-u)/2),g){const t=i+p/2-(o.left+o.width/2),e=h+u/2-(o.top+o.height/2);i=o.left+o.width/2+t*f-e*m-p/2,h=o.top+o.height/2+t*m+e*f-u/2}if(this._readout={left:i,top:h+u,text:`${Math.round(p)} × ${Math.round(u)} px`},i!==o.left&&(d.x=Ft(i,r,n.x)),h!==o.top&&(d.y=Ft(h,l,n.y)),p!==o.width&&(d.width=Ft(p,r,n.width??"100%")),u!==o.height){const t=Dt(n.height,"auto");d.height=Ft(u,l,n.height,"auto"===t?"px":t)}}this._emit("lc-patch",{index:e.index,patch:d,commit:!1})},this._up=t=>{if(this._op&&t.pointerId===this._op.id){const t=this._op;return this._op=void 0,this._readout=void 0,void t.end()}const e=this._drag;e&&t.pointerId===e.pointerId&&(this._drag=void 0,this._guides={x:[],y:[]},this._readout=void 0,this._emit("lc-patch",{index:e.index,patch:{},commit:!0,more:e.others.map(t=>({index:t.index,patch:{}}))}))},this._key=t=>{const e=this.selected,i=this.layers[e];if(!i||i.locked)return;const s=t.shiftKey?10:1,a=(t,e)=>{if("px"===Dt(t))return`${Math.round(parseFloat(String(t))+e)}px`;const i="number"==typeof t?t:parseFloat(String(t??0))||0,s=Number((i+e).toFixed(1));return"string"==typeof t?`${s}%`:s},o={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[t.key];if(!o)return;t.preventDefault(),t.stopPropagation();const n=t=>o[0]?{x:a(t.x,o[0]*s)}:{y:a(t.y,o[1]*s)},r=this.multi.filter(t=>t!==e&&this.layers[t]&&!this.layers[t].locked).map(t=>({index:t,patch:this._strip(t,n(this.layers[t]))}));this._emit("lc-patch",{index:e,patch:n(i),commit:!0,more:r})}}_emit(t,e){if("lc-patch"===t){const t=e,i=this.layers[t.index]?._bound;if(i?.length){const s={...t.patch};for(const t of i)delete s[t];e={...t,patch:s}}}this.dispatchEvent(new CustomEvent(t,{detail:e,bubbles:!0,composed:!0}))}_select(t){t!==this.selected&&(this.selected=t,this._emit("lc-select",t))}_setMulti(t){const e=t.length>1?[...new Set(t)].sort((t,e)=>t-e):[];JSON.stringify(e)!==JSON.stringify(this.multi)&&(this.multi=e,this._emit("lc-multi",e))}_start(t,e,i){if(t.stopPropagation(),t.preventDefault(),"move"===i&&(t.shiftKey||t.ctrlKey||t.metaKey)){const t=this.multi.length?this.multi:this.selected>=0?[this.selected]:[],i=t.includes(e)?t.filter(t=>t!==e):[...t,e];return this._setMulti(i),void this._select(i.includes(e)?e:i[i.length-1]??-1)}if("move"===i&&!this.multi.includes(e)){const i=this.layers[e]?.group;this._setMulti(i&&!t.altKey?this.layers.flatMap((t,e)=>t.group===i?[e]:[]):[])}this._select(e),this.renderRoot.querySelector(".overlay")?.focus();const s=this.layers[e];if(!s||s.locked)return;this.renderRoot.querySelector(".overlay").setPointerCapture(t.pointerId);const a="move"===i?this.multi.filter(t=>t!==e&&this.layers[t]&&!this.layers[t].locked&&this.rects[t]?.width).map(t=>({index:t,rect:{...this.rects[t]},layer:{...this.layers[t]}})):[];this._drag={index:e,mode:i,startX:t.clientX,startY:t.clientY,rect:{...this.rects[e]},layer:{...s},pointerId:t.pointerId,others:a}}_strip(t,e){const i=this.layers[t]?._bound;if(!i?.length)return e;const s={...e};for(const t of i)delete s[t];return s}_local(t,e){const i=this.scale||1,s=this.renderRoot.querySelector(".overlay").getBoundingClientRect(),a=this.rects[e],o=(t.clientX-s.left)/i-(a.left+a.width/2),n=(t.clientY-s.top)/i-(a.top+a.height/2),r=Number(this.layers[e]?.rotation??0)*Math.PI/180,l=Math.cos(r),d=Math.sin(r);return[o*l+n*d,-o*d+n*l]}_beginOp(t,e,i,s){t.stopPropagation(),t.preventDefault();this.renderRoot.querySelector(".overlay").setPointerCapture(t.pointerId),this._op={id:t.pointerId,move:t=>{const s=i(this._local(t,e),t);s&&this._emit("lc-patch",{index:e,patch:s,commit:!1})},end:()=>{const t=s?.()??{};this._emit("lc-patch",{index:e,patch:t,commit:!0})}}}_skewTan(t){const e=t=>Math.tan((Number(t)||0)*Math.PI/180);return[e(t.skew_x),e(t.skew_y)]}_renderTransform(t,e,i){const s=i.width,a=i.height,o=(e.warp??[]).map(t=>Number(t)||0),[n,r]=this._skewTan(e),l=(t,e)=>[t+n*e+s/2,r*t+e+a/2],d=[[-s/2,-a/2],[s/2,-a/2],[s/2,a/2],[-s/2,a/2]].map(([t,e],i)=>l(t+(o[2*i]??0)/100*s,e+(o[2*i+1]??0)/100*a)),c=[["n",0,-a/2],["e",s/2,0],["s",0,a/2],["w",-s/2,0]],h=(e,l)=>{const d=this._local(e,t),c=[...Array(8)].map((t,e)=>o[e]??0),h=1-n*r||1;this._beginOp(e,t,([t,e])=>{const o=t-d[0],p=e-d[1],u=(o-n*p)/h,g=(p-r*o)/h,f=[...c];return f[2*l]=Math.round(10*(c[2*l]+u/s*100))/10,f[2*l+1]=Math.round(10*(c[2*l+1]+g/a*100))/10,this._readout={left:i.left,top:i.top+i.height,text:"Perspective: drag corners · Enter to finish"},{warp:f}})},p=(o,l)=>{const d=this._local(o,t);this._beginOp(o,t,([t,o],c)=>{const h=t-d[0],p=o-d[1],u=t=>{let e=180*Math.atan(t)/Math.PI;return c.shiftKey&&(e=15*Math.round(e/15)),Math.max(-70,Math.min(70,Math.round(10*e)/10))};let g;return g="n"===l?{skew_x:u(n-h/(a/2))}:"s"===l?{skew_x:u(n+h/(a/2))}:"e"===l?{skew_y:u(r+p/(s/2))}:{skew_y:u(r-p/(s/2))},this._readout={left:i.left,top:i.top+i.height,text:`Slant ${g.skew_x??e.skew_x??0}° × ${g.skew_y??e.skew_y??0}°`},g})};return W`<svg class="tx-outline" width=${s} height=${a}><polygon points=${d.map(t=>t.join(",")).join(" ")}></polygon></svg>
+      ${d.map(([t,e],i)=>W`<span class="txh corner" style="left:${t}px;top:${e}px" title="Drag for perspective" @pointerdown=${t=>h(t,i)}></span>`)}
+      ${c.map(([t,e,i])=>{const[s,a]=l(e,i);return W`<span class="txh slant ${t}" style="left:${s}px;top:${a}px" title="Drag to slant" @pointerdown=${e=>p(e,t)}></span>`})}`}_renderCrop(t,e,i){const s={top:0,right:0,bottom:0,left:0,...e.crop??{}},a=i.width,o=i.height,n=(e,n)=>{const r=this._local(e,t),l={...s};this._beginOp(e,t,([t,e])=>{const s=(t-r[0])/a*100,d=(e-r[1])/o*100,c={...l},h=(t,e)=>Math.round(10*Math.max(0,Math.min(e,t)))/10;return"top"===n&&(c.top=h(l.top+d,99-l.bottom)),"bottom"===n&&(c.bottom=h(l.bottom-d,99-l.top)),"left"===n&&(c.left=h(l.left+s,99-l.right)),"right"===n&&(c.right=h(l.right-s,99-l.left)),this._readout={left:i.left,top:i.top+i.height,text:`Crop ${c.top}% ${c.right}% ${c.bottom}% ${c.left}%`},{crop:c}})},r=s.left/100*a,l=s.top/100*o,d=a-s.right/100*a,c=o-s.bottom/100*o;return W`<div class="dim" style="left:0;top:0;width:${a}px;height:${l}px"></div>
+      <div class="dim" style="left:0;top:${c}px;width:${a}px;height:${o-c}px"></div>
+      <div class="dim" style="left:0;top:${l}px;width:${r}px;height:${c-l}px"></div>
+      <div class="dim" style="left:${d}px;top:${l}px;width:${a-d}px;height:${c-l}px"></div>
+      <div class="crop-frame" style="left:${r}px;top:${l}px;width:${d-r}px;height:${c-l}px"></div>
+      <span class="croph h" style="left:${(r+d)/2}px;top:${l}px" @pointerdown=${t=>n(t,"top")}></span>
+      <span class="croph h" style="left:${(r+d)/2}px;top:${c}px" @pointerdown=${t=>n(t,"bottom")}></span>
+      <span class="croph v" style="left:${r}px;top:${(l+c)/2}px" @pointerdown=${t=>n(t,"left")}></span>
+      <span class="croph v" style="left:${d}px;top:${(l+c)/2}px" @pointerdown=${t=>n(t,"right")}></span>`}_renderGradient(t,e,i){const s=this.gradEdit.key,a="shape"===s?e.shape?.gradient:e.background_gradient;if(!a||(a.colors??[]).length<1||"conic"===a.type)return q;const o=i.width,n=i.height,r="radial"===a.type,l=Number(a.angle??180)*Math.PI/180;let d,c,h,p;if(r)d=0,c=0,h=Math.sqrt(o*o+n*n)/2,p=0;else{const t=Math.abs(o*Math.sin(l))+Math.abs(n*Math.cos(l));h=Math.sin(l)*t/2,p=-Math.cos(l)*t/2,d=-h,c=-p}const u=a.colors.length,g=a.colors.map((t,e)=>"number"==typeof a.stops?.[e]?a.stops[e]:u>1?e/(u-1)*100:0),f=t=>[d+(h-d)*t/100+o/2,c+(p-c)*t/100+n/2],m=t=>"shape"===s?{shape:{...e.shape,gradient:t}}:{background_gradient:t},v=([t,e])=>{const i=h-d,s=p-c,a=((t-d)*i+(e-c)*s)/(i*i+s*s||1),o=Math.abs((t-d)*s-(e-c)*i)/Math.sqrt(i*i+s*s||1);return{pos:Math.round(10*Math.max(0,Math.min(100,100*a)))/10,dist:o}},y=(e,s)=>{this._beginOp(e,t,([t,e],o)=>{const n="end"===s?t:-t,r="end"===s?e:-e;let l=(180*Math.atan2(n,-r)/Math.PI+360)%360;return l=o.shiftKey?15*Math.round(l/15):Math.round(l),this._readout={left:i.left,top:i.top+i.height,text:`Angle ${l}°`},m({...a,angle:l})})},_=(e,s,o,n)=>{let r={colors:o,stops:n};const l=40/(this.scale||1);this._beginOp(e,t,t=>{const{pos:e,dist:o}=v(t),n=[...r.stops];return n[s]=e,r={colors:r.colors,stops:n},this._removing=o>l&&r.colors.length>2?s:-1,this._readout={left:i.left,top:i.top+i.height,text:this._removing>=0?"Let go to remove this colour":`${e}%`},m({...a,colors:r.colors,stops:n})},()=>{let t=r.colors,e=r.stops;this._removing===s&&(t=t.filter((t,e)=>e!==s),e=e.filter((t,e)=>e!==s)),this._removing=-1;const i=t.map((t,e)=>e).sort((t,i)=>e[t]-e[i]);return m({...a,colors:i.map(e=>t[e]),stops:i.map(t=>e[t])})})},[b,$]=f(0),[x,w]=f(100),k=Math.hypot(x-b,w-$)||1,S=18/(this.scale||1),E=(x-b)/k,M=(w-$)/k;return W`<svg class="grad-line" width=${o} height=${n}>
+        <line x1=${b} y1=${$} x2=${x} y2=${w} class="shadow"></line>
+        <line x1=${b} y1=${$} x2=${x} y2=${w}></line>
+        <line x1=${b} y1=${$} x2=${x} y2=${w} class="hit" @pointerdown=${e=>{const{pos:i}=v(this._local(e,t));let s=0;g.forEach((t,e)=>{Math.abs(t-i)<Math.abs(g[s]-i)&&(s=e)});const o=[...a.colors,a.colors[s]],n=[...g,i];_(e,o.length-1,o,n),this._emit("lc-patch",{index:t,patch:m({...a,colors:o,stops:n}),commit:!1})}}><title>Click to add a colour</title></line>
+      </svg>
+      ${r?q:W`<span class="gend" title="Drag to turn the gradient" style="left:${b-E*S}px;top:${$-M*S}px" @pointerdown=${t=>y(t,"start")}></span>
+        <span class="gend" title="Drag to turn the gradient" style="left:${x+E*S}px;top:${w+M*S}px" @pointerdown=${t=>y(t,"end")}></span>`}
+      ${a.colors.map((t,e)=>{const[i,s]=f(g[e]);return W`<span class="gstop ${this._removing===e?"removing":""}" title="Drag along the line; drag away to remove"
+          style="left:${i}px;top:${s}px;background:${t}" @pointerdown=${t=>_(t,e,[...a.colors],[...g])}></span>`})}`}_renderRulers(){const t=this.scale||1,e=[10,25,50,100,200,250,500].find(e=>e*t>=45)??1e3,i=[];for(let t=0;t<=this.W;t+=e)i.push(t);const s=[];for(let t=0;t<=this.H;t+=e)s.push(t);const a=this.rects[this.selected];return W`<div class="ruler top">
+        ${i.map(t=>W`<span class="tick" style="left:${t}px"><i>${t}</i></span>`)}
+        ${a?W`<span class="mark" style="left:${a.left}px;width:${a.width}px"></span>`:q}
       </div>
       <div class="ruler left">
-        ${s.map(t=>F`<span class="tick" style="top:${t}px"><i>${t}</i></span>`)}
-        ${o?F`<span class="mark" style="top:${o.top}px;height:${o.height}px"></span>`:K}
-      </div>`}render(){const t=1/(this.scale||1);return F`<div
+        ${s.map(t=>W`<span class="tick" style="top:${t}px"><i>${t}</i></span>`)}
+        ${a?W`<span class="mark" style="top:${a.top}px;height:${a.height}px"></span>`:q}
+      </div>`}render(){const t=1/(this.scale||1);return W`<div
       class="overlay"
       tabindex="0"
       style="width:${this.W}px;height:${this.H}px;--inv:${t}"
@@ -1060,23 +1667,30 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
       @pointerup=${this._up}
       @pointercancel=${this._up}
       @keydown=${this._key}
-      @pointerdown=${()=>{this._setMulti([]),this._select(-1)}}
+      @pointerdown=${t=>{2!==t.button&&(this._setMulti([]),this._select(-1))}}
+      @contextmenu=${t=>{t.preventDefault(),this._emit("lc-context",{index:-1,x:t.clientX,y:t.clientY})}}
     >
-      ${this.layers.map((t,e)=>{const i=this.rects[e];if(!i||!i.width)return K;const s=e===this.selected;return F`<div
+      ${this.layers.map((t,e)=>{const i=this.rects[e];if(!i||!i.width)return q;const s=e===this.selected;return W`<div
           class="box ${s?"selected":""} ${this.multi.includes(e)?"multi":""} ${t.locked?"locked":""}"
           style="left:${i.left}px;top:${i.top}px;width:${i.width}px;height:${i.height}px;z-index:${e+1};transform:rotate(${Number(t.rotation??0)}deg)"
-          title=${t.name??t.card?.type??t.shape?.type}
-          @pointerdown=${t=>this._start(t,e,"move")}
+          title=${t.name??t.card?.type??t.shape?.type??(t.text?"Text":t.adjust?"Adjustment":"Layer")}
+          @pointerdown=${t=>2!==t.button&&this._start(t,e,"move")}
+          @contextmenu=${t=>{t.preventDefault(),t.stopPropagation(),this.multi.includes(e)||(this._setMulti([]),this._select(e)),this._emit("lc-context",{index:e,x:t.clientX,y:t.clientY})}}
         >
-          ${s&&!t.locked?F`${pe.map(t=>F`<span class="handle ${t}" @pointerdown=${i=>this._start(i,e,t)}></span>`)}${t._bound?.includes("rotation")?K:F`<span class="rotate" @pointerdown=${t=>this._start(t,e,"rotate")}></span>`}`:K}
-          ${s?F`<span class="tag">${t.name??t.card?.type??t.shape?.type}</span>`:K}
+          ${t.share?W`<button class="gear" title="Shared space options" @pointerdown=${t=>t.stopPropagation()}
+                @click=${t=>{t.stopPropagation(),this._emit("lc-share",e)}}>⚙</button>`:q}
+          ${s&&!t.locked&&"transform"===this.mode?this._renderTransform(e,t,i):q}
+          ${s&&!t.locked&&"crop"===this.mode?this._renderCrop(e,t,i):q}
+          ${s&&!t.locked&&"move"===this.mode&&this.gradEdit?.index===e?this._renderGradient(e,t,i):q}
+          ${s&&!t.locked&&"move"===this.mode?W`${De.map(t=>W`<span class="handle ${t}" @pointerdown=${i=>this._start(i,e,t)}></span>`)}${t._bound?.includes("rotation")?q:W`<span class="rotate" @pointerdown=${t=>this._start(t,e,"rotate")}></span>`}`:q}
+          ${s?W`<span class="tag">${t.name??t.card?.type??t.shape?.type}</span>`:q}
         </div>`})}
-      ${this.grid>0?F`<div class="grid" style="background-size:${this.grid}px ${this.grid}px"></div>`:K}
-      ${this.rulers?this._renderRulers():K}
-      ${this._readout?F`<div class="readout" style="left:${this._readout.left}px;top:${this._readout.top}px">${this._readout.text}</div>`:K}
-      ${this._guides.x.map(t=>F`<div class="guide v" style="left:${t}px"></div>`)}
-      ${this._guides.y.map(t=>F`<div class="guide h" style="top:${t}px"></div>`)}
-    </div>`}}ue.properties={layers:{attribute:!1},rects:{attribute:!1},W:{type:Number},H:{type:Number},scale:{type:Number},selected:{type:Number},multi:{attribute:!1},grid:{type:Number},rulers:{type:Boolean},_readout:{state:!0},_guides:{state:!0}},ue.styles=a`
+      ${this.grid>0?W`<div class="grid" style="background-size:${this.grid}px ${this.grid}px"></div>`:q}
+      ${this.rulers?this._renderRulers():q}
+      ${this._readout?W`<div class="readout" style="left:${this._readout.left}px;top:${this._readout.top}px">${this._readout.text}</div>`:q}
+      ${this._guides.x.map(t=>W`<div class="guide v" style="left:${t}px"></div>`)}
+      ${this._guides.y.map(t=>W`<div class="guide h" style="top:${t}px"></div>`)}
+    </div>`}}je.properties={layers:{attribute:!1},rects:{attribute:!1},W:{type:Number},H:{type:Number},scale:{type:Number},selected:{type:Number},multi:{attribute:!1},grid:{type:Number},rulers:{type:Boolean},mode:{},gradEdit:{attribute:!1},_removing:{state:!0},_readout:{state:!0},_guides:{state:!0}},je.styles=o`
     :host {
       position: absolute;
       left: 0;
@@ -1244,6 +1858,129 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
       transform-origin: 0 100%;
       font-family: var(--ha-font-family-body, sans-serif);
     }
+    .gear {
+      position: absolute;
+      right: 4px;
+      top: 4px;
+      z-index: 3;
+      scale: var(--inv, 1);
+      transform-origin: 100% 0;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: none;
+      background: var(--lc-accent);
+      color: #fff;
+      font-size: 15px;
+      line-height: 26px;
+      padding: 0;
+      cursor: pointer;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+    }
+    .tx-outline,
+    .grad-line {
+      position: absolute;
+      left: 0;
+      top: 0;
+      overflow: visible;
+      pointer-events: none;
+    }
+    .tx-outline polygon {
+      fill: none;
+      stroke: var(--lc-accent);
+      stroke-width: calc(1.5px * var(--inv, 1));
+      stroke-dasharray: calc(5px * var(--inv, 1));
+    }
+    .txh,
+    .croph,
+    .gend,
+    .gstop {
+      position: absolute;
+      box-sizing: border-box;
+      translate: -50% -50%;
+      scale: var(--inv, 1);
+      z-index: 2;
+    }
+    .txh {
+      width: 12px;
+      height: 12px;
+      background: #fff;
+      border: 2px solid var(--lc-accent);
+    }
+    .txh.corner {
+      cursor: crosshair;
+    }
+    .txh.slant {
+      border-radius: 50%;
+      background: var(--lc-accent);
+    }
+    .txh.slant.n,
+    .txh.slant.s {
+      cursor: ew-resize;
+    }
+    .txh.slant.e,
+    .txh.slant.w {
+      cursor: ns-resize;
+    }
+    .dim {
+      position: absolute;
+      background: rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+    }
+    .crop-frame {
+      position: absolute;
+      box-sizing: border-box;
+      border: calc(1.5px * var(--inv, 1)) dashed #fff;
+      outline: calc(1px * var(--inv, 1)) solid rgba(0, 0, 0, 0.5);
+      pointer-events: none;
+    }
+    .croph {
+      background: #fff;
+      border: 1px solid #000;
+    }
+    .croph.h {
+      width: 28px;
+      height: 6px;
+      cursor: ns-resize;
+    }
+    .croph.v {
+      width: 6px;
+      height: 28px;
+      cursor: ew-resize;
+    }
+    .grad-line line {
+      stroke: #fff;
+      stroke-width: calc(2px * var(--inv, 1));
+    }
+    .grad-line line.shadow {
+      stroke: rgba(0, 0, 0, 0.6);
+      stroke-width: calc(4px * var(--inv, 1));
+    }
+    .grad-line line.hit {
+      stroke: transparent;
+      stroke-width: calc(14px * var(--inv, 1));
+      pointer-events: stroke;
+      cursor: copy;
+    }
+    .gend {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid #fff;
+      background: rgba(0, 0, 0, 0.5);
+      cursor: grab;
+    }
+    .gstop {
+      width: 16px;
+      height: 16px;
+      border-radius: 3px;
+      border: 2px solid #fff;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+      cursor: ew-resize;
+    }
+    .gstop.removing {
+      opacity: 0.35;
+    }
     .guide {
       position: absolute;
       background: #ff4081;
@@ -1251,20 +1988,43 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
     }
     .guide.v { top: 0; bottom: 0; width: calc(1px * var(--inv, 1)); }
     .guide.h { left: 0; right: 0; height: calc(1px * var(--inv, 1)); }
-  `,customElements.get("layer-card-overlay")||customElements.define("layer-card-overlay",ue);const ge="0.19.0";function fe(t){if(!t||"object"!=typeof t)throw new Error("Invalid configuration");const e=t;if(!Array.isArray(e.layers))throw new Error("layer-card needs a `layers` list");return e.layers.forEach((t,e)=>{if(!t||"object"!=typeof t)throw new Error(`Layer ${e+1} is not an object`);if(t.shape){if("object"!=typeof t.shape||!t.shape.type)throw new Error(`Layer ${e+1}: \`shape\` needs a \`type\``)}else if(!t.card||"object"!=typeof t.card||!t.card.type)throw new Error(`Layer ${e+1}${t.name?` (${t.name})`:""} needs a \`card\` with a \`type\`, or a \`shape\``);if(t.overrides&&!Array.isArray(t.overrides))throw new Error(`Layer ${e+1}: \`overrides\` must be a list`);if(t.visibility&&!Array.isArray(t.visibility))throw new Error(`Layer ${e+1}: \`visibility\` must be a list`)}),Qt(e.aspect_ratio),Zt(e.height),e}let me=0;class ve extends dt{constructor(){super(...arguments),this.preview=!1,this.expanded=!1,this._views=[],this._viewKey="",this._slots=[],this._media=[],this._matcher=t=>window.matchMedia(t).matches,this._editing=!1,this._inEditor=!1,this._selected=-1,this._multi=[],this._rects=[],this._scale=1,this._canvasH=0,this._layoutW=0,this._offsetX=0,this._expandBaseW=0,this._offsetY=0,this._zoom=0,this._panX=0,this._panY=0,this._fit=1,this._fxPrefix="lc-fx"+ ++me,this._configJson="",this._onBusSelect=t=>{this._editing&&(this._selected=t.detail)},this._onBusMulti=t=>{this._editing&&(this._multi=t.detail??[])},this._onOverlayMulti=t=>{t.stopPropagation();const e=t.detail;this._multi=e,Pt().multi=e,Ot("multi",e)},this._onBusState=()=>{if(this.expanded){const t=Pt();if(0===t.active)return void Ft?.close();if(t.configJson&&t.configJson!==this._configJson)try{this.setConfig(JSON.parse(t.configJson))}catch{}}this._checkEditing(),this._editing&&(this._measureEdit(),this.requestUpdate())},this._layout=()=>{const t=this._config;if(!t)return;const e=this.clientWidth;let i=0,s=1,o=0,a=0;if(this.expanded){const r=this.clientHeight||this._availHeight(),n=48,l=!!(t.design&&t.design.width>0&&t.design.height>0);i=l?t.design.width:this._wantedWidth()||this._expandBaseW||Pt().canvas.width||e-2*n,this._expandBaseW||(this._expandBaseW=i);const d=l?t.design.height:this._canvasH;let c=Math.min((e-2*n)/i,d>0?(r-2*n)/d:1/0);(!isFinite(c)||c<=0)&&(c=1),this._fit=c,s=this._zoom>0?this._zoom:c,o=(e-i*s)/2+this._panX,a=(r-d*s)/2+this._panY}else if(t.design&&t.design.width>0&&t.design.height>0)i=t.design.width,s=function(t,e,i,s="width"){if(t.width<=0||t.height<=0||e<=0)return 1;const o=e/t.width;return"screen"===s&&i>0?Math.min(o,i/t.height):o}(t.design,e,this._availHeight(),t.fit??"width"),o=Math.max(0,(e-t.design.width*s)/2);else if(this._inEditor){const t=this._wantedWidth();t&&e&&(i=t,s=Math.min(1,e/t))}i!==this._layoutW&&(this._layoutW=i),Math.abs(s-this._scale)>5e-4&&(this._scale=s),Math.abs(o-this._offsetX)>.5&&(this._offsetX=o),Math.abs(a-this._offsetY)>.5&&(this._offsetY=a),this.expanded&&Math.abs(s-this._lastZoomSent)>5e-4&&(this._lastZoomSent=s,this.dispatchEvent(new CustomEvent("lc-zoom",{detail:{scale:s,fit:0===this._zoom}})));const r=this.renderRoot?.querySelector(".canvas");r&&r.clientHeight!==this._canvasH&&(this._canvasH=r.clientHeight)},this._lastZoomSent=0,this._onOverlayPatch=t=>{t.stopPropagation();const e=t.detail;if(!this._config)return;const i=[{index:e.index,patch:e.patch},...e.more??[]].filter(t=>Object.keys(t.patch).length&&this._config.layers[t.index]);if(i.length){const t=[...this._config.layers];for(const e of i)t[e.index]={...t[e.index],...e.patch};this._config={...this._config,layers:t},this._configJson=JSON.stringify(this._config),Pt().configJson=this._configJson,this._recompute(!0)}Ot("patch",e)},this._onOverlaySelect=t=>{t.stopPropagation();const e=t.detail;this._selected=e,Pt().selected=e,Ot("select",e)},this._size={w:0,h:0},this._editMode=!1,this._checkEditMode=()=>{const t=!this.preview&&new URLSearchParams(window.location.search).has("edit");t!==this._editMode&&(this._editMode=t)},this._scaleRo=new ResizeObserver(t=>{for(const e of t){const t=e.target,i=t.firstElementChild,s=Number(t.dataset.bw),o=Number(t.dataset.bh);i&&s&&o&&(i.style.transform=`scale(${t.clientWidth/s}, ${t.clientHeight/o})`)}})}static getConfigElement(){return document.createElement("layer-card-editor")}static getStubConfig(){return{aspect_ratio:"16:9",layers:[{name:"Background",card:{type:"markdown",content:" "},x:0,y:0,width:100,height:100},{name:"Clock",card:{type:"clock"},x:5,y:10,width:40,height:"auto",background:"transparent",shadow:{x:0,y:4,blur:12,color:"rgba(0,0,0,0.4)"}}]}}setConfig(t){const e=fe(t);this._config=e,this._configJson=JSON.stringify(e),this._deps=this._collectDeps(e),this._checkEditing(),this._syncSlots(),this._listenMedia(),this._recompute(!0)}set hass(t){const e=this._hass;this._hass=t,this._inEditor&&!this.expanded&&Ft?.open&&function(t){t&&(jt&&(jt.hass=t),It&&(It.hass=t))}(t),this._slots.forEach((e,i)=>{e.el&&!1!==this._views[i]?.visible&&(e.el.hass=t)}),this._depsChanged(e,t)&&this._recompute(!1)}get configJson(){return this._configJson}_collectDeps(t){const e=new Set;for(const i of t.layers){if(!zt(i.visibility,e))return;for(const t of i.overrides??[]){if(!zt(t.conditions,e))return;for(const i of Object.values(t.set??{}))ie(i)&&e.add(i.entity)}for(const t of te){const s=i[t];ie(s)&&e.add(s.entity)}}return[...e]}_depsChanged(t,e){if(!t||!this._deps||t.user!==e.user)return!0;for(const i of this._deps)if(t.states[i]!==e.states[i])return!0;return!1}get hass(){return this._hass}getCardSize(){const t=this._config?.height;return"string"==typeof t&&t.endsWith("px")?Math.max(1,Math.ceil(parseFloat(t)/50)):6}getGridOptions(){return{columns:12,rows:"auto",min_columns:3}}connectedCallback(){super.connectedCallback(),window.addEventListener("resize",this._layout),this._hostRo||(this._hostRo=new ResizeObserver(()=>this._layout()),this._hostRo.observe(this)),this._checkEditMode(),window.addEventListener("location-changed",this._checkEditMode),window.addEventListener("popstate",this._checkEditMode),this._listenMedia();const t=Pt();this.preview||t.cards.add(this),t.addEventListener("select",this._onBusSelect),t.addEventListener("multi",this._onBusMulti),t.addEventListener("state",this._onBusState),this._checkEditing()}disconnectedCallback(){super.disconnectedCallback(),window.removeEventListener("resize",this._layout),this._hostRo?.disconnect(),this._hostRo=void 0,window.removeEventListener("location-changed",this._checkEditMode),window.removeEventListener("popstate",this._checkEditMode),this._sizeRo?.disconnect(),this._sizeRo=void 0,this._unlistenMedia();const t=Pt();t.cards.delete(this),t.removeEventListener("select",this._onBusSelect),t.removeEventListener("multi",this._onBusMulti),t.removeEventListener("state",this._onBusState),this._stopEditTimer(),this._pageDefs?.remove(),this._pageDefs=void 0}_checkEditing(){const t=Pt(),e=!!this.preview&&t.active>0&&!!this._config&&t.configJson===this._configJson;e!==this._inEditor&&(this._inEditor=e,this._layout());const i=e&&this.expanded;i!==this._editing&&(this._editing=i,i?(this._selected=t.selected,this._multi=t.multi,this._editTimer=window.setInterval(()=>this._measureEdit(),1e3)):this._stopEditTimer(),this._layout())}_stopEditTimer(){this._editTimer&&window.clearInterval(this._editTimer),this._editTimer=void 0}_wantedWidth(){const t=Pt();return"custom"===t.widthMode?Math.max(100,t.customWidth):"auto"===t.widthMode?t.dashWidth:0}_availHeight(){const t=parseFloat(getComputedStyle(this).getPropertyValue("--header-height"))||56;return window.innerHeight-t-16}zoomTo(t,e,i){if(!this.expanded)return;if(t<=0)return this._zoom=0,this._panX=0,this._panY=0,void this._layout();t=Math.min(32,Math.max(.05,t));const s=this._scale||1,o=this.clientWidth,a=this.clientHeight,r=e??o/2,n=i??a/2,l=(r-this._offsetX)/s,d=(n-this._offsetY)/s,c=this._config?.design?.height||this._canvasH;this._zoom=t,this._panX=r-l*t-(o-this._layoutW*t)/2,this._panY=n-d*t-(a-c*t)/2,this._layout()}zoomBy(t,e,i){this.zoomTo((this._scale||1)*t,e,i)}panBy(t,e){this.expanded&&(0===this._zoom&&(this._zoom=this._scale),this._panX+=t,this._panY+=e,this._layout())}get zoom(){return this._scale}get fitZoom(){return this._fit}_measureEdit(){if(!this._editing)return;const t=this.renderRoot?.querySelector(".canvas");if(!t)return;this._layout();const e=(this._config?.layers??[]).map((t,e)=>{const i=this.renderRoot?.querySelector(`.layer[data-layer="${e}"]`);return i&&"none"!==i.style.display?{left:i.offsetLeft,top:i.offsetTop,width:i.offsetWidth,height:i.offsetHeight}:{left:0,top:0,width:0,height:0}});JSON.stringify(e)!==JSON.stringify(this._rects)&&(this._rects=e);const i=Pt(),s={width:t.clientWidth,height:t.clientHeight};JSON.stringify(i.rects)===JSON.stringify(e)&&JSON.stringify(i.canvas)===JSON.stringify(s)||(i.rects=e,i.canvas=s,Ot("measured"))}_overlayLayers(){return(this._config?.layers??[]).map((t,e)=>{const i=te.filter(e=>ie(t[e]));if(!i.length)return t;const s=this._views[e]?.settings??{},o={...t,_bound:i};for(const t of i)o[t]=s[t];return o})}_recompute(t){if(!this._config)return;const e=this._hass??{states:{}};let i;try{i=this._config.layers.map((t,i)=>re(t,i,e,this._matcher,this._fxPrefix))}catch(t){return this._error=t.message,void this.requestUpdate()}this._error=void 0;const s=JSON.stringify(i.map(t=>[t.visible,t.style,t.effects]));(t||s!==this._viewKey)&&(this._viewKey=s,this._hass&&i.forEach((e,i)=>{const s=this._slots[i]?.el;e.visible&&s&&(t||!1===this._views[i]?.visible)&&(s.hass=this._hass)}),this._views=i)}_getHelpers(){return this._helpers||(this._helpers=window.loadCardHelpers?window.loadCardHelpers():Promise.reject(new Error("Home Assistant card helpers are not available"))),this._helpers}_syncSlots(){const t=this._config?.layers??[],e=new Map;for(const t of this._slots){const i=e.get(t.key)??[];i.push(t),e.set(t.key,i)}this._slots=t.map(t=>{if(t.shape)return{key:"shape"};const i=JSON.stringify(t.card),s=e.get(i)?.shift();if(s)return s;const o={key:i};return this._createChild(o,t),o})}async _createChild(t,e){try{const i=(await this._getHelpers()).createCardElement(e.card);this._hass&&(i.hass=this._hass),this.preview&&(i.preview=!0),i.addEventListener("ll-rebuild",i=>{i.stopPropagation(),this._createChild(t,e)},{once:!0}),t.el=i}catch(i){const s=document.createElement("div");s.className="child-error",s.textContent=`Layer "${e.name??e.card?.type}": ${i.message}`,t.el=s}this.requestUpdate()}_listenMedia(){if(this._unlistenMedia(),!this._config||!this.isConnected||"function"!=typeof window.matchMedia)return;const t=new Set;let e=!1;for(const i of this._config.layers){Lt(i.visibility,t),e||=Nt(i.visibility);for(const s of i.overrides??[])Lt(s.conditions,t),e||=Nt(s.conditions)}e&&(this._clockTimer=window.setInterval(()=>this._recompute(!1),3e4));for(const e of t){const t=window.matchMedia(e),i=()=>this._recompute(!1);t.addEventListener("change",i),this._media.push({mql:t,fn:i})}}_unlistenMedia(){for(const{mql:t,fn:e}of this._media)t.removeEventListener("change",e);this._media=[],this._clockTimer&&window.clearInterval(this._clockTimer),this._clockTimer=void 0}_syncPageDefs(){const t=this.isConnected&&this._views.some(t=>t.effects.some(t=>!1!==t.enabled&&bt(t)));if(!t)return this._pageDefs?.remove(),void(this._pageDefs=void 0);this._pageDefs||(this._pageDefs=document.createElementNS("http://www.w3.org/2000/svg","svg"),this._pageDefs.setAttribute("aria-hidden","true"),this._pageDefs.setAttribute("width","0"),this._pageDefs.setAttribute("height","0"),this._pageDefs.style.cssText="position:absolute;width:0;height:0;overflow:hidden",document.body.appendChild(this._pageDefs)),nt(j`${this._views.map((t,e)=>t.effects.map((t,i)=>!1!==t.enabled?$t(t,`${this._fxPrefix}-${e}-${i}`)??K:K))}`,this._pageDefs)}updated(t){if(this.renderRoot?.querySelectorAll(".scale-locked").forEach(t=>this._scaleRo.observe(t)),this._syncPageDefs(),!this._sizeRo){const t=this.renderRoot?.querySelector(".canvas");t&&(this._sizeRo=new ResizeObserver(([t])=>{const e=Math.round(t.contentRect.width),i=Math.round(t.contentRect.height);e===this._size.w&&i===this._size.h||(this._size={w:e,h:i})}),this._sizeRo.observe(t))}if(t.has("preview")){this.preview?Pt().cards.delete(this):this.isConnected&&Pt().cards.add(this);for(const t of this._slots)t.el&&(t.el.preview=this.preview);this._checkEditing()}this._editing?requestAnimationFrame(()=>this._measureEdit()):requestAnimationFrame(()=>this._layout())}render(){if(!this._config)return K;if(this._error)return F`<ha-card><div class="config-error">${this._error}</div></ha-card>`;const t=this._config,e=Qt(t.aspect_ratio),i=Zt(t.height),s=t.design&&t.design.width>0&&t.design.height>0?`height: ${t.design.height}px`:i&&"auto"!==i?`height: ${i}`:`aspect-ratio: ${e??"16 / 9"}`,o=t.background,a="transparent"===o||"none"===o?"--ha-card-background: transparent; --card-background-color: transparent; --ha-card-box-shadow: none; --ha-card-border-width: 0":o&&"default"!==o?`--ha-card-background: ${o}`:"",r=this._layoutW>0,n=this.expanded,l=r?`width:${this._layoutW}px;transform:scale(${this._scale});${n?"":`margin-left:${this._offsetX}px;`}--inv:${1/(this._scale||1)}`:"";let d=r&&this._canvasH?`; height:${Math.ceil(this._canvasH*this._scale)}px`:"";n&&r&&(d+=`; width:${this._layoutW*this._scale}px; position:absolute; left:${this._offsetX}px; top:${this._offsetY}px`);const c=t.design&&t.design.width>0&&t.design.height>0?t.design:void 0;return F`
-      <ha-card style=${a+d} class="${this._editing?"editing":""} ${this._inEditor?"in-editor":""} ${n?"workspace":""}">
-        <div class="scaler ${r?"scaled":""}" style=${l}>
-        <div class="canvas" style=${s}>
-          ${this._views.some(t=>t.effects.some(t=>!1!==t.enabled&&bt(t)))?F`<svg class="defs" width="0" height="0" aria-hidden="true">
-                ${this._views.map((t,e)=>t.effects.map((t,i)=>!1!==t.enabled?$t(t,`${this._fxPrefix}-${e}-${i}`)??K:K))}
-              </svg>`:K}
-          ${this._views.map((e,i)=>{const s=t.layers[i]?.lock_scale,o=t.layers[i]?.shape?Xt(t.layers[i].shape):this._slots[i]?.el??K;return s&&s.width>0&&s.height>0?F`<div class="layer fill scale-locked" data-layer=${i} data-bw=${s.width} data-bh=${s.height}
-                    style=${e.style.replace(/(^|; )height: auto/,"$1height: "+s.height+"px")}
-                  ><div class="scale-box" style="width:${s.width}px;height:${s.height}px">${o}</div></div>`:F`<div class="layer ${e.autoHeight?"auto-height":"fill"}" data-layer=${i} style=${e.style}>${o}</div>`})}
-          ${this._inEditor&&c?F`<div class="frame"><span class="frame-label">${c.width} × ${c.height} px</span></div>`:K}
-          ${this._editMode&&this._size.w?F`<div class="size-label">${this._size.w} × ${this._size.h} px</div>`:K}
+  `,customElements.get("layer-card-overlay")||customElements.define("layer-card-overlay",je);class Fe extends dt{constructor(){super(...arguments),this.url="",this.fit="cover no-repeat",this.position="center",this.under="transparent",this._shown="",this._next="",this._fading=!1,this._loading=""}willUpdate(t){if(!t.has("url")||this.url===this._shown||this.url===this._loading)return;if(!this._shown)return void(this._shown=this.url);const e=this.url;this._loading=e;const i=new Image,s=()=>{this._loading===e&&(this._loading="",this._next=e,this._fading=!1,requestAnimationFrame(()=>requestAnimationFrame(()=>this._fading=!0)),window.setTimeout(()=>{this._next===e&&(this._shown=e,this._next="",this._fading=!1)},1100))};i.onload=s,i.onerror=s,i.src=e}_bg(t){return`background: url("${t.replace(/"/g,"%22")}") ${this.position} / ${this.fit}, ${this.under}`}render(){return W`<div class="pic" style=${this._bg(this._shown)}></div>
+      ${this._next?W`<div class="pic next ${this._fading?"in":""}" style=${this._bg(this._next)}></div>`:""}`}}Fe.properties={url:{},fit:{},position:{},under:{},_shown:{state:!0},_next:{state:!0},_fading:{state:!0}},Fe.styles=o`
+    :host {
+      display: block;
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      border-radius: inherit;
+    }
+    .pic {
+      position: absolute;
+      inset: 0;
+    }
+    .next {
+      opacity: 0;
+      transition: opacity 1s ease;
+    }
+    .next.in {
+      opacity: 1;
+    }
+  `,customElements.get("layer-card-bg")||customElements.define("layer-card-bg",Fe);const He="0.19.0";function Ue(t){if(!t||"object"!=typeof t)throw new Error("Invalid configuration");const e=t;if(!Array.isArray(e.layers))throw new Error("layer-card needs a `layers` list");return e.layers.forEach((t,e)=>{if(!t||"object"!=typeof t)throw new Error(`Layer ${e+1} is not an object`);if(t.shape){if("object"!=typeof t.shape||!t.shape.type)throw new Error(`Layer ${e+1}: \`shape\` needs a \`type\``)}else if(t.folder||t.share||t.adjust||t.text);else if(!t.card||"object"!=typeof t.card||!t.card.type)throw new Error(`Layer ${e+1}${t.name?` (${t.name})`:""} needs a \`card\` with a \`type\`, or a \`shape\``);if(t.overrides&&!Array.isArray(t.overrides))throw new Error(`Layer ${e+1}: \`overrides\` must be a list`);if(t.visibility&&!Array.isArray(t.visibility))throw new Error(`Layer ${e+1}: \`visibility\` must be a list`)}),se(e.aspect_ratio),ie(e.height),e}let We=0;class Ie extends dt{constructor(){super(...arguments),this.preview=!1,this.expanded=!1,this._views=[],this._viewKey="",this._slots=[],this._media=[],this._matcher=t=>window.matchMedia(t).matches,this._editing=!1,this._inEditor=!1,this._selected=-1,this._multi=[],this._rects=[],this._scale=1,this._canvasH=0,this._layoutW=0,this._offsetX=0,this._expandBaseW=0,this._offsetY=0,this._zoom=0,this._panX=0,this._panY=0,this._fit=1,this._fxPrefix="lc-fx"+ ++We,this._configJson="",this._onBusSelect=t=>{this._editing&&(this._selected=t.detail)},this._onBusMulti=t=>{this._editing&&(this._multi=t.detail??[])},this._onOverlayMulti=t=>{t.stopPropagation();const e=t.detail;this._multi=e,Rt().multi=e,Bt("multi",e)},this._onBusState=()=>{if(this.expanded){const t=Rt();if(0===t.active)return void qt?.close();if(t.configJson&&t.configJson!==this._configJson)try{this.setConfig(JSON.parse(t.configJson))}catch{}}this._checkEditing(),this._editing&&(this._measureEdit(),this.requestUpdate())},this._layout=()=>{const t=this._config;if(!t)return;const e=this._design(),i=this.clientWidth;let s=0,a=1,o=0,n=0;if(this.expanded){const t=this.clientHeight||this._availHeight(),r=48,l=!!(e&&e.width>0&&e.height>0);s=l?e.width:this._wantedWidth()||this._expandBaseW||Rt().canvas.width||i-2*r,this._expandBaseW||(this._expandBaseW=s);const d=l?e.height:this._canvasH;let c=Math.min((i-2*r)/s,d>0?(t-2*r)/d:1/0);(!isFinite(c)||c<=0)&&(c=1),this._fit=c,a=this._zoom>0?this._zoom:c,o=(i-s*a)/2+this._panX,n=(t-d*a)/2+this._panY}else if(e&&e.width>0&&e.height>0)s=e.width,a=function(t,e,i,s="width"){if(t.width<=0||t.height<=0||e<=0)return 1;const a=e/t.width;return"screen"===s&&i>0?Math.min(a,i/t.height):a}(e,i,this._availHeight(),t.fit??"width"),o=Math.max(0,(i-e.width*a)/2);else if(this._inEditor){const t=this._wantedWidth();t&&i&&(s=t,a=Math.min(1,i/t))}s!==this._layoutW&&(this._layoutW=s),Math.abs(a-this._scale)>5e-4&&(this._scale=a),Math.abs(o-this._offsetX)>.5&&(this._offsetX=o),Math.abs(n-this._offsetY)>.5&&(this._offsetY=n),this.expanded&&Math.abs(a-this._lastZoomSent)>5e-4&&(this._lastZoomSent=a,this.dispatchEvent(new CustomEvent("lc-zoom",{detail:{scale:a,fit:0===this._zoom}})));const r=this.renderRoot?.querySelector(".canvas");r&&r.clientHeight!==this._canvasH&&(this._canvasH=r.clientHeight)},this._lastZoomSent=0,this._onOverlayPatch=t=>{t.stopPropagation();let e=t.detail;if(!this._config)return;const i=this._layoutId();if(i){const t=this._config.layers;e={...e,patch:Me(t[e.index],e.patch,i),more:e.more?.map(e=>({index:e.index,patch:Me(t[e.index],e.patch,i)}))}}const s=[{index:e.index,patch:e.patch},...e.more??[]].filter(t=>Object.keys(t.patch).length&&this._config.layers[t.index]);if(s.length){const t=[...this._config.layers];for(const e of s)t[e.index]={...t[e.index],...e.patch};this._config={...this._config,layers:t},this._configJson=JSON.stringify(this._config),Rt().configJson=this._configJson,this._recompute(!0)}Bt("patch",e)},this._onOverlaySelect=t=>{t.stopPropagation();const e=t.detail;this._selected=e,Rt().selected=e,Bt("select",e)},this._size={w:0,h:0},this._editMode=!1,this._checkEditMode=()=>{const t=!this.preview&&new URLSearchParams(window.location.search).has("edit");t!==this._editMode&&(this._editMode=t)},this._scaleRo=new ResizeObserver(t=>{for(const e of t){const t=e.target,i=t.firstElementChild,s=Number(t.dataset.bw),a=Number(t.dataset.bh);i&&s&&a&&(i.style.transform=`scale(${t.clientWidth/s}, ${t.clientHeight/a})`)}}),this._sizes=new Map,this._warpRo=new ResizeObserver(t=>{let e=!1;for(const i of t){const t=i.target,s=Number(t.dataset.layer),a=t.offsetWidth,o=t.offsetHeight,n=this._sizes.get(s);n&&n.w===a&&n.h===o||(this._sizes.set(s,{w:a,h:o}),e=!0)}e&&this.requestUpdate()})}static getConfigElement(){return document.createElement("layer-card-editor")}static getStubConfig(){return{aspect_ratio:"16:9",layers:[{name:"Background",card:{type:"markdown",content:" "},x:0,y:0,width:100,height:100},{name:"Clock",card:{type:"clock"},x:5,y:10,width:40,height:"auto",background:"transparent",shadow:{x:0,y:4,blur:12,color:"rgba(0,0,0,0.4)"}}]}}setConfig(t){const e=Ue(t);this._config=e,this._configJson=JSON.stringify(e),this._deps=this._collectDeps(e),this._checkEditing(),this._syncSlots(),this._listenMedia(),this._recompute(!0)}set hass(t){const e=this._hass;this._hass=t,this._inEditor&&!this.expanded&&qt?.open&&function(t){t&&(Kt&&(Kt.hass=t),Yt&&(Yt.hass=t))}(t),this._slots.forEach((e,i)=>{e.el&&!1!==this._views[i]?.visible&&(e.el.hass=t)}),this._depsChanged(e,t)&&this._recompute(!1)}get configJson(){return this._configJson}_collectDeps(t){const e=new Set;for(const i of t.layers){if(!Tt(i.visibility,e))return;for(const t of i.overrides??[]){if(!Tt(t.conditions,e))return;for(const i of Object.values(t.set??{}))ne(i)&&e.add(i.entity)}for(const t of ae){const s=i[t];ne(s)&&e.add(s.entity)}if(ce(i.text?.content,e),!0===i.auto_color)return}return[...e]}_depsChanged(t,e){if(!t||!this._deps||t.user!==e.user)return!0;for(const i of this._deps)if(t.states[i]!==e.states[i])return!0;return!1}get hass(){return this._hass}getCardSize(){const t=this._config?.height;return"string"==typeof t&&t.endsWith("px")?Math.max(1,Math.ceil(parseFloat(t)/50)):6}getGridOptions(){return{columns:12,rows:"auto",min_columns:3}}connectedCallback(){super.connectedCallback(),window.addEventListener("resize",this._layout),this._hostRo||(this._hostRo=new ResizeObserver(()=>this._layout()),this._hostRo.observe(this)),this._checkEditMode(),window.addEventListener("location-changed",this._checkEditMode),window.addEventListener("popstate",this._checkEditMode),this._listenMedia();const t=Rt();this.preview||t.cards.add(this),t.addEventListener("select",this._onBusSelect),t.addEventListener("multi",this._onBusMulti),t.addEventListener("state",this._onBusState),this._checkEditing()}disconnectedCallback(){super.disconnectedCallback(),window.removeEventListener("resize",this._layout),this._hostRo?.disconnect(),this._hostRo=void 0,window.removeEventListener("location-changed",this._checkEditMode),window.removeEventListener("popstate",this._checkEditMode),this._sizeRo?.disconnect(),this._sizeRo=void 0,this._unlistenMedia();const t=Rt();t.cards.delete(this),t.removeEventListener("select",this._onBusSelect),t.removeEventListener("multi",this._onBusMulti),t.removeEventListener("state",this._onBusState),this._stopEditTimer(),this._pageDefs?.remove(),this._pageDefs=void 0}_checkEditing(){const t=Rt(),e=!!this.preview&&t.active>0&&!!this._config&&t.configJson===this._configJson;e!==this._inEditor&&(this._inEditor=e,this._layout());const i=e&&this.expanded;i!==this._editing&&(this._editing=i,i?(this._selected=t.selected,this._multi=t.multi,this._editTimer=window.setInterval(()=>this._measureEdit(),1e3)):this._stopEditTimer(),this._layout())}_stopEditTimer(){this._editTimer&&window.clearInterval(this._editTimer),this._editTimer=void 0}_wantedWidth(){const t=Rt();return"custom"===t.widthMode?Math.max(100,t.customWidth):"auto"===t.widthMode?t.dashWidth:0}_availHeight(){const t=parseFloat(getComputedStyle(this).getPropertyValue("--header-height"))||56;return window.innerHeight-t-16}zoomTo(t,e,i){if(!this.expanded)return;if(t<=0)return this._zoom=0,this._panX=0,this._panY=0,void this._layout();t=Math.min(32,Math.max(.05,t));const s=this._scale||1,a=this.clientWidth,o=this.clientHeight,n=e??a/2,r=i??o/2,l=(n-this._offsetX)/s,d=(r-this._offsetY)/s,c=this._design()?.height||this._canvasH;this._zoom=t,this._panX=n-l*t-(a-this._layoutW*t)/2,this._panY=r-d*t-(o-c*t)/2,this._layout()}zoomBy(t,e,i){this.zoomTo((this._scale||1)*t,e,i)}panBy(t,e){this.expanded&&(0===this._zoom&&(this._zoom=this._scale),this._panX+=t,this._panY+=e,this._layout())}get zoom(){return this._scale}get fitZoom(){return this._fit}_measureEdit(){if(!this._editing)return;const t=this.renderRoot?.querySelector(".canvas");if(!t)return;this._layout();const e=this._config?.layers??[],i=Le(e),s={left:0,top:0,width:0,height:0},a=e.map((a,o)=>{if(a.folder)return s;const n=void 0!==a.parent?i.get(a.parent):void 0;if(void 0!==n&&e[n]?.share&&!a.share)return s;const r=this.renderRoot?.querySelector(`.layer[data-layer="${o}"]`);if(!r||"none"===r.style.display||!r.offsetParent)return s;let l=r.offsetLeft,d=r.offsetTop,c=r.offsetParent;for(;c&&c!==t&&c.classList.contains("layer");)l+=c.offsetLeft,d+=c.offsetTop,c=c.offsetParent;return{left:l,top:d,width:r.offsetWidth,height:r.offsetHeight}});JSON.stringify(a)!==JSON.stringify(this._rects)&&(this._rects=a);const o=Rt(),n={width:t.clientWidth,height:t.clientHeight};JSON.stringify(o.rects)===JSON.stringify(a)&&JSON.stringify(o.canvas)===JSON.stringify(n)||(o.rects=a,o.canvas=n,Bt("measured"))}_overlayLayers(){const t=this._layoutId();return(this._config?.layers??[]).map((e,i)=>{const s=Ce(e,t),a=ae.filter(t=>ne(s[t]));if(!a.length)return s;const o=this._views[i]?.settings??{},n={...s,_bound:a};for(const t of a)n[t]=o[t];return n})}_recompute(t){if(!this._config)return;const e=this._hass??{states:{}};let i;try{const t=this._layoutId(),s=Date.now();i=this._config.layers.map((i,a)=>ke(i,a,e,this._matcher,this._fxPrefix,{layout:t,now:s})),this._config.layers.forEach((a,o)=>{if(!0!==a.auto_color)return;const n=this._autoColor(o,i);n&&(i[o]=ke(a,o,e,this._matcher,this._fxPrefix,{layout:t,now:s,color:n}))})}catch(t){return this._error=t.message,void this.requestUpdate()}this._error=void 0;const s=JSON.stringify(i.map(t=>[t.visible,t.style,t.effects,t.bg,t.text]));(t||s!==this._viewKey)&&(this._viewKey=s,this._hass&&i.forEach((e,i)=>{const s=this._slots[i]?.el;e.visible&&s&&(t||!1===this._views[i]?.visible)&&(s.hass=this._hass)}),this._views=i)}_getHelpers(){return this._helpers||(this._helpers=window.loadCardHelpers?window.loadCardHelpers():Promise.reject(new Error("Home Assistant card helpers are not available"))),this._helpers}_syncSlots(){const t=this._config?.layers??[],e=new Map;for(const t of this._slots){const i=e.get(t.key)??[];i.push(t),e.set(t.key,i)}this._slots=t.map(t=>{if(!t.card)return{key:"none"};const i=JSON.stringify(t.card),s=e.get(i)?.shift();if(s)return s;const a={key:i};return this._createChild(a,t),a})}async _createChild(t,e){try{const i=(await this._getHelpers()).createCardElement(e.card);this._hass&&(i.hass=this._hass),this.preview&&(i.preview=!0),i.addEventListener("ll-rebuild",i=>{i.stopPropagation(),this._createChild(t,e)},{once:!0}),t.el=i}catch(i){const s=document.createElement("div");s.className="child-error",s.textContent=`Layer "${e.name??e.card?.type}": ${i.message}`,t.el=s}this.requestUpdate()}_listenMedia(){if(this._unlistenMedia(),!this._config||!this.isConnected||"function"!=typeof window.matchMedia)return;const t=new Set;let e=!1;for(const i of this._config.layers){Pt(i.visibility,t),e||=Ot(i.visibility);for(const s of i.overrides??[])Pt(s.conditions,t),e||=Ot(s.conditions)}for(const e of this._config.layouts??[])e.media&&t.add(e.media);const i=this._config.layers.some(t=>"turns"===t.share?.arrange),s=this._config.layers.some(t=>Number(t.background_image?.refresh)>0)||Number(this._config.background_image?.refresh)>0;if(i||e||s){let t=0;this._clockTimer=window.setInterval(()=>{t++,i&&this.requestUpdate(),t%30==0&&this._recompute(!1)},1e3)}for(const e of t){const t=window.matchMedia(e),i=()=>{this._recompute(!1),this._layout()};t.addEventListener("change",i),this._media.push({mql:t,fn:i})}}_unlistenMedia(){for(const{mql:t,fn:e}of this._media)t.removeEventListener("change",e);this._media=[],this._clockTimer&&window.clearInterval(this._clockTimer),this._clockTimer=void 0}_syncPageDefs(){const t=this.isConnected&&this._views.some(t=>t.effects.some(t=>!1!==t.enabled&&wt(t)));if(!t)return this._pageDefs?.remove(),void(this._pageDefs=void 0);this._pageDefs||(this._pageDefs=document.createElementNS("http://www.w3.org/2000/svg","svg"),this._pageDefs.setAttribute("aria-hidden","true"),this._pageDefs.setAttribute("width","0"),this._pageDefs.setAttribute("height","0"),this._pageDefs.style.cssText="position:absolute;width:0;height:0;overflow:hidden",document.body.appendChild(this._pageDefs)),rt(I`${this._views.map((t,e)=>t.effects.map((t,i)=>!1!==t.enabled?kt(t,`${this._fxPrefix}-${e}-${i}`)??q:q))}`,this._pageDefs)}updated(t){if(this.renderRoot?.querySelectorAll(".scale-locked").forEach(t=>this._scaleRo.observe(t)),this.renderRoot?.querySelectorAll(".warped").forEach(t=>this._warpRo.observe(t)),this._syncPageDefs(),!this._sizeRo){const t=this.renderRoot?.querySelector(".canvas");t&&(this._sizeRo=new ResizeObserver(([t])=>{const e=Math.round(t.contentRect.width),i=Math.round(t.contentRect.height);e===this._size.w&&i===this._size.h||(this._size={w:e,h:i})}),this._sizeRo.observe(t))}if(t.has("preview")){this.preview?Rt().cards.delete(this):this.isConnected&&Rt().cards.add(this);for(const t of this._slots)t.el&&(t.el.preview=this.preview);this._checkEditing()}this._editing?requestAnimationFrame(()=>this._measureEdit()):requestAnimationFrame(()=>this._layout())}_layoutId(){const t=this._config?.layouts;if(t?.length){if(this.preview&&Rt().active>0)return Rt().layout||void 0;for(const e of t)if(e.media&&this._matcher(e.media))return e.id}}_design(){return this._config?function(t,e){const i=e?t.layouts?.find(t=>t.id===e)?.design:void 0;return i&&i.width>0&&i.height>0?i:t.design}(this._config,this._layoutId()):void 0}_autoColor(t,e){const i=this._config,s=this._design(),a=s?.width||this._size.w||1e3,o=s?.height||this._size.h||600,n=(t,e,i)=>{if("number"==typeof t)return t/100*e;const s=String(t??"");return s.endsWith("px")?parseFloat(s):s.endsWith("%")?parseFloat(s)/100*e:i},r=t=>{const i=e[t].settings;return{x:n(i.x,a,0),y:n(i.y,o,0),w:n(i.width,a,a),h:n(i.height,o,40)}},l=r(t),d=l.x+l.w/2,c=l.y+Math.min(l.h,40)/2,h=Le(i.layers),p=t=>getComputedStyle(this).getPropertyValue(t).trim(),u=()=>this._recompute(!0),g=t=>{const e=(t?.colors??[]).map(ge).filter(t=>!!t&&t[3]>.3);return e.length?e.reduce((t,e)=>t+fe(e),0)/e.length:void 0},f=(t,e,i)=>{if(i?.url)return function(t,e){const i=me.get(t);if("loading"===i)return void ve.get(t)?.add(e);if(void 0!==i)return i;if("undefined"==typeof Image)return null;me.set(t,"loading"),ve.set(t,new Set([e]));const s=()=>{const e=ve.get(t);ve.delete(t),e?.forEach(t=>t())},a=new Image;a.crossOrigin="anonymous",a.onload=()=>{try{const e=document.createElement("canvas");e.width=16,e.height=16;const i=e.getContext("2d");i.drawImage(a,0,0,16,16);const s=i.getImageData(0,0,16,16).data;let o=0;for(let t=0;t<s.length;t+=4)o+=fe([s[t],s[t+1],s[t+2]]);me.set(t,o/(s.length/4))}catch{me.set(t,null)}s()},a.onerror=()=>{me.set(t,null),s()},a.src=t}(i.url,u)??null;if(e)return g(e);if("string"==typeof t&&"default"!==t){if("transparent"===t||"none"===t)return;const e=ge(t);return e&&e[3]>.4?fe(e):void 0}};for(let s=t-1;s>=0;s--){const t=i.layers[s],a=e[s];if(!a?.visible||a.settings.hidden||t.folder||t.adjust||t.text||t.share)continue;const o=void 0!==t.parent?h.get(t.parent):void 0;if(void 0!==o&&i.layers[o]?.share)continue;const n=r(s);if(d<n.x||d>n.x+n.w||c<n.y||c>n.y+n.h)continue;let l;if(t.shape)l=t.shape.gradient?g(t.shape.gradient):fe(ge(t.shape.fill??"#03a9f4")??[3,169,244,1]);else if(l=f(a.settings.background,a.settings.background_gradient,a.settings.background_image),void 0===l&&(void 0===a.settings.background||"default"===a.settings.background)){const t=ge(p("--ha-card-background")||p("--card-background-color")||"#ffffff");l=t?fe(t):void 0}if(null===l)return;if(void 0!==l)return l>.3?"#141414":"#ffffff"}let m=f(i.background,i.background_gradient,i.background_image);if(null!==m){if(void 0===m){const t=ge("transparent"===i.background?p("--primary-background-color")||"#fafafa":p("--ha-card-background")||p("--card-background-color")||"#ffffff");m=t?fe(t):1}return m>.3?"#141414":"#ffffff"}}_fireAction(t,e){const i=this._config?.layers[t];if(!i)return;const s={entity:i.entity??i.card?.entity,tap_action:i.tap_action,hold_action:i.hold_action,double_tap_action:i.double_tap_action};this.dispatchEvent(new CustomEvent("hass-action",{detail:{config:s,action:e},bubbles:!0,composed:!0}))}_tapDown(t,e){const i=this._config.layers[e],s=this._tapState?.i===e?this._tapState:void 0,a={i:e,held:!1,last:s?.last??0,pending:s?.pending};this._tapState=a,i.hold_action&&"none"!==i.hold_action.action&&(a.timer=window.setTimeout(()=>{a.held=!0,this._fireAction(e,"hold")},500)),t.stopPropagation()}_tapUp(t,e){const i=this._tapState;if(t.stopPropagation(),!i||i.i!==e)return;if(i.timer&&window.clearTimeout(i.timer),i.held)return;const s=this._config.layers[e];if(!(s.double_tap_action&&"none"!==s.double_tap_action.action))return void this._fireAction(e,"tap");const a=performance.now();if(i.pending&&a-i.last<250)return window.clearTimeout(i.pending),i.pending=void 0,i.last=0,void this._fireAction(e,"double_tap");i.last=a,i.pending=window.setTimeout(()=>{i.pending=void 0,this._fireAction(e,"tap")},250)}_renderLayer(t,e,i){const s=this._config.layers[t],a=this._views[t];if(!s||!a)return q;let o=a.style;i&&(o+="turns"===i.arrange?"; left: 0; top: 0; width: 100%; height: 100%":"; position: relative; left: auto; top: auto; width: auto; height: auto; flex: 1 1 0; min-width: 0; min-height: 0",i.shown||(o+="; display: none"));const n=a.settings.warp;let r=!1;if(n?.some(t=>Number(t))){r=!0;const e=this._sizes.get(t),i=e?function(t,e,i){if(!t||!e||!i||i.length<8||!i.some(t=>Number(t)))return;const s=i.map(t=>Number(t)||0),a=s[0]/100*t,o=s[1]/100*e,n=t+s[2]/100*t,r=s[3]/100*e,l=t+s[4]/100*t,d=e+s[5]/100*e,c=s[6]/100*t,h=e+s[7]/100*e,p=a-n+l-c,u=o-r+d-h,g=n-l,f=c-l,m=r-d,v=h-d,y=g*v-f*m;if(!y)return;const _=(p*v-f*u)/y,b=(g*u-p*m)/y,$=c-a+b*c,x=r-o+_*r,w=h-o+b*h,k=t=>Number(t.toFixed(8));return`matrix3d(${k((n-a+_*n)/t)}, ${k(x/t)}, 0, ${k(_/t)}, ${k($/e)}, ${k(w/e)}, 0, ${k(b/e)}, 0, 0, 1, 0, ${k(a)}, ${k(o)}, 0, 1)`}(e.w,e.h,n):void 0;i&&(o+=`; transform: ${a.transform} translate(${-e.w/2}px, ${-e.h/2}px) ${i} translate(${e.w/2}px, ${e.h/2}px)`)}const l=e.kids.get(t)??[];if(s.folder)return W`<div class="layer folder" data-layer=${t} style=${o}>${l.map(t=>this._renderLayer(t,e))}</div>`;const d=a.bg?W`<layer-card-bg class="lc-bg" .url=${a.bg.url} .fit=${a.bg.fit} .position=${a.bg.position} .under=${a.bg.under} style="opacity:${a.bg.opacity}"></layer-card-bg>`:q,c=!this._editing&&[s.tap_action,s.hold_action,s.double_tap_action].some(t=>t&&"none"!==t.action),h=c?W`<div class="tap" @pointerdown=${e=>this._tapDown(e,t)} @pointerup=${e=>this._tapUp(e,t)}
+          @click=${t=>t.stopPropagation()} @contextmenu=${t=>s.hold_action&&t.preventDefault()}></div>`:q,p="layer "+(r?"warped":"");if(s.share){const i=s.share,n=i.arrange??"row",r=l.filter(t=>this._views[t]?.visible&&!this._views[t]?.settings.hidden);let c=-1;if("turns"===n&&r.length&&(c=r[Math.floor(Date.now()/1e3/Math.max(1,Number(i.interval)||5))%r.length]),a.visible&&!a.settings.hidden){const t=Number(i.gap??8),e=i.align&&"stretch"!==i.align?"; align-items: "+("start"===i.align?"flex-start":"end"===i.align?"flex-end":"center"):"";if("row"===n||"column"===n)o+=`; display: flex; flex-direction: ${n}; gap: ${t}px${e}`;else if("grid"===n){const e=Math.max(1,Math.ceil(Math.sqrt(r.length)));o+=`; display: grid; grid-template-columns: repeat(${e}, minmax(0, 1fr)); grid-template-rows: repeat(${Math.max(1,Math.ceil(r.length/e))}, minmax(0, 1fr)); gap: ${t}px`}}return W`<div class="${p} share ${n}" data-layer=${t} style=${o}>${d}${l.map(t=>this._renderLayer(t,e,{arrange:n,shown:"turns"!==n||t===c}))}${h}</div>`}let u=q;if(s.shape)u=te(s.shape);else if(s.text){const t=s.text,e=[`font-size:${Number(t.size??24)}px`,`font-weight:${t.weight??400}`,t.font?`font-family:${t.font}`:"",t.color?`color:${t.color}`:"",`text-align:${t.align??"left"}`,"justify-content:"+("center"===t.align?"center":"right"===t.align?"flex-end":"flex-start"),"align-items:"+("middle"===t.valign?"center":"bottom"===t.valign?"flex-end":"flex-start"),t.line_height?`line-height:${t.line_height}`:""].filter(Boolean).join(";");u=W`<div class="text" style=${e}>${a.text}</div>`}else s.card&&(u=this._slots[t]?.el??q);const g=s.lock_scale;return g&&g.width>0&&g.height>0?W`<div class="${p} fill scale-locked" data-layer=${t} data-bw=${g.width} data-bh=${g.height}
+          style=${o.replace(/(^|; )height: auto/,"$1height: "+g.height+"px")}
+        >${d}<div class="scale-box" style="width:${g.width}px;height:${g.height}px">${u}</div>${h}</div>`:W`<div class="${p} ${a.autoHeight&&!i?"auto-height":"fill"} ${s.adjust?"adjust":""}" data-layer=${t} style=${o}>${d}${u}${h}</div>`}render(){if(!this._config)return q;if(this._error)return W`<ha-card><div class="config-error">${this._error}</div></ha-card>`;const t=this._config,e=se(t.aspect_ratio),i=ie(t.height),s=this._design(),a=s&&s.width>0&&s.height>0?`height: ${s.height}px`:i&&"auto"!==i?`height: ${i}`:`aspect-ratio: ${e??"16 / 9"}`,o=t.background,n="number"==typeof t.background_opacity&&t.background_opacity<1?t.background_opacity:void 0,r=$e(t),l=Zt(t.background_gradient,n),d=r?"background: transparent":l?`background: ${l}`:"transparent"===o||"none"===o?"--ha-card-background: transparent; --card-background-color: transparent; --ha-card-box-shadow: none; --ha-card-border-width: 0":o&&"default"!==o?void 0!==n?`background: ${Vt(o,n)}`:`--ha-card-background: ${o}`:void 0!==n?`background: ${Vt("var(--ha-card-background, var(--card-background-color, #fff))",n)}`:"",c=Ae(t.layers),h=this._layoutW>0,p=this.expanded,u=h?`width:${this._layoutW}px;transform:scale(${this._scale});${p?"":`margin-left:${this._offsetX}px;`}--inv:${1/(this._scale||1)}`:"";let g=h&&this._canvasH?`; height:${Math.ceil(this._canvasH*this._scale)}px`:"";p&&h&&(g+=`; width:${this._layoutW*this._scale}px; position:absolute; left:${this._offsetX}px; top:${this._offsetY}px`);const f=s&&s.width>0&&s.height>0?s:void 0;return W`
+      <ha-card style=${d+g} class="${this._editing?"editing":""} ${this._inEditor?"in-editor":""} ${p?"workspace":""}">
+        <div class="scaler ${h?"scaled":""}" style=${u}>
+        <div class="canvas" style=${a}>
+          ${this._views.some(t=>t.effects.some(t=>!1!==t.enabled&&wt(t)))?W`<svg class="defs" width="0" height="0" aria-hidden="true">
+                ${this._views.map((t,e)=>t.effects.map((t,i)=>!1!==t.enabled?kt(t,`${this._fxPrefix}-${e}-${i}`)??q:q))}
+              </svg>`:q}
+          ${r?W`<layer-card-bg class="card-bg" .url=${r.url} .fit=${r.fit} .position=${r.position} .under=${r.under} style="opacity:${r.opacity}"></layer-card-bg>`:q}
+          ${c.top.map(t=>this._renderLayer(t,c))}
+          ${this._inEditor&&f?W`<div class="frame"><span class="frame-label">${f.width} × ${f.height} px</span></div>`:q}
+          ${this._editMode&&this._size.w?W`<div class="size-label">${this._size.w} × ${this._size.h} px</div>`:q}
         </div>
-        ${this._editing?F`<layer-card-overlay
+        ${this._editing?W`<layer-card-overlay
               .layers=${this._overlayLayers()}
               .rects=${this._rects}
               .W=${this._rects.length?this.renderRoot?.querySelector(".canvas")?.clientWidth??0:0}
@@ -1272,15 +2032,19 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
               .scale=${this._scale}
               .selected=${this._selected}
               .multi=${this._multi}
-              .grid=${Pt().grid}
-              .rulers=${Pt().rulers}
+              .grid=${Rt().grid}
+              .rulers=${Rt().rulers}
+              .mode=${Rt().mode}
+              .gradEdit=${Rt().gradEdit}
               @lc-multi=${this._onOverlayMulti}
               @lc-patch=${this._onOverlayPatch}
               @lc-select=${this._onOverlaySelect}
-            ></layer-card-overlay>`:K}
+              @lc-context=${t=>{t.stopPropagation(),Bt("context",t.detail)}}
+              @lc-share=${t=>{t.stopPropagation(),Bt("share",t.detail)}}
+            ></layer-card-overlay>`:q}
         </div>
       </ha-card>
-    `}}ve.properties={preview:{type:Boolean,reflect:!0},expanded:{type:Boolean,reflect:!0},_config:{state:!0},_views:{state:!0},_size:{state:!0},_editMode:{state:!0},_editing:{state:!0},_inEditor:{state:!0},_selected:{state:!0},_multi:{state:!0},_rects:{state:!0},_scale:{state:!0},_canvasH:{state:!0},_offsetX:{state:!0},_offsetY:{state:!0}},ve.styles=a`
+    `}}Ie.properties={preview:{type:Boolean,reflect:!0},expanded:{type:Boolean,reflect:!0},_config:{state:!0},_views:{state:!0},_size:{state:!0},_editMode:{state:!0},_editing:{state:!0},_inEditor:{state:!0},_selected:{state:!0},_multi:{state:!0},_rects:{state:!0},_scale:{state:!0},_canvasH:{state:!0},_offsetX:{state:!0},_offsetY:{state:!0}},Ie.styles=o`
     :host {
       display: block;
     }
@@ -1374,6 +2138,45 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
       width: 100%;
       height: 100%;
       box-sizing: border-box;
+    }
+    .layer > .lc-bg {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: var(--ha-card-border-radius, 12px);
+    }
+    .card-bg {
+      z-index: 0;
+    }
+    .layer > .tap {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .layer.folder > .layer {
+      pointer-events: auto;
+    }
+    .layer.share.turns > .layer {
+      position: absolute;
+    }
+    .layer.share > .layer.auto-height,
+    .layer.share > .layer {
+      box-sizing: border-box;
+    }
+    .layer > .text {
+      display: flex;
+      position: absolute;
+      inset: 0;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      line-height: 1.2;
+      font-family: var(--ha-font-family-body, Roboto, sans-serif);
+      color: var(--primary-text-color);
+    }
+    .layer.auto-height > .text {
+      position: relative;
     }
     .layer.scale-locked > .scale-box {
       transform-origin: 0 0;
@@ -1489,4 +2292,4 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
       color: var(--error-color, #db4437);
       font-size: 14px;
     }
-  `,customElements.get("layer-card")||(customElements.define("layer-card",ve),window.customCards=window.customCards??[],window.customCards.push({type:"layer-card",name:"Layer Card",description:"Stack cards on top of each other as layers, with opacity, shadow, blur, rotation and conditions.",preview:!0,documentationURL:"https://github.com/wayj84/layer-card"}),console.info(`%c LAYER-CARD %c ${ge} `,"color: white; background: #3b6ee8; font-weight: 700","color: #3b6ee8"));export{ge as CARD_VERSION,ve as LayerCard,fe as validateConfig};
+  `,customElements.get("layer-card")||(customElements.define("layer-card",Ie),window.customCards=window.customCards??[],window.customCards.push({type:"layer-card",name:"Layer Card",description:"Stack cards on top of each other as layers, with opacity, shadow, blur, rotation and conditions.",preview:!0,documentationURL:"https://github.com/wayj84/layer-card"}),console.info(`%c LAYER-CARD %c ${He} `,"color: white; background: #3b6ee8; font-weight: 700","color: #3b6ee8"));export{He as CARD_VERSION,Ie as LayerCard,Ue as validateConfig};

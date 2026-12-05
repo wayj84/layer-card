@@ -1,4 +1,4 @@
-import { bus } from "./bus";
+import { bus, emit } from "./bus";
 import type { Hass } from "./types";
 
 /**
@@ -55,6 +55,20 @@ const STYLE = `
 .lc-ws .view.zoom.out, .lc-ws .view.zoom.out * { cursor: zoom-out !important; }
 .lc-ws .side { grid-row: 2 / 4; grid-column: 3; overflow: auto; background: var(--card-background-color, #fff);
   color: var(--primary-text-color, #212121); border-left: 1px solid #1a1a1a; padding: 8px; }
+.lc-ws .tools .sep { width: 24px; border-top: 1px solid #555; margin: 4px 0; }
+.lc-ws .keys { position: absolute; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center;
+  background: rgba(0,0,0,.55); }
+.lc-ws .keys.on { display: flex; }
+.lc-ws .keys .sheet { background: #2b2b2b; color: #ddd; border: 1px solid #444; border-radius: 8px; padding: 16px 20px;
+  max-width: 760px; max-height: 80vh; overflow: auto; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+.lc-ws .keys h3 { margin: 0 0 10px; color: #fff; font-weight: 500; }
+.lc-ws .keys .cols { columns: 2; column-gap: 28px; }
+.lc-ws .keys .k { display: flex; justify-content: space-between; gap: 16px; padding: 3px 0; break-inside: avoid; }
+.lc-ws .keys kbd { background: #444; border: 1px solid #555; border-bottom-width: 2px; border-radius: 4px; padding: 0 6px;
+  font: 12px ui-monospace, monospace; color: #fff; white-space: nowrap; }
+.lc-ws .mode-bar { position: absolute; left: 50%; top: 10px; translate: -50% 0; z-index: 5; display: none;
+  background: #323232; border: 1px solid #555; border-radius: 6px; padding: 4px 6px 4px 12px; gap: 8px; align-items: center; }
+.lc-ws .mode-bar.on { display: flex; }
 .lc-ws .status { grid-column: 1 / 3; background: #323232; border-top: 1px solid #1a1a1a; display: flex;
   align-items: center; gap: 16px; padding: 0 10px; font-size: 12px; color: #aaa; }
 `;
@@ -95,18 +109,63 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
       <button data-a="fit" title="Fit on screen (Ctrl 0)">Fit</button>
       <button data-a="100" title="Actual pixels (Ctrl 1)">100%</button>
       <span class="spacer"></span>
+      <button data-a="keys" title="Keyboard shortcuts (?)">?</button>
       <button data-a="done" class="primary">Done</button>
     </div>
     <div class="tools">
       <button data-t="move" class="on" title="Move (V)">✥</button>
       <button data-t="hand" title="Hand (H, or hold Space)">✋</button>
       <button data-t="zoom" title="Zoom (Z, Alt to zoom out)">🔍</button>
+      <span class="sep"></span>
+      <button data-m="transform" title="Free Transform: slant and perspective (T or Ctrl+T)">⬚</button>
+      <button data-m="crop" title="Crop (C)">⛶</button>
     </div>
-    <div class="view"></div>
+    <div class="view"><div class="mode-bar"><span class="mode-text"></span><button data-a="mode-reset">Reset</button><button data-a="mode-done" class="primary">Done (Enter)</button></div>
+      <div class="keys"><div class="sheet"><h3>Keyboard shortcuts</h3><div class="cols">${[
+        ["Move tool", "V"], ["Hand tool", "H, or hold Space"], ["Zoom tool", "Z (Alt zooms out)"], ["Free Transform", "T or Ctrl+T"],
+        ["Crop", "C"], ["Finish transform or crop", "Enter or Esc"], ["Zoom in / out", "Ctrl + / Ctrl −"], ["Fit on screen", "Ctrl 0"],
+        ["Actual pixels", "Ctrl 1"], ["Zoom at the pointer", "Ctrl + wheel"], ["Scroll", "Wheel, Shift + wheel"],
+        ["Undo / redo", "Ctrl Z / Ctrl Shift Z"], ["Copy / paste layers", "Ctrl C / Ctrl V"], ["Duplicate layer", "Ctrl D"],
+        ["Delete layer", "Delete"], ["Nudge 1 px (10 with Shift)", "Arrow keys"], ["Select several", "Shift or Ctrl click"],
+        ["Pick one layer of a group", "Alt click"], ["Keep proportions", "Shift + drag a corner"], ["Resize from the centre", "Alt + drag"],
+        ["Snap rotation to 15°", "Shift + rotate"], ["Turn snapping off", "Hold Ctrl"], ["Layer menu", "Right-click"],
+        ["Gradient: add a colour", "Click the gradient line"], ["Gradient: remove a colour", "Drag it off the line"], ["This list", "?"],
+      ].map(([a, k]) => `<div class="k"><span>${a}</span><kbd>${k}</kbd></div>`).join("")}</div></div></div>
+    </div>
     <div class="side"></div>
     <div class="status"><span class="st-zoom"></span><span class="st-hint">Space+drag pans · Ctrl+wheel zooms · wheel scrolls</span></div>
   </div>`;
   const view = dialog.querySelector(".view") as HTMLElement;
+  const keys = dialog.querySelector(".keys") as HTMLElement;
+  const modeBar = dialog.querySelector(".mode-bar") as HTMLElement;
+  keys.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    keys.classList.remove("on");
+  }, true);
+  const syncMode = () => {
+    const m = b.mode;
+    dialog?.querySelectorAll<HTMLElement>(".tools button[data-m]").forEach((el) => el.classList.toggle("on", el.dataset.m === m));
+    modeBar.classList.toggle("on", m !== "move");
+    const t = dialog?.querySelector(".mode-text") as HTMLElement | null;
+    if (t) t.textContent = m === "transform" ? "Free Transform: drag corners for perspective, edge dots to slant" : m === "crop" ? "Crop: drag the edges in" : "";
+  };
+  b.addEventListener("state", syncMode);
+  const setMode = (m: "move" | "transform" | "crop") => {
+    if (m !== "move" && bus().selected < 0) m = "move";
+    b.mode = m;
+    dialog!.querySelectorAll<HTMLElement>(".tools button[data-m]").forEach((el) => el.classList.toggle("on", el.dataset.m === m));
+    modeBar.classList.toggle("on", m !== "move");
+    (dialog!.querySelector(".mode-text") as HTMLElement).textContent =
+      m === "transform" ? "Free Transform: drag corners for perspective, edge dots to slant" : m === "crop" ? "Crop: drag the edges in" : "";
+    emit("state");
+  };
+  dialog.querySelectorAll<HTMLElement>(".tools button[data-m]").forEach((el) =>
+    el.addEventListener("click", () => setMode(b.mode === el.dataset.m ? "move" : (el.dataset.m as "transform"))),
+  );
+  const onSelect = () => {
+    if (b.mode !== "move" && b.selected < 0) setMode("move");
+  };
+  b.addEventListener("select", onSelect);
   const zoomVal = dialog.querySelector(".zoom-val") as HTMLElement;
   const stZoom = dialog.querySelector(".st-zoom") as HTMLElement;
 
@@ -207,8 +266,11 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
     else if (a === "undo") b.dispatchEvent(new CustomEvent("undo"));
     else if (a === "redo") b.dispatchEvent(new CustomEvent("redo"));
     else if (a === "done") dialog?.close();
+    else if (a === "keys") keys.classList.toggle("on");
+    else if (a === "mode-done") setMode("move");
+    else if (a === "mode-reset") b.dispatchEvent(new CustomEvent("mode-reset", { detail: b.mode }));
   };
-  dialog.querySelectorAll<HTMLElement>(".opts button").forEach((el) => el.addEventListener("click", () => act(el.dataset.a!)));
+  dialog.querySelectorAll<HTMLElement>(".opts button, .mode-bar button").forEach((el) => el.addEventListener("click", () => act(el.dataset.a!)));
 
   // ---------- keyboard ----------
   const typing = (e: KeyboardEvent) => {
@@ -219,6 +281,23 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
     alt = e.altKey;
     if (typing(e)) return;
     const k = e.key.toLowerCase();
+    if (e.key === "?") {
+      keys.classList.toggle("on");
+      e.preventDefault();
+      return;
+    }
+    if ((e.key === "Enter" || e.key === "Escape") && (b.mode !== "move" || keys.classList.contains("on"))) {
+      e.preventDefault();
+      e.stopPropagation();
+      keys.classList.remove("on");
+      setMode("move");
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && k === "t") {
+      e.preventDefault();
+      setMode(b.mode === "transform" ? "move" : "transform");
+      return;
+    }
     if (e.ctrlKey || e.metaKey) {
       const map: Record<string, string> = { "=": "in", "+": "in", "-": "out", "0": "fit", "1": "100" };
       if (map[k]) {
@@ -240,6 +319,8 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
     if (k === "v") setTool("move");
     else if (k === "h") setTool("hand");
     else if (k === "z") setTool("zoom");
+    else if (k === "t" && !e.altKey) setMode(b.mode === "transform" ? "move" : "transform");
+    else if (k === "c" && !e.altKey) setMode(b.mode === "crop" ? "move" : "crop");
     paintCursor();
   };
   const up = (e: KeyboardEvent) => {
@@ -252,11 +333,14 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
   cleanup = () => {
     window.removeEventListener("keydown", down, true);
     window.removeEventListener("keyup", up, true);
+    b.removeEventListener("select", onSelect);
+    b.removeEventListener("state", syncMode);
+    b.mode = "move";
   };
 
   dialog.addEventListener("cancel", (e) => {
     // Esc closes only when nothing else (such as a menu) wants it.
-    if (pan) e.preventDefault();
+    if (pan || b.mode !== "move" || keys.classList.contains("on") || (b as unknown as { modal?: boolean }).modal) e.preventDefault();
   });
   dialog.addEventListener("close", () => {
     const d = dialog;

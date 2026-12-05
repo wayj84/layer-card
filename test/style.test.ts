@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeLayer, layerStyle, resolveSettings } from "../src/style";
+import { backgroundOf, computeLayer, layerStyle, resolveSettings } from "../src/style";
 import type { Hass, LayerConfig } from "../src/types";
 
 const hass = (state: string): Hass => ({
@@ -116,7 +116,47 @@ describe("background gradient and picture", () => {
     expect(st).not.toContain("--card-background-color");
   });
   it("puts a picture over a gradient", () => {
-    const st = layerStyle({ background_image: { url: "/local/a.jpg", fit: "contain" }, background_gradient: { colors: ["red", "blue"] } }, true, 1);
-    expect(st).toContain('--ha-card-background: url("/local/a.jpg") center / contain no-repeat, linear-gradient(180deg, red, blue)');
+    const s = { background_image: { url: "/local/a.jpg", fit: "contain" as const }, background_gradient: { colors: ["red", "blue"] } };
+    expect(layerStyle(s, true, 1)).toContain("--ha-card-background: transparent");
+    const b = backgroundOf(s)!;
+    expect(b.url).toBe("/local/a.jpg");
+    expect(b.fit).toBe("contain no-repeat");
+    expect(b.under).toBe("linear-gradient(180deg, red, blue)");
+  });
+  it("adds a refresh stamp", () => {
+    const b = backgroundOf({ background_image: { url: "https://x/?a=1", refresh: 5 } }, 10 * 60000)!;
+    expect(b.url).toBe("https://x/?a=1&_lc=2");
+  });
+  it("fades only the background", () => {
+    const st = layerStyle({ background: "#ff0000", background_opacity: 0.5 }, true, 1);
+    expect(st).toContain("--ha-card-background: color-mix(in srgb, #ff0000 50%, transparent)");
+    expect(st).not.toMatch(/(^|; )opacity:/);
+    const g = layerStyle({ background_gradient: { colors: ["red", "blue"], stops: [10, 90] }, background_opacity: 0.25 }, true, 1);
+    expect(g).toContain("color-mix(in srgb, red 25%, transparent) 10%");
+  });
+});
+
+describe("transform, crop and adjustments", () => {
+  it("slants and crops", () => {
+    const st = layerStyle({ rotation: 10, skew_x: 20, crop: { top: 10, left: 5 } }, true, 1);
+    expect(st).toContain("transform: rotate(10deg) skew(20deg, 0deg)");
+    expect(st).toContain("clip-path: inset(10% 0% 0% 5%)");
+  });
+  it("makes adjustment layers", () => {
+    const v = computeLayer({ adjust: { type: "hue", amount: 45 } }, 0, hass("on"));
+    expect(v.style).toContain("backdrop-filter: hue-rotate(45deg)");
+    expect(v.style).toContain("pointer-events: none");
+    const c = computeLayer({ adjust: { type: "colorize", color: "#f00" } }, 0, hass("on"));
+    expect(c.style).toContain("mix-blend-mode: color");
+  });
+  it("uses a device layout's position", () => {
+    const l: LayerConfig = { card: { type: "x" }, x: 10, layouts: { phone: { x: 50, hidden: true } } };
+    expect(resolveSettings(l, hass("on"), undefined, "phone")).toMatchObject({ x: 50, hidden: true });
+    expect(resolveSettings(l, hass("on"))).toMatchObject({ x: 10 });
+  });
+  it("fills text templates", () => {
+    const h: Hass = { states: { "sensor.t": { entity_id: "sensor.t", state: "21.46", attributes: { unit_of_measurement: "°C", x: 3 } } } };
+    const v = computeLayer({ text: { content: "Lounge {{ sensor.t | round(1) | unit }} / {{ sensor.t.x }} {{ sensor.none | default('-') }}" } }, 0, h);
+    expect(v.text).toBe("Lounge 21.5°C / 3 -");
   });
 });
