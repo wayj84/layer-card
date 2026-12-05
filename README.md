@@ -34,6 +34,8 @@ Press **⤢ Big view** on the preview (or **Open big editing view** in the edito
 
 **Grid and rulers:** turn on a grid (5 to 50 px) and rulers above the preview. Layers snap to the grid while it shows, and a readout shows the position, size or angle while you drag. These are saved in your browser, not in the card.
 
+**Copy and paste:** Copy and Paste (Ctrl+C, Ctrl+V) move layers within a card or into another Layer Card. Ctrl+D duplicates. **Styles** copies a layer's look (opacity, background, colour, effects, radius, blend mode, mask and motion) onto other layers, and saved styles stay in your browser for every Layer Card.
+
 **Undo** and **Redo** buttons (or Ctrl+Z, and Ctrl+Shift+Z or Ctrl+Y) step back and forward through your changes. A whole drag counts as one step.
 
 ## Example

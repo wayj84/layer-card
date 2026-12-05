@@ -30,6 +30,7 @@ export class LayerCardEditor extends LitElement {
     _config: { state: true },
     _selected: { state: true },
     _multi: { state: true },
+    _note: { state: true },
     _panel: { state: true },
     _haReady: { state: true },
     _pickerReady: { state: true },
@@ -46,6 +47,9 @@ export class LayerCardEditor extends LitElement {
   private _config?: LayerCardConfig;
   private _selected = -1;
   private _multi: number[] = [];
+  private _styleClip?: Partial<LayerConfig>;
+  /** A short message after copy, paste or saving a style. */
+  private _note = "";
   private _panel: "settings" | "card" | "picker" = "settings";
   private _haReady = false;
   private _pickerReady = false;
@@ -129,12 +133,17 @@ export class LayerCardEditor extends LitElement {
   private _onKey = (e: KeyboardEvent): void => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
-    if (k !== "z" && k !== "y") return;
+    if (!["z", "y", "c", "v", "d"].includes(k)) return;
     const t = e.composedPath()[0] as HTMLElement | undefined;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest?.(".cm-editor"))) return;
+    // Copy and paste only when nothing else on the page has a text selection to copy.
+    if ((k === "c" || k === "v") && (window.getSelection()?.toString() ?? "") !== "") return;
     e.preventDefault();
     e.stopPropagation();
-    if (k === "y" || e.shiftKey) this.redo();
+    if (k === "c") this._copyLayers();
+    else if (k === "v") this._pasteLayers();
+    else if (k === "d") this._selected >= 0 && this._duplicate(this._selected);
+    else if (k === "y" || e.shiftKey) this.redo();
     else this.undo();
   };
 
@@ -201,6 +210,130 @@ export class LayerCardEditor extends LitElement {
       if (this._panel === "picker") this._panel = "settings";
     }
   };
+
+  // ---------- copy, paste and saved styles ----------
+
+  private _selection(): number[] {
+    return this._multi.length ? this._multi : this._selected >= 0 ? [this._selected] : [];
+  }
+
+  /** Copies the selected layers; they can be pasted into this or any other Layer Card in this browser. */
+  private _copyLayers(): void {
+    const layers = this._selection().map((i) => this._layers[i]).filter(Boolean);
+    if (!layers.length) return;
+    const text = JSON.stringify({ layerCard: 1, layers });
+    try {
+      localStorage.setItem("layer-card-clipboard", text);
+    } catch {
+      /* private mode */
+    }
+    navigator.clipboard?.writeText(text).catch(() => undefined);
+    this._note = `Copied ${layers.length} layer${layers.length > 1 ? "s" : ""}`;
+  }
+
+  private _pasteLayers(): void {
+    let data: { layers?: LayerConfig[] } | undefined;
+    try {
+      data = JSON.parse(localStorage.getItem("layer-card-clipboard") ?? "null");
+    } catch {
+      data = undefined;
+    }
+    const add = (data?.layers ?? []).filter((l) => l && l.card && l.card.type);
+    if (!add.length) {
+      this._note = "Nothing to paste yet: copy a layer first";
+      return;
+    }
+    const names = new Set(this._layers.map((l) => l.name));
+    const copies = add.map((l) => {
+      const c = JSON.parse(JSON.stringify(l)) as LayerConfig;
+      if (c.name && names.has(c.name)) c.name = `${c.name} copy`;
+      return c;
+    });
+    const layers = [...this._layers, ...copies];
+    this._setLayers(layers);
+    const first = this._layers.length - copies.length;
+    this._setMulti(copies.length > 1 ? copies.map((_, k) => first + k) : []);
+    this._select(layers.length - 1);
+    this._note = `Pasted ${copies.length} layer${copies.length > 1 ? "s" : ""}`;
+  }
+
+  private static STYLE_KEYS = ["opacity", "background", "color", "tint", "effects", "shadow", "blur", "backdrop_blur",
+    "blend_mode", "radius", "mask", "transition", "animation"] as const;
+
+  private _styleOf(l: LayerConfig): Partial<LayerConfig> {
+    const out: Record<string, unknown> = {};
+    for (const k of LayerCardEditor.STYLE_KEYS) if (l[k] !== undefined) out[k] = JSON.parse(JSON.stringify(l[k]));
+    return out as Partial<LayerConfig>;
+  }
+
+  /** Replaces the look of every selected layer with a style; position, size and card stay. */
+  private _applyStyle(style: Partial<LayerConfig>): void {
+    const sel = this._selection();
+    const layers = this._layers.map((l, i) => {
+      if (!sel.includes(i)) return l;
+      const next: Record<string, unknown> = { ...l };
+      for (const k of LayerCardEditor.STYLE_KEYS) delete next[k];
+      return clean({ ...(next as unknown as LayerConfig), ...JSON.parse(JSON.stringify(style)) });
+    });
+    this._setLayers(layers);
+  }
+
+  private _savedStyles(): Record<string, Partial<LayerConfig>> {
+    try {
+      return JSON.parse(localStorage.getItem("layer-card-styles") ?? "{}");
+    } catch {
+      return {};
+    }
+  }
+
+  private _saveStyles(styles: Record<string, Partial<LayerConfig>>): void {
+    try {
+      localStorage.setItem("layer-card-styles", JSON.stringify(styles));
+    } catch {
+      /* private mode */
+    }
+    this.requestUpdate();
+  }
+
+  private _renderStyles(i: number, l: LayerConfig): TemplateResult {
+    const styles = this._savedStyles();
+    const names = Object.keys(styles).sort();
+    return html`<details class="section styles">
+      <summary>Styles <span class="muted">copy the look between layers</span></summary>
+      <div class="arrange-row">
+        <button title="Copy this layer's look" @click=${() => {
+          this._styleClip = this._styleOf(l);
+          this._note = "Style copied";
+        }}>Copy style</button>
+        <button ?disabled=${!this._styleClip} title="Give the selected layers the copied look" @click=${() => this._styleClip && this._applyStyle(this._styleClip)}>Paste style</button>
+      </div>
+      <div class="arrange-row">
+        <input type="text" class="style-name" placeholder="Name, e.g. Glass panel" />
+        <button @click=${(e: Event) => {
+          const input = (e.target as HTMLElement).parentElement?.querySelector(".style-name") as HTMLInputElement | null;
+          const name = input?.value.trim();
+          if (!name) return;
+          this._saveStyles({ ...styles, [name]: this._styleOf(l) });
+          if (input) input.value = "";
+          this._note = `Saved style "${name}"`;
+        }}>Save style</button>
+      </div>
+      ${names.length
+        ? html`<div class="saved-styles">
+            ${names.map(
+              (n) => html`<span class="chip">
+                <button class="chip-apply" title="Apply to the selected layers" @click=${() => this._applyStyle(styles[n])}>${n}</button>
+                <button class="chip-x" title="Forget this style" @click=${() => {
+                  const next = { ...styles };
+                  delete next[n];
+                  this._saveStyles(next);
+                }}>✕</button>
+              </span>`,
+            )}
+          </div>`
+        : html`<div class="muted">Saved styles are kept in this browser and work in every Layer Card.</div>`}
+    </details>`;
+  }
 
   /** Grid and rulers are editor preferences, kept in this browser rather than in the card's config. */
   private _setView(v: { grid?: number; rulers?: boolean }): void {
@@ -619,6 +752,11 @@ export class LayerCardEditor extends LitElement {
           <button ?disabled=${sel <= 0} @click=${() => this._move(sel, sel - 1)} title="Send backward">↓</button>
           <button class="danger" ?disabled=${sel < 0} @click=${() => this._delete(sel)}>Delete</button>
         </div>
+        <div class="actions">
+          <button ?disabled=${sel < 0} title="Copy the selected layers (Ctrl+C)" @click=${() => this._copyLayers()}>Copy</button>
+          <button title="Paste copied layers on top (Ctrl+V)" @click=${() => this._pasteLayers()}>Paste</button>
+          ${this._note ? html`<span class="muted note">${this._note}</span>` : nothing}
+        </div>
         ${this._renderArrange()}
         <div class="muted small-hint">Shift or Ctrl click to select several layers.</div>
       </div>
@@ -1014,6 +1152,7 @@ export class LayerCardEditor extends LitElement {
       ${this._renderShape(i, l)}
       ${this._renderMotion(i, l)}
       ${this._renderEffects(i, l)}
+      ${this._renderStyles(i, l)}
       <div class="section">
         <label class="check"><input type="checkbox" .checked=${l.interactive !== false}
           @change=${(e: Event) => this._patchLayer(i, { interactive: (e.target as HTMLInputElement).checked ? undefined : false })} />
@@ -1512,6 +1651,36 @@ export class LayerCardEditor extends LitElement {
       gap: 12px;
       margin: 4px 0 8px;
       font-size: 13px;
+    }
+    .saved-styles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .chip {
+      display: inline-flex;
+      border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.2));
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .chip button {
+      border: none;
+      background: transparent;
+      padding: 3px 8px;
+      cursor: pointer;
+      color: var(--primary-text-color);
+    }
+    .chip .chip-x {
+      opacity: 0.5;
+      padding: 3px 6px;
+    }
+    .style-name {
+      flex: 1;
+    }
+    .note {
+      align-self: center;
+      font-size: 12px;
     }
     .design-size {
       flex: 1 1 100%;
