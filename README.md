@@ -18,17 +18,15 @@ A Home Assistant dashboard card that stacks other cards on top of each other as 
 
 ## Visual editor
 
-Add the card from the card picker (search for **Layer Card**). You arrange layers directly in Home Assistant's card preview, beside the settings:
+Add the card from the card picker (search for **Layer Card**). Home Assistant's card editor shows the card as it will
+look on the dashboard, with the canvas outlined, and a single **Edit** button. **Edit** opens the workspace, a
+Photoshop-style editor that fills the window:
 
-- **Preview:** drag a layer to move it, drag the corner and edge handles to resize (Shift keeps the shape), drag the round handle to rotate (Shift snaps to 15°). Layers snap to the canvas edges, its centre and other layers; hold Alt to turn snapping off. Click a layer and use the arrow keys to nudge it by 1 (Shift: 10).
-- **Preview width:** the preview is laid out at the card's real width on your dashboard and scaled to fit, so layers look the same as on the dashboard. You can switch to the preview's own width or a custom width.
-- **Layers panel:** top layer first. Drag rows to reorder, or use ↑ and ↓. Show or hide, lock or unlock, add, duplicate and delete layers. Selecting a layer here selects it in the preview, and the other way round.
-- **Layer tab:** position and size with a % or px switch, rotation, opacity, background, text colour, an **effects stack** like Photoshop's layer styles (+ Add effect, drag or ↑↓ to reorder, ◉ to hide, ▸ to edit), tap pass-through, visibility conditions, conditional overrides and extra CSS.
-- **Card tab:** Home Assistant's own editor for the layer's card. **Change card** opens the card picker.
-- **Dashboard edit mode:** the card shows its size in px in the corner.
-
-
-Press **⤢ Big view** on the preview (or **Open big editing view** in the editor) for a large editing window. It edits the same card, so changes show up in the editor and the small preview straight away. Press **Done** or Esc to close it.
+- **Tools bar (left):** Move (V), Hand (H) and Zoom (Z, Alt zooms out). Hold Space to pan with any tool.
+- **Options bar (top):** undo and redo, zoom out and in, Fit (Ctrl+0) and 100% (Ctrl+1). Ctrl+wheel zooms around the pointer; the wheel scrolls.
+- **Canvas:** the chosen screen size is outlined and labelled. Anything outside it shows dimmed on the pasteboard, and on the dashboard only what is inside the frame shows. Only the selected layer shows handles: drag to move, corners and edges resize (Shift keeps the shape), the round handle rotates (Shift snaps to 15°), Alt turns snapping off, arrow keys nudge.
+- **Right side:** canvas settings, grid and rulers, the layers panel (top first: drag to reorder, show/hide, lock, thumbnails), and the selected layer's settings: Layer, Card and Change card, or Shape.
+- **+ Add** adds a card layer or a shape: rectangle, ellipse, line, triangle, polygon, star or a gradient panel. Shapes take a solid colour or a linear, radial or angle gradient with any number of colour stops, plus an outline.
 
 **Several layers at once:** Shift or Ctrl click layers in the preview or the list to select several. Drag one to move them all, or use the arrange buttons to align edges and centres or spread them out evenly. **Group** gives them a shared `group` name, so a click on any of them picks the whole group (Alt click picks one).
 
@@ -109,6 +107,7 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | `transition` | | Milliseconds for changes to ease in, such as a value from an entity or an override switching on. |
 | `animation` | | A loop: `type` is `spin`, `spin_reverse`, `pulse`, `breathe`, `float`, `bounce`, `shake`, `wobble` or `blink`; `duration` is seconds per loop. Put it in an override to run it only sometimes. |
 | `group` | | Layers with the same group name are selected and moved together in the editor. |
+| `shape` | | Instead of `card`: a drawn shape. `type` is `rectangle`, `ellipse`, `line`, `triangle`, `polygon` or `star`; `fill` a colour, or `gradient: { type: linear/radial/conic, angle, colors: [...] }`; `stroke`, `stroke_width`, `radius` (rectangle) and `sides` (polygon, star). |
 | `interactive` | `true` | `false` lets taps pass through to the layers below. |
 | `hidden` | `false` | Hides the layer. |
 | `locked` | `false` | Editor only: stops the layer being dragged. |

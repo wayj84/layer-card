@@ -33,6 +33,7 @@ export interface Condition {
 
 import type { Effect } from "./effects";
 import type { Binding } from "./bind";
+import type { ShapeConfig } from "./shape";
 
 export type Length = number | string;
 
@@ -114,7 +115,10 @@ export interface Override {
 
 export interface LayerConfig extends LayerSettings {
   name?: string;
-  card: Record<string, unknown> & { type: string };
+  /** The card shown in this layer. A layer has a card or a shape. */
+  card?: Record<string, unknown> & { type: string };
+  /** A drawn shape instead of a card. */
+  shape?: ShapeConfig;
   locked?: boolean;
   /** Layers with the same group name are selected and moved together. */
   group?: string;

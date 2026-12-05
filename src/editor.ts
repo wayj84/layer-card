@@ -3,6 +3,7 @@ import { bus, emit, type PatchDetail } from "./bus";
 import { alignRects, convertUnit, distributeRects, fromPx, moveItem, unitOf, type AlignMode, type Unit } from "./geometry";
 import { PRESETS, presetSize } from "./presets";
 import { openExpanded } from "./expand";
+import { SHAPES, type ShapeConfig } from "./shape";
 import { ANIMATIONS } from "./style";
 import { isBinding, type Binding, type BindableKey } from "./bind";
 import type { Condition, Hass, LayerCardConfig, LayerConfig, LayerSettings, Override } from "./types";
@@ -27,10 +28,12 @@ export class LayerCardEditor extends LitElement {
   static properties = {
     hass: { attribute: false },
     lovelace: { attribute: false },
+    workspace: { type: Boolean, reflect: true },
     _config: { state: true },
     _selected: { state: true },
     _multi: { state: true },
     _note: { state: true },
+    _addMenu: { state: true },
     _panel: { state: true },
     _haReady: { state: true },
     _pickerReady: { state: true },
@@ -43,6 +46,11 @@ export class LayerCardEditor extends LitElement {
   };
 
   lovelace?: unknown;
+  /**
+   * Home Assistant's card editor only shows an Edit button (the launcher); the full editor lives in the
+   * workspace. The launcher passes the workspace's changes on to Home Assistant.
+   */
+  workspace = false;
   private _hass?: Hass;
   private _config?: LayerCardConfig;
   private _selected = -1;
@@ -50,7 +58,8 @@ export class LayerCardEditor extends LitElement {
   private _styleClip?: Partial<LayerConfig>;
   /** A short message after copy, paste or saving a style. */
   private _note = "";
-  private _panel: "settings" | "card" | "picker" = "settings";
+  private _addMenu = false;
+  private _panel: "settings" | "card" | "picker" | "shape" = "settings";
   private _haReady = false;
   private _pickerReady = false;
   private _widthMode: "auto" | "fit" | "custom" = "auto";
@@ -122,9 +131,38 @@ export class LayerCardEditor extends LitElement {
     const json = JSON.stringify(config);
     if (this._savedJson !== undefined && json !== this._savedJson) this._pushUndo(this._savedJson);
     this._savedJson = json;
-    fire(this, "config-changed", { config });
+    this._send(config);
     this.requestUpdate();
   }
+
+  /** The workspace hands changes to the launcher, which is the editor Home Assistant listens to. */
+  private _send(config: LayerCardConfig): void {
+    if (this.workspace) bus().dispatchEvent(new CustomEvent("config", { detail: config }));
+    else fire(this, "config-changed", { config });
+  }
+
+  private _onBusConfig = (e: Event): void => {
+    const config = (e as CustomEvent<LayerCardConfig>).detail;
+    this._config = config;
+    this._savedJson = JSON.stringify(config);
+    this._publish();
+    fire(this, "config-changed", { config });
+  };
+
+  /** The workspace follows changes made outside it, such as in YAML mode. */
+  private _onBusState = (): void => {
+    const j = bus().configJson;
+    if (j && j !== JSON.stringify(this._config)) {
+      try {
+        this.setConfig(JSON.parse(j));
+      } catch {
+        /* ignore */
+      }
+    }
+  };
+
+  private _onBusUndo = (): void => this.undo();
+  private _onBusRedo = (): void => this.redo();
 
   private _restore(json: string): void {
     const config = JSON.parse(json) as LayerCardConfig;
@@ -132,7 +170,7 @@ export class LayerCardEditor extends LitElement {
     this._savedJson = json;
     if (this._selected >= config.layers.length) this._selected = config.layers.length - 1;
     this._publish();
-    fire(this, "config-changed", { config });
+    this._send(config);
     this.requestUpdate();
   }
 
@@ -171,21 +209,28 @@ export class LayerCardEditor extends LitElement {
     super.connectedCallback();
     this._loadHaEditors();
     const b = bus();
-    if (!this._registered) {
-      b.active++;
-      this._registered = true;
+    if (!this.workspace) {
+      if (!this._registered) {
+        b.active++;
+        this._registered = true;
+      }
+      b.widthMode = this._widthMode;
+      b.customWidth = this._customWidth;
+      b.addEventListener("config", this._onBusConfig);
+      this._detectDashWidth();
+      this._timer = window.setInterval(() => this._detectDashWidth(), 2000);
+      this._publish();
+      return;
     }
     b.selected = this._selected;
-    b.widthMode = this._widthMode;
-    b.customWidth = this._customWidth;
     b.addEventListener("patch", this._onBusPatch);
     b.addEventListener("select", this._onBusSelect);
     b.addEventListener("multi", this._onBusMulti);
     b.addEventListener("measured", this._onBusMeasured);
-    this._detectDashWidth();
-    this._timer = window.setInterval(() => this._detectDashWidth(), 2000);
+    b.addEventListener("state", this._onBusState);
+    b.addEventListener("undo", this._onBusUndo);
+    b.addEventListener("redo", this._onBusRedo);
     window.addEventListener("keydown", this._onKey, true);
-    this._publish();
   }
 
   disconnectedCallback(): void {
@@ -195,6 +240,10 @@ export class LayerCardEditor extends LitElement {
       b.active = Math.max(0, b.active - 1);
       this._registered = false;
     }
+    b.removeEventListener("config", this._onBusConfig);
+    b.removeEventListener("state", this._onBusState);
+    b.removeEventListener("undo", this._onBusUndo);
+    b.removeEventListener("redo", this._onBusRedo);
     b.removeEventListener("patch", this._onBusPatch);
     b.removeEventListener("select", this._onBusSelect);
     b.removeEventListener("multi", this._onBusMulti);
@@ -260,7 +309,7 @@ export class LayerCardEditor extends LitElement {
     } catch {
       data = undefined;
     }
-    const add = (data?.layers ?? []).filter((l) => l && l.card && l.card.type);
+    const add = (data?.layers ?? []).filter((l) => l && ((l.card && l.card.type) || l.shape));
     if (!add.length) {
       this._note = "Nothing to paste yet: copy a layer first";
       return;
@@ -528,6 +577,83 @@ export class LayerCardEditor extends LitElement {
     this._panel = "picker";
   }
 
+  private _addShape(type: ShapeConfig["type"], gradient = false): void {
+    if (this._multi.length) this._setMulti([]);
+    const shape: ShapeConfig = gradient
+      ? { type: "rectangle", gradient: { type: "linear", angle: 180, colors: ["#03a9f4", "rgba(3,169,244,0)"] } }
+      : type === "line"
+        ? { type, stroke: "#ffffff", stroke_width: 3 }
+        : { type, fill: "#03a9f4" };
+    const full = gradient || type === "rectangle";
+    const layers = [
+      ...this._layers,
+      {
+        name: gradient ? "Gradient" : SHAPES[type],
+        shape,
+        x: full ? 0 : 35,
+        y: full ? 0 : 30,
+        width: full ? 100 : 30,
+        height: type === "line" ? 4 : full ? 100 : 40,
+        interactive: false,
+      } as LayerConfig,
+    ];
+    this._setLayers(layers);
+    this._select(layers.length - 1);
+    this._panel = "shape";
+  }
+
+  private _renderShapeEditor(i: number, l: LayerConfig): TemplateResult {
+    const sh = l.shape!;
+    const set = (patch: Partial<ShapeConfig>) => {
+      const next: Record<string, unknown> = { ...sh, ...patch };
+      for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k];
+      this._patchLayer(i, { shape: next as unknown as ShapeConfig });
+    };
+    const g = sh.gradient;
+    const mode = g ? g.type ?? "linear" : "solid";
+    const colors = g?.colors ?? [];
+    return html`<div class="section">
+      <div class="grid2">
+        <label>Shape
+          <select @change=${(e: Event) => set({ type: (e.target as HTMLSelectElement).value as ShapeConfig["type"] })}>
+            ${(Object.keys(SHAPES) as ShapeConfig["type"][]).map((t) => html`<option value=${t} ?selected=${sh.type === t}>${SHAPES[t]}</option>`)}
+          </select>
+        </label>
+        <label>Fill
+          <select @change=${(e: Event) => {
+            const v = (e.target as HTMLSelectElement).value;
+            if (v === "solid") set({ gradient: undefined, fill: sh.fill ?? colors[0] ?? "#03a9f4" });
+            else set({ gradient: { type: v as "linear", angle: g?.angle ?? 180, colors: colors.length >= 2 ? colors : [sh.fill ?? "#03a9f4", "rgba(0,0,0,0)"] } });
+          }}>
+            ${[["solid", "Solid colour"], ["linear", "Linear gradient"], ["radial", "Radial gradient"], ["conic", "Angle gradient"]].map(
+              ([v, t]) => html`<option value=${v} ?selected=${mode === v}>${t}</option>`,
+            )}
+          </select>
+        </label>
+      </div>
+      ${g
+        ? html`${g.type !== "radial" ? this._range("Angle", Number(g.angle ?? 180), 0, 360, 1, "°", (n) => set({ gradient: { ...g, angle: n } })) : nothing}
+            ${colors.map(
+              (c, k) => html`<div class="with-link">
+                ${this._colorField(`Colour ${k + 1}`, c, (v) => set({ gradient: { ...g, colors: colors.map((x, j) => (j === k ? v ?? "transparent" : x)) } }))}
+                ${colors.length > 2
+                  ? html`<button class="link-btn" title="Remove this colour" @click=${() => set({ gradient: { ...g, colors: colors.filter((_, j) => j !== k) } })}>✕</button>`
+                  : nothing}
+              </div>`,
+            )}
+            <button @click=${() => set({ gradient: { ...g, colors: [...colors, colors[colors.length - 1] ?? "#ffffff"] } })}>+ Colour stop</button>`
+        : sh.type === "line"
+          ? nothing
+          : this._colorField("Fill colour", sh.fill, (v) => set({ fill: v }))}
+      ${this._colorField(sh.type === "line" ? "Line colour" : "Outline colour", sh.stroke, (v) => set({ stroke: v }))}
+      ${this._range(sh.type === "line" ? "Thickness" : "Outline width", Number(sh.stroke_width ?? (sh.type === "line" ? 2 : 0)), 0, 40, 1, "px", (n) => set({ stroke_width: n || undefined }))}
+      ${sh.type === "rectangle" ? this._range("Corner radius", Number(sh.radius ?? 0), 0, 200, 1, "px", (n) => set({ radius: n || undefined })) : nothing}
+      ${sh.type === "polygon" || sh.type === "star"
+        ? this._range(sh.type === "star" ? "Points" : "Sides", Number(sh.sides ?? (sh.type === "star" ? 5 : 6)), 3, 24, 1, "", (n) => set({ sides: n }))
+        : nothing}
+    </div>`;
+  }
+
   private _duplicate(i: number): void {
     if (this._multi.length) this._setMulti([]);
     const copy = JSON.parse(JSON.stringify(this._layers[i])) as LayerConfig;
@@ -557,15 +683,18 @@ export class LayerCardEditor extends LitElement {
 
   protected render() {
     if (!this._config) return nothing;
+    if (!this.workspace) {
+      const d = this._config.design;
+      const n = this._config.layers.length;
+      return html`<div class="launcher">
+        <button class="edit-btn" @click=${() => openExpanded(this.hass)}>Edit</button>
+        <div class="muted">${n} layer${n === 1 ? "" : "s"}${d ? html` · canvas ${d.width} × ${d.height} px` : " · fluid canvas"}</div>
+      </div>`;
+    }
     return html`
       <div class="editor">
         ${this._renderCardSettings()}
         ${this._config.design ? nothing : this._renderWidthControl()}
-        <div class="top-actions">
-          <button class="icon-btn" title="Undo (Ctrl+Z)" ?disabled=${!this._undo.length} @click=${() => this.undo()}>↶ Undo</button>
-          <button class="icon-btn" title="Redo (Ctrl+Shift+Z)" ?disabled=${!this._redo.length} @click=${() => this.redo()}>↷ Redo</button>
-          <button class="big-view" @click=${() => openExpanded(this.hass)}>⤢ Open big editing view</button>
-        </div>
         <div class="view-aids">
           <label class="inline">Grid
             <select @change=${(e: Event) => this._setView({ grid: Number((e.target as HTMLSelectElement).value) })}>
@@ -577,7 +706,7 @@ export class LayerCardEditor extends LitElement {
           <span class="muted">Layers snap to the grid while it shows. Alt turns snapping off.</span>
         </div>
         <div class="hint">
-          Drag layers in the preview: drag to move, corners resize (Shift keeps the shape), the round handle rotates
+          Drag layers on the canvas: drag to move, corners resize (Shift keeps the shape), the round handle rotates
           (Shift snaps to 15°), Alt turns snapping off, arrow keys nudge.
         </div>
         <div class="panels">
@@ -744,7 +873,7 @@ export class LayerCardEditor extends LitElement {
             >
               <span class="grip" title="Drag to reorder">⋮⋮</span>
               ${this._thumb(i, l)}
-              <span class="name ${l.hidden ? "dim" : ""}">${l.name ?? l.card.type}</span>
+              <span class="name ${l.hidden ? "dim" : ""}">${l.name ?? l.card?.type ?? l.shape?.type}</span>
               ${l.group ? html`<span class="group-tag" title="Group">${l.group}</span>` : nothing}
               <button class="icon ${l.hidden ? "off" : ""}" title=${l.hidden ? "Show" : "Hide"}
                 @click=${(e: Event) => { e.stopPropagation(); this._patchLayer(i, { hidden: l.hidden ? undefined : true }); }}>
@@ -759,12 +888,21 @@ export class LayerCardEditor extends LitElement {
           ${n === 0 ? html`<div class="muted empty">No layers yet</div>` : nothing}
         </div>
         <div class="actions">
-          <button @click=${this._addLayer}>+ Add</button>
+          <button @click=${() => (this._addMenu = !this._addMenu)}>+ Add</button>
           <button ?disabled=${sel < 0} @click=${() => this._duplicate(sel)}>Duplicate</button>
           <button ?disabled=${sel < 0 || sel >= n - 1} @click=${() => this._move(sel, sel + 1)} title="Bring forward">↑</button>
           <button ?disabled=${sel <= 0} @click=${() => this._move(sel, sel - 1)} title="Send backward">↓</button>
           <button class="danger" ?disabled=${sel < 0} @click=${() => this._delete(sel)}>Delete</button>
         </div>
+        ${this._addMenu
+          ? html`<div class="fx-menu add-menu">
+              <button @click=${() => { this._addMenu = false; this._addLayer(); }}>🃏 Card</button>
+              ${(Object.keys(SHAPES) as ShapeConfig["type"][]).map(
+                (t) => html`<button @click=${() => { this._addMenu = false; this._addShape(t); }}>${SHAPES[t]}</button>`,
+              )}
+              <button @click=${() => { this._addMenu = false; this._addShape("rectangle", true); }}>Gradient</button>
+            </div>`
+          : nothing}
         <div class="actions">
           <button ?disabled=${sel < 0} title="Copy the selected layers (Ctrl+C)" @click=${() => this._copyLayers()}>Copy</button>
           <button title="Paste copied layers on top (Ctrl+V)" @click=${() => this._pasteLayers()}>Paste</button>
@@ -802,12 +940,18 @@ export class LayerCardEditor extends LitElement {
     if (!l) return html`<div class="panel settings"><div class="muted">Select a layer on the canvas or in the list.</div></div>`;
     return html`
       <div class="panel settings">
-        <div class="tabs">
-          <button class=${this._panel === "settings" ? "active" : ""} @click=${() => (this._panel = "settings")}>Layer</button>
-          <button class=${this._panel === "card" ? "active" : ""} @click=${() => (this._panel = "card")}>Card</button>
-          <button class=${this._panel === "picker" ? "active" : ""} @click=${() => (this._panel = "picker")}>Change card</button>
-        </div>
-        ${this._panel === "settings" ? this._renderSettings(i, l) : this._panel === "card" ? this._renderCardEditor(i, l) : this._renderPicker(i)}
+        ${l.shape
+          ? html`<div class="tabs">
+                <button class=${this._panel !== "shape" ? "active" : ""} @click=${() => (this._panel = "settings")}>Layer</button>
+                <button class=${this._panel === "shape" ? "active" : ""} @click=${() => (this._panel = "shape")}>Shape</button>
+              </div>
+              ${this._panel === "shape" ? this._renderShapeEditor(i, l) : this._renderSettings(i, l)}`
+          : html`<div class="tabs">
+                <button class=${this._panel === "settings" || this._panel === "shape" ? "active" : ""} @click=${() => (this._panel = "settings")}>Layer</button>
+                <button class=${this._panel === "card" ? "active" : ""} @click=${() => (this._panel = "card")}>Card</button>
+                <button class=${this._panel === "picker" ? "active" : ""} @click=${() => (this._panel = "picker")}>Change card</button>
+              </div>
+              ${this._panel === "card" ? this._renderCardEditor(i, l) : this._panel === "picker" ? this._renderPicker(i) : this._renderSettings(i, l)}`}
       </div>
     `;
   }
@@ -1449,6 +1593,20 @@ export class LayerCardEditor extends LitElement {
       color: var(--secondary-text-color, #777);
       font-size: 12px;
     }
+    :host([workspace]) .panels {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    :host([workspace]) .panel {
+      flex: none;
+      width: 100%;
+    }
+    .panel,
+    .grid2 > *,
+    .pair > input,
+    .pair > select {
+      min-width: 0;
+    }
     .panels {
       display: flex;
       flex-wrap: wrap;
@@ -1731,6 +1889,23 @@ export class LayerCardEditor extends LitElement {
       box-sizing: border-box;
       border: 1px solid var(--primary-color, #03a9f4);
       border-radius: 1px;
+    }
+    .launcher {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 24px 8px;
+    }
+    .edit-btn {
+      width: 100%;
+      padding: 14px;
+      font: 500 16px var(--ha-font-family-body, sans-serif);
+      border: none;
+      border-radius: 10px;
+      background: var(--primary-color, #03a9f4);
+      color: var(--text-primary-color, #fff);
+      cursor: pointer;
     }
     .design-size {
       flex: 1 1 100%;

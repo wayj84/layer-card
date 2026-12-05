@@ -5,15 +5,16 @@ import "./editor";
 import "./overlay";
 import type { OverlayLayer } from "./overlay";
 import { BINDABLE, isBinding } from "./bind";
-import { closeExpanded, isExpandedOpen, openExpanded, setExpandedHass } from "./expand";
+import { closeExpanded, isExpandedOpen, setExpandedHass } from "./expand";
 import { bus, emit, type PatchDetail } from "./bus";
 import { fitScale } from "./presets";
+import { renderShape } from "./shape";
 import type { Rect } from "./geometry";
 import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.17.0";
+export const CARD_VERSION = "0.18.0";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -40,8 +41,10 @@ export function validateConfig(config: unknown): LayerCardConfig {
   if (!Array.isArray(c.layers)) throw new Error("layer-card needs a `layers` list");
   c.layers.forEach((l: LayerConfig, i: number) => {
     if (!l || typeof l !== "object") throw new Error(`Layer ${i + 1} is not an object`);
-    if (!l.card || typeof l.card !== "object" || !l.card.type)
-      throw new Error(`Layer ${i + 1}${l.name ? ` (${l.name})` : ""} needs a \`card\` with a \`type\``);
+    if (l.shape) {
+      if (typeof l.shape !== "object" || !l.shape.type) throw new Error(`Layer ${i + 1}: \`shape\` needs a \`type\``);
+    } else if (!l.card || typeof l.card !== "object" || !l.card.type)
+      throw new Error(`Layer ${i + 1}${l.name ? ` (${l.name})` : ""} needs a \`card\` with a \`type\`, or a \`shape\``);
     if (l.overrides && !Array.isArray(l.overrides)) throw new Error(`Layer ${i + 1}: \`overrides\` must be a list`);
     if (l.visibility && !Array.isArray(l.visibility)) throw new Error(`Layer ${i + 1}: \`visibility\` must be a list`);
   });
@@ -61,11 +64,14 @@ export class LayerCard extends LitElement {
     _size: { state: true },
     _editMode: { state: true },
     _editing: { state: true },
+    _inEditor: { state: true },
     _selected: { state: true },
     _multi: { state: true },
     _rects: { state: true },
     _scale: { state: true },
     _canvasH: { state: true },
+    _offsetX: { state: true },
+    _offsetY: { state: true },
   };
 
   preview = false;
@@ -82,6 +88,8 @@ export class LayerCard extends LitElement {
   private _matcher: MediaMatcher = (q) => window.matchMedia(q).matches;
   /** True when this is the preview beside an open Layer Card editor: shows drag handles. */
   private _editing = false;
+  /** This is the preview beside an open Layer Card editor (Home Assistant's, or the workspace's). */
+  private _inEditor = false;
   private _selected = -1;
   private _multi: number[] = [];
   private _rects: Rect[] = [];
@@ -90,6 +98,12 @@ export class LayerCard extends LitElement {
   private _layoutW = 0;
   private _offsetX = 0;
   private _expandBaseW = 0;
+  private _offsetY = 0;
+  /** Workspace zoom (0 = fit) and pan, used only in the big editing view. */
+  private _zoom = 0;
+  private _panX = 0;
+  private _panY = 0;
+  private _fit = 1;
   /** Unique per card, so filter ids never clash once copied into the page. */
   private _fxPrefix = `lc-fx${++fxCounter}`;
   /** Copy of the SVG filters in the page itself: Safari does not find url(#id) filters inside a shadow root. */
@@ -135,7 +149,7 @@ export class LayerCard extends LitElement {
   set hass(hass: Hass) {
     const prev = this._hass;
     this._hass = hass;
-    if (this._editing && !this.expanded && isExpandedOpen()) setExpandedHass(hass);
+    if (this._inEditor && !this.expanded && isExpandedOpen()) setExpandedHass(hass);
     // Hidden layers catch up when they show again (see _recompute), like Home Assistant's conditional card.
     this._slots.forEach((s, i) => {
       if (s.el && this._views[i]?.visible !== false) s.el.hass = hass;
@@ -271,7 +285,13 @@ export class LayerCard extends LitElement {
   /** Only the preview whose config matches the open editor's gets the handles. */
   private _checkEditing(): void {
     const b = bus();
-    const on = !!this.preview && b.active > 0 && !!this._config && b.configJson === this._configJson;
+    const inEditor = !!this.preview && b.active > 0 && !!this._config && b.configJson === this._configJson;
+    if (inEditor !== this._inEditor) {
+      this._inEditor = inEditor;
+      this._layout();
+    }
+    // Handles only in the workspace; Home Assistant's own preview stays a clean view of the card.
+    const on = inEditor && this.expanded;
     if (on !== this._editing) {
       this._editing = on;
       if (on) {
@@ -315,23 +335,26 @@ export class LayerCard extends LitElement {
     let layoutW = 0;
     let scale = 1;
     let offsetX = 0;
+    let offsetY = 0;
     if (this.expanded) {
-      // Big editing view: lay out at the design (or dashboard) width and scale to fill the dialog.
-      const box = this.parentElement;
-      const boxW = box?.clientWidth ? box.clientWidth - 48 : hostW;
-      const boxH = box?.clientHeight ? box.clientHeight - 48 : this._availHeight();
+      // Workspace: lay out at the design (or dashboard) width; zoom is the user's, or fit to the view.
+      const hostH = this.clientHeight || this._availHeight();
+      const pad = 48;
       const hasDesign = !!(c.design && c.design.width > 0 && c.design.height > 0);
-      layoutW = hasDesign ? c.design!.width : this._wantedWidth() || this._expandBaseW || bus().canvas.width || boxW;
+      layoutW = hasDesign ? c.design!.width : this._wantedWidth() || this._expandBaseW || bus().canvas.width || hostW - pad * 2;
       if (!this._expandBaseW) this._expandBaseW = layoutW;
       const h = hasDesign ? c.design!.height : this._canvasH;
-      scale = Math.min(boxW / layoutW, h > 0 ? boxH / h : Infinity);
-      if (!isFinite(scale) || scale <= 0) scale = 1;
-      offsetX = Math.max(0, (hostW - layoutW * scale) / 2);
+      let fit = Math.min((hostW - pad * 2) / layoutW, h > 0 ? (hostH - pad * 2) / h : Infinity);
+      if (!isFinite(fit) || fit <= 0) fit = 1;
+      this._fit = fit;
+      scale = this._zoom > 0 ? this._zoom : fit;
+      offsetX = (hostW - layoutW * scale) / 2 + this._panX;
+      offsetY = (hostH - h * scale) / 2 + this._panY;
     } else if (c.design && c.design.width > 0 && c.design.height > 0) {
       layoutW = c.design.width;
       scale = fitScale(c.design, hostW, this._availHeight(), c.fit ?? "width");
       offsetX = Math.max(0, (hostW - c.design.width * scale) / 2);
-    } else if (this._editing) {
+    } else if (this._inEditor) {
       const want = this._wantedWidth();
       if (want && hostW) {
         layoutW = want;
@@ -341,9 +364,62 @@ export class LayerCard extends LitElement {
     if (layoutW !== this._layoutW) this._layoutW = layoutW;
     if (Math.abs(scale - this._scale) > 0.0005) this._scale = scale;
     if (Math.abs(offsetX - this._offsetX) > 0.5) this._offsetX = offsetX;
+    if (Math.abs(offsetY - this._offsetY) > 0.5) this._offsetY = offsetY;
+    if (this.expanded && Math.abs(scale - this._lastZoomSent) > 0.0005) {
+      this._lastZoomSent = scale;
+      this.dispatchEvent(new CustomEvent("lc-zoom", { detail: { scale, fit: this._zoom === 0 } }));
+    }
     const canvas = this.renderRoot?.querySelector(".canvas") as HTMLElement | null;
     if (canvas && canvas.clientHeight !== this._canvasH) this._canvasH = canvas.clientHeight;
   };
+
+  private _lastZoomSent = 0;
+
+  /** Workspace: zoom to a scale, keeping the point (px, py) of the view still. 0 fits the view. */
+  zoomTo(next: number, px?: number, py?: number): void {
+    if (!this.expanded) return;
+    if (next <= 0) {
+      this._zoom = 0;
+      this._panX = 0;
+      this._panY = 0;
+      this._layout();
+      return;
+    }
+    next = Math.min(32, Math.max(0.05, next));
+    const s = this._scale || 1;
+    const W = this.clientWidth;
+    const H = this.clientHeight;
+    const x = px ?? W / 2;
+    const y = py ?? H / 2;
+    // The canvas point under (x, y) stays under it after the zoom.
+    const cx = (x - this._offsetX) / s;
+    const cy = (y - this._offsetY) / s;
+    const h = this._config?.design?.height || this._canvasH;
+    this._zoom = next;
+    this._panX = x - cx * next - (W - this._layoutW * next) / 2;
+    this._panY = y - cy * next - (H - h * next) / 2;
+    this._layout();
+  }
+
+  zoomBy(factor: number, px?: number, py?: number): void {
+    this.zoomTo((this._scale || 1) * factor, px, py);
+  }
+
+  panBy(dx: number, dy: number): void {
+    if (!this.expanded) return;
+    if (this._zoom === 0) this._zoom = this._scale;
+    this._panX += dx;
+    this._panY += dy;
+    this._layout();
+  }
+
+  get zoom(): number {
+    return this._scale;
+  }
+
+  get fitZoom(): number {
+    return this._fit;
+  }
 
   private _measureEdit(): void {
     if (!this._editing) return;
@@ -456,6 +532,8 @@ export class LayerCard extends LitElement {
       old.set(s.key, arr);
     }
     this._slots = layers.map((l) => {
+      // Shapes are drawn by the card itself, with no child card.
+      if (l.shape) return { key: "shape" };
       const key = JSON.stringify(l.card);
       const reuse = old.get(key)?.shift();
       if (reuse) return reuse;
@@ -483,7 +561,7 @@ export class LayerCard extends LitElement {
     } catch (e) {
       const div = document.createElement("div") as unknown as LovelaceCard;
       div.className = "child-error";
-      div.textContent = `Layer "${layer.name ?? layer.card.type}": ${(e as Error).message}`;
+      div.textContent = `Layer "${layer.name ?? layer.card?.type}": ${(e as Error).message}`;
       slot.el = div;
     }
     this.requestUpdate();
@@ -580,12 +658,15 @@ export class LayerCard extends LitElement {
       ? "--ha-card-background: transparent; --card-background-color: transparent; --ha-card-box-shadow: none; --ha-card-border-width: 0"
       : bg && bg !== "default" ? `--ha-card-background: ${bg}` : "";
     const scaled = this._layoutW > 0;
+    const ex = this.expanded;
     const scalerStyle = scaled
-      ? `width:${this._layoutW}px;transform:scale(${this._scale});margin-left:${this._offsetX}px`
+      ? `width:${this._layoutW}px;transform:scale(${this._scale});${ex ? "" : `margin-left:${this._offsetX}px;`}--inv:${1 / (this._scale || 1)}`
       : "";
-    const heightStyle = scaled && this._canvasH ? `; height:${Math.ceil(this._canvasH * this._scale)}px` : "";
+    let heightStyle = scaled && this._canvasH ? `; height:${Math.ceil(this._canvasH * this._scale)}px` : "";
+    if (ex && scaled) heightStyle += `; width:${this._layoutW * this._scale}px; position:absolute; left:${this._offsetX}px; top:${this._offsetY}px`;
+    const d = c.design && c.design.width > 0 && c.design.height > 0 ? c.design : undefined;
     return html`
-      <ha-card style=${cardStyle + heightStyle} class=${this._editing ? "editing" : ""}>
+      <ha-card style=${cardStyle + heightStyle} class="${this._editing ? "editing" : ""} ${this._inEditor ? "in-editor" : ""} ${ex ? "workspace" : ""}">
         <div class="scaler ${scaled ? "scaled" : ""}" style=${scalerStyle}>
         <div class="canvas" style=${canvasStyle}>
           ${this._views.some((v) => v.effects.some((e) => e.enabled !== false && isSvgEffect(e)))
@@ -600,8 +681,11 @@ export class LayerCard extends LitElement {
               class="layer ${v.autoHeight ? "auto-height" : "fill"}"
               data-layer=${i}
               style=${v.style}
-            >${this._slots[i]?.el ?? nothing}</div>`,
+            >${c.layers[i]?.shape ? renderShape(c.layers[i].shape!) : (this._slots[i]?.el ?? nothing)}</div>`,
           )}
+          ${this._inEditor && d
+            ? html`<div class="frame"><span class="frame-label">${d.width} × ${d.height} px</span></div>`
+            : nothing}
           ${this._editMode && this._size.w
             ? html`<div class="size-label">${this._size.w} × ${this._size.h} px</div>`
             : nothing}
@@ -623,11 +707,6 @@ export class LayerCard extends LitElement {
             ></layer-card-overlay>`
           : nothing}
         </div>
-        ${this._editing && !this.expanded
-          ? html`<button class="expand-btn" title="Open the big editing view" @click=${() => openExpanded(this._hass)}>
-              ⤢ Big view
-            </button>`
-          : nothing}
       </ha-card>
     `;
   }
@@ -659,8 +738,43 @@ export class LayerCard extends LitElement {
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
       cursor: pointer;
     }
+    :host([expanded]) {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
     :host([expanded]) ha-card {
       box-shadow: 0 6px 30px rgba(0, 0, 0, 0.35);
+    }
+    /* In Home Assistant's small preview the canvas clips like the dashboard; the workspace shows the pasteboard. */
+    ha-card.in-editor:not(.workspace) .canvas {
+      overflow: hidden;
+    }
+    .frame {
+      position: absolute;
+      inset: 0;
+      z-index: 9999;
+      pointer-events: none;
+      outline: calc(1px * var(--inv, 1)) solid var(--primary-color, #03a9f4);
+    }
+    ha-card.workspace .frame {
+      box-shadow: 0 0 0 100000px rgba(38, 38, 38, 0.62);
+    }
+    .frame-label {
+      position: absolute;
+      left: 0;
+      bottom: 100%;
+      margin-bottom: calc(4px * var(--inv, 1));
+      font: calc(11px * var(--inv, 1)) / 1.2 var(--ha-font-family-body, sans-serif);
+      color: var(--primary-color, #03a9f4);
+      white-space: nowrap;
+    }
+    ha-card:not(.workspace) .frame-label {
+      display: none;
+    }
+    ha-card.workspace .frame-label {
+      color: #ddd;
     }
     .scaler {
       position: relative;
@@ -683,6 +797,14 @@ export class LayerCard extends LitElement {
       width: 100%;
       height: 100%;
       --ha-card-height: 100%;
+    }
+    .layer > .shape {
+      display: block;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      box-sizing: border-box;
     }
     .layer.auto-height > * {
       display: block;

@@ -310,7 +310,7 @@ export class LayerCardOverlay extends LitElement {
         return html`<div
           class="box ${sel ? "selected" : ""} ${this.multi.includes(i) ? "multi" : ""} ${l.locked ? "locked" : ""}"
           style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;z-index:${i + 1};transform:rotate(${Number(l.rotation ?? 0)}deg)"
-          title=${l.name ?? l.card.type}
+          title=${l.name ?? l.card?.type ?? l.shape?.type}
           @pointerdown=${(e: PointerEvent) => this._start(e, i, "move")}
         >
           ${sel && !l.locked
@@ -318,7 +318,7 @@ export class LayerCardOverlay extends LitElement {
                 ? nothing
                 : html`<span class="rotate" @pointerdown=${(e: PointerEvent) => this._start(e, i, "rotate")}></span>`}`
             : nothing}
-          ${sel ? html`<span class="tag">${l.name ?? l.card.type}</span>` : nothing}
+          ${sel ? html`<span class="tag">${l.name ?? l.card?.type ?? l.shape?.type}</span>` : nothing}
         </div>`;
       })}
       ${this.grid > 0
@@ -424,12 +424,13 @@ export class LayerCardOverlay extends LitElement {
     .box {
       position: absolute;
       box-sizing: border-box;
-      border: calc(1px * var(--inv, 1)) dashed rgba(127, 127, 127, 0.7);
+      /* Clean view: only the selected layer shows its box; others show a hint on hover. */
+      border: calc(1px * var(--inv, 1)) solid transparent;
       cursor: move;
       transform-origin: center center;
     }
     .box:hover {
-      border-color: var(--lc-accent);
+      border-color: color-mix(in srgb, var(--lc-accent) 60%, transparent);
     }
     .box.locked {
       cursor: default;

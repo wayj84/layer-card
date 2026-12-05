@@ -95,3 +95,16 @@ describe("shape and blending", () => {
     expect(maskCss({ type: "image" })).toEqual([]);
   });
 });
+
+import { gradientCss, shapePoints } from "../src/shape";
+describe("shapes", () => {
+  it("builds gradients", () => {
+    expect(gradientCss({ type: "linear", angle: 90, colors: ["red", "blue"] })).toBe("linear-gradient(90deg, red, blue)");
+    expect(gradientCss({ type: "radial", colors: ["red", "blue", "green"] })).toBe("radial-gradient(circle, red, blue, green)");
+    expect(gradientCss({ colors: ["red"] })).toBe("red");
+  });
+  it("makes star points", () => {
+    expect(shapePoints({ type: "star", sides: 5 }).split(" ")).toHaveLength(10);
+    expect(shapePoints({ type: "triangle" })).toBe("50,0 100,100 0,100");
+  });
+});
