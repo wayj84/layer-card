@@ -1,11 +1,11 @@
 name: Release
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
 permissions:
   contents: write
 jobs:
-  build:
+  release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,7 +16,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - name: Attach layer-card.js to the release
+      - name: Create the GitHub release with layer-card.js attached
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" dist/layer-card.js --clobber
+        run: gh release create "$GITHUB_REF_NAME" dist/layer-card.js --title "$GITHUB_REF_NAME" --generate-notes
