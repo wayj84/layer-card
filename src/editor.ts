@@ -202,6 +202,20 @@ export class LayerCardEditor extends LitElement {
     }
   };
 
+  /** Grid and rulers are editor preferences, kept in this browser rather than in the card's config. */
+  private _setView(v: { grid?: number; rulers?: boolean }): void {
+    const b = bus();
+    if (v.grid !== undefined) b.grid = v.grid;
+    if (v.rulers !== undefined) b.rulers = v.rulers;
+    try {
+      localStorage.setItem("layer-card-view", JSON.stringify({ grid: b.grid, rulers: b.rulers }));
+    } catch {
+      /* private mode */
+    }
+    emit("state");
+    this.requestUpdate();
+  }
+
   private _onBusMulti = (e: Event): void => {
     this._multi = (e as CustomEvent<number[]>).detail ?? [];
   };
@@ -406,6 +420,16 @@ export class LayerCardEditor extends LitElement {
           <button class="icon-btn" title="Undo (Ctrl+Z)" ?disabled=${!this._undo.length} @click=${() => this.undo()}>↶ Undo</button>
           <button class="icon-btn" title="Redo (Ctrl+Shift+Z)" ?disabled=${!this._redo.length} @click=${() => this.redo()}>↷ Redo</button>
           <button class="big-view" @click=${() => openExpanded(this.hass)}>⤢ Open big editing view</button>
+        </div>
+        <div class="view-aids">
+          <label class="inline">Grid
+            <select @change=${(e: Event) => this._setView({ grid: Number((e.target as HTMLSelectElement).value) })}>
+              ${[0, 5, 10, 20, 25, 50].map((g) => html`<option value=${g} ?selected=${bus().grid === g}>${g ? `${g} px` : "Off"}</option>`)}
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" .checked=${bus().rulers}
+            @change=${(e: Event) => this._setView({ rulers: (e.target as HTMLInputElement).checked })} /> Rulers</label>
+          <span class="muted">Layers snap to the grid while it shows. Alt turns snapping off.</span>
         </div>
         <div class="hint">
           Drag layers in the preview: drag to move, corners resize (Shift keeps the shape), the round handle rotates
@@ -1480,6 +1504,14 @@ export class LayerCardEditor extends LitElement {
     .small-hint {
       font-size: 11px;
       margin-top: 6px;
+    }
+    .view-aids {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin: 4px 0 8px;
+      font-size: 13px;
     }
     .design-size {
       flex: 1 1 100%;

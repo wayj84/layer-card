@@ -32,6 +32,8 @@ Press **⤢ Big view** on the preview (or **Open big editing view** in the edito
 
 **Several layers at once:** Shift or Ctrl click layers in the preview or the list to select several. Drag one to move them all, or use the arrange buttons to align edges and centres or spread them out evenly. **Group** gives them a shared `group` name, so a click on any of them picks the whole group (Alt click picks one).
 
+**Grid and rulers:** turn on a grid (5 to 50 px) and rulers above the preview. Layers snap to the grid while it shows, and a readout shows the position, size or angle while you drag. These are saved in your browser, not in the card.
+
 **Undo** and **Redo** buttons (or Ctrl+Z, and Ctrl+Shift+Z or Ctrl+Y) step back and forward through your changes. A whole drag counts as one step.
 
 ## Example

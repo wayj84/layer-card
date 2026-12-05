@@ -13,7 +13,7 @@ import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.12.0";
+export const CARD_VERSION = "0.13.0";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -217,7 +217,10 @@ export class LayerCard extends LitElement {
       }
     }
     this._checkEditing();
-    if (this._editing) this._measureEdit();
+    if (this._editing) {
+      this._measureEdit();
+      this.requestUpdate();
+    }
   };
 
   /** Only the preview whose config matches the open editor's gets the handles. */
@@ -535,6 +538,8 @@ export class LayerCard extends LitElement {
               .scale=${this._scale}
               .selected=${this._selected}
               .multi=${this._multi}
+              .grid=${bus().grid}
+              .rulers=${bus().rulers}
               @lc-multi=${this._onOverlayMulti}
               @lc-patch=${this._onOverlayPatch}
               @lc-select=${this._onOverlaySelect}

@@ -34,6 +34,9 @@ export class LayerCardOverlay extends LitElement {
     scale: { type: Number },
     selected: { type: Number },
     multi: { attribute: false },
+    grid: { type: Number },
+    rulers: { type: Boolean },
+    _readout: { state: true },
     _guides: { state: true },
   };
 
@@ -45,6 +48,10 @@ export class LayerCardOverlay extends LitElement {
   selected = -1;
   /** Every selected layer when more than one is selected. */
   multi: number[] = [];
+  /** Grid spacing in canvas px; 0 hides the grid and turns grid snapping off. */
+  grid = 0;
+  rulers = false;
+  private _readout?: { left: number; top: number; text: string };
   private _guides: { x: number[]; y: number[] } = { x: [], y: [] };
   private _drag?: DragState;
 
@@ -119,7 +126,12 @@ export class LayerCardOverlay extends LitElement {
     if (d.mode === "move") {
       let left = r.left + dx;
       let top = r.top + dy;
-      if (!e.altKey) {
+      if (this.grid > 0 && !e.altKey) {
+        const g = this.grid;
+        left = Math.round(left / g) * g;
+        top = Math.round(top / g) * g;
+        this._guides = { x: [], y: [] };
+      } else if (!e.altKey) {
         const xs = [0, W / 2, W];
         const ys = [0, H / 2, H];
         const moving = new Set([d.index, ...d.others.map((o) => o.index)]);
@@ -135,6 +147,7 @@ export class LayerCardOverlay extends LitElement {
       } else this._guides = { x: [], y: [] };
       patch.x = fromPx(left, W, l.x);
       patch.y = fromPx(top, H, l.y);
+      this._readout = { left: left, top: top + r.height, text: `x ${Math.round(left)}  y ${Math.round(top)} px` };
       const mx = left - r.left;
       const my = top - r.top;
       const more = d.others.map((o) => ({
@@ -148,6 +161,7 @@ export class LayerCardOverlay extends LitElement {
       const cx = o.left + (r.left + r.width / 2) * s;
       const cy = o.top + (r.top + r.height / 2) * s;
       patch.rotation = angleFrom(cx, cy, e.clientX, e.clientY, e.shiftKey ? 15 : undefined);
+      this._readout = { left: r.left, top: r.top + r.height, text: `${Math.round(Number(patch.rotation))}°` };
     } else {
       let { left, top, width, height } = r;
       if (d.mode.includes("e")) width = Math.max(min, r.width + dx);
@@ -160,6 +174,22 @@ export class LayerCardOverlay extends LitElement {
         height = Math.max(min, r.height - dy);
         top = r.top + r.height - height;
       }
+      if (this.grid > 0 && !e.altKey && !e.shiftKey) {
+        const g = this.grid;
+        const snap = (n: number) => Math.round(n / g) * g;
+        if (d.mode.includes("e")) width = Math.max(min, snap(left + width) - left);
+        if (d.mode.includes("s")) height = Math.max(min, snap(top + height) - top);
+        if (d.mode.includes("w")) {
+          const right = r.left + r.width;
+          left = snap(left);
+          width = Math.max(min, right - left);
+        }
+        if (d.mode.includes("n")) {
+          const bottom = r.top + r.height;
+          top = snap(top);
+          height = Math.max(min, bottom - top);
+        }
+      }
       if (e.shiftKey && d.mode.length === 2 && r.height > 0) {
         const ratio = r.width / r.height;
         if (width / height > ratio) width = height * ratio;
@@ -167,6 +197,7 @@ export class LayerCardOverlay extends LitElement {
         if (d.mode.includes("w")) left = r.left + r.width - width;
         if (d.mode.includes("n")) top = r.top + r.height - height;
       }
+      this._readout = { left, top: top + height, text: `${Math.round(width)} × ${Math.round(height)} px` };
       if (left !== r.left) patch.x = fromPx(left, W, l.x);
       if (top !== r.top) patch.y = fromPx(top, H, l.y);
       if (width !== r.width) patch.width = fromPx(width, W, l.width ?? "100%");
@@ -183,6 +214,7 @@ export class LayerCardOverlay extends LitElement {
     if (!d || e.pointerId !== d.pointerId) return;
     this._drag = undefined;
     this._guides = { x: [], y: [] };
+    this._readout = undefined;
     this._emit("lc-patch", { index: d.index, patch: {}, commit: true, more: d.others.map((o) => ({ index: o.index, patch: {} })) });
   };
 
@@ -220,6 +252,26 @@ export class LayerCardOverlay extends LitElement {
     this._emit("lc-patch", { index: i, patch: patchFor(l), commit: true, more });
   };
 
+  /** Rulers along the top and left edges, in canvas px. */
+  private _renderRulers() {
+    const s = this.scale || 1;
+    // Pick a tick spacing that stays readable at this zoom.
+    const step = [10, 25, 50, 100, 200, 250, 500].find((n) => n * s >= 45) ?? 1000;
+    const xs: number[] = [];
+    for (let x = 0; x <= this.W; x += step) xs.push(x);
+    const ys: number[] = [];
+    for (let y = 0; y <= this.H; y += step) ys.push(y);
+    const sel = this.rects[this.selected];
+    return html`<div class="ruler top">
+        ${xs.map((x) => html`<span class="tick" style="left:${x}px"><i>${x}</i></span>`)}
+        ${sel ? html`<span class="mark" style="left:${sel.left}px;width:${sel.width}px"></span>` : nothing}
+      </div>
+      <div class="ruler left">
+        ${ys.map((y) => html`<span class="tick" style="top:${y}px"><i>${y}</i></span>`)}
+        ${sel ? html`<span class="mark" style="top:${sel.top}px;height:${sel.height}px"></span>` : nothing}
+      </div>`;
+  }
+
   protected render() {
     const inv = 1 / (this.scale || 1);
     return html`<div
@@ -253,6 +305,13 @@ export class LayerCardOverlay extends LitElement {
           ${sel ? html`<span class="tag">${l.name ?? l.card.type}</span>` : nothing}
         </div>`;
       })}
+      ${this.grid > 0
+        ? html`<div class="grid" style="background-size:${this.grid}px ${this.grid}px"></div>`
+        : nothing}
+      ${this.rulers ? this._renderRulers() : nothing}
+      ${this._readout
+        ? html`<div class="readout" style="left:${this._readout.left}px;top:${this._readout.top}px">${this._readout.text}</div>`
+        : nothing}
       ${this._guides.x.map((x) => html`<div class="guide v" style="left:${x}px"></div>`)}
       ${this._guides.y.map((y) => html`<div class="guide h" style="top:${y}px"></div>`)}
     </div>`;
@@ -271,6 +330,80 @@ export class LayerCardOverlay extends LitElement {
       outline: none;
       touch-action: none;
       user-select: none;
+    }
+    .grid {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image: linear-gradient(to right, rgba(127, 127, 127, 0.25) calc(1px * var(--inv, 1)), transparent 0),
+        linear-gradient(to bottom, rgba(127, 127, 127, 0.25) calc(1px * var(--inv, 1)), transparent 0);
+    }
+    .ruler {
+      position: absolute;
+      pointer-events: none;
+      background: rgba(30, 30, 30, 0.75);
+      color: #fff;
+      overflow: hidden;
+    }
+    .ruler.top {
+      left: 0;
+      right: 0;
+      top: calc(-16px * var(--inv, 1));
+      height: calc(16px * var(--inv, 1));
+    }
+    .ruler.left {
+      top: 0;
+      bottom: 0;
+      left: calc(-16px * var(--inv, 1));
+      width: calc(16px * var(--inv, 1));
+    }
+    .ruler .tick {
+      position: absolute;
+      border-left: calc(1px * var(--inv, 1)) solid rgba(255, 255, 255, 0.6);
+      height: 100%;
+    }
+    .ruler.left .tick {
+      border-left: none;
+      border-top: calc(1px * var(--inv, 1)) solid rgba(255, 255, 255, 0.6);
+      width: 100%;
+      height: auto;
+    }
+    .ruler i {
+      position: absolute;
+      font: normal calc(9px * var(--inv, 1)) sans-serif;
+      left: calc(2px * var(--inv, 1));
+      top: 0;
+    }
+    .ruler.left i {
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      left: 0;
+      top: calc(2px * var(--inv, 1));
+    }
+    .ruler .mark {
+      position: absolute;
+      background: var(--lc-accent);
+      opacity: 0.6;
+    }
+    .ruler.top .mark {
+      top: 0;
+      height: 100%;
+    }
+    .ruler.left .mark {
+      left: 0;
+      width: 100%;
+    }
+    .readout {
+      position: absolute;
+      z-index: 100000;
+      margin-top: calc(6px * var(--inv, 1));
+      padding: calc(2px * var(--inv, 1)) calc(6px * var(--inv, 1));
+      border-radius: calc(4px * var(--inv, 1));
+      background: rgba(0, 0, 0, 0.8);
+      color: #fff;
+      font: calc(11px * var(--inv, 1)) sans-serif;
+      white-space: nowrap;
+      pointer-events: none;
     }
     .box {
       position: absolute;

@@ -16,6 +16,9 @@ export interface EditBus extends EventTarget {
   selected: number;
   /** Every selected layer, the primary one included, when more than one is selected. */
   multi: number[];
+  /** Editor view aids: grid spacing in px (0 = off) and rulers. */
+  grid: number;
+  rulers: boolean;
   /** Width of this card on the dashboard behind the dialog, 0 if not found. */
   dashWidth: number;
   /** Width mode chosen in the editor. */
@@ -42,6 +45,14 @@ export function bus(): EditBus {
     t.active = 0;
     t.selected = -1;
     t.multi = [];
+    let saved: { grid?: number; rulers?: boolean } = {};
+    try {
+      saved = JSON.parse(localStorage.getItem("layer-card-view") ?? "{}");
+    } catch {
+      /* private mode */
+    }
+    t.grid = Number(saved.grid) || 0;
+    t.rulers = !!saved.rulers;
     t.dashWidth = 0;
     t.widthMode = "auto";
     t.customWidth = 1200;
