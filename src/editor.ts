@@ -93,9 +93,37 @@ export class LayerCardEditor extends LitElement {
   private _open = new Set<string>();
   private _previews = new Map<string, HTMLElement>();
 
+  private _hassTimer?: number;
   set hass(h: Hass | undefined) {
+    const first = !this._hass;
     this._hass = h;
-    this.requestUpdate("hass");
+    // Home Assistant sends new states many times a second; the form only shows a few live values,
+    // so it catches up at most once a second instead of re-rendering on every change.
+    if (first || !this.workspace) {
+      this.requestUpdate("hass");
+      return;
+    }
+    if (!this._hassTimer)
+      this._hassTimer = window.setTimeout(() => {
+        this._hassTimer = undefined;
+        this.requestUpdate("hass");
+      }, 1000);
+  }
+
+  private _idCache: { n: number; ids: string[]; list?: TemplateResult } = { n: -1, ids: [] };
+  /** Entity ids, sorted; rebuilt only when entities are added or removed. */
+  private _entityIds(): string[] {
+    const st = this._hass?.states ?? {};
+    const n = Object.keys(st).length;
+    if (n !== this._idCache.n) this._idCache = { n, ids: Object.keys(st).sort() };
+    return this._idCache.ids;
+  }
+
+  private _entityList(): TemplateResult {
+    this._entityIds();
+    if (!this._idCache.list)
+      this._idCache.list = html`<datalist id="lc-entities">${this._idCache.ids.map((id) => html`<option value=${id}></option>`)}</datalist>`;
+    return this._idCache.list;
   }
   get hass() {
     return this._hass;
@@ -1323,7 +1351,7 @@ export class LayerCardEditor extends LitElement {
           (e.target as HTMLSelectElement).value = "";
         }}>
           <option value="">+ Insert an entity's value…</option>
-          ${Object.keys(this._hass?.states ?? {}).sort().map((id) => html`<option value=${id}>${id}</option>`)}
+          ${this._entityIds().map((id) => html`<option value=${id}>${id}</option>`)}
         </select>
       </div>
       ${this._range("Size", Number(t.size ?? 24), 6, 400, 1, "px", (n) => set({ size: n }))}
@@ -1786,7 +1814,7 @@ export class LayerCardEditor extends LitElement {
         ${l.auto_color === true ? html`<div class="muted">Uses the colours, gradients and pictures of the layers under this one (pictures only when their server allows it).</div>` : nothing}
         ${l.auto_color === "difference" ? html`<div class="muted">Makes the whole layer invert against the layers under it. Best for text layers.</div>` : nothing}
       </div>
-      <datalist id="lc-entities">${Object.keys(this._hass?.states ?? {}).map((id) => html`<option value=${id}></option>`)}</datalist>
+      ${this._entityList()}
       ${this._renderShape(i, l)}
       ${this._renderTransform(i, l)}
       ${this._renderMotion(i, l)}
@@ -2160,7 +2188,7 @@ export class LayerCardEditor extends LitElement {
             ${others.map(({ x, j }) => html`<option value=${j}>${x.name ?? x.card?.type ?? `Layer ${j + 1}`}</option>`)}
           </select></label>`
         : nothing}
-      <datalist id="lc-entities">${Object.keys(this._hass?.states ?? {}).map((id) => html`<option value=${id}></option>`)}</datalist>
+      ${this._entityList()}
     </div>`;
   }
 
@@ -2306,7 +2334,17 @@ export class LayerCardEditor extends LitElement {
     return out;
   }
 
-  private _entityTree(): { id: string; name: string; devices: { id: string; name: string; ents: string[] }[] }[] {
+  private _treeCache?: { key: string; tree: ReturnType<LayerCardEditor["_buildTree"]> };
+  private _entityTree(): ReturnType<LayerCardEditor["_buildTree"]> {
+    const h = this._hass as unknown as { areas?: unknown; devices?: unknown; entities?: unknown } | undefined;
+    const key = `${this._entityIds().length}|${this._areaQuery}`;
+    if (this._treeCache?.key === key && (this._treeCache as unknown as { regs: unknown }).regs === h?.entities) return this._treeCache.tree;
+    const tree = this._buildTree();
+    this._treeCache = { key, tree, regs: h?.entities } as typeof this._treeCache;
+    return tree;
+  }
+
+  private _buildTree(): { id: string; name: string; devices: { id: string; name: string; ents: string[] }[] }[] {
     type Reg = { device_id?: string; area_id?: string; hidden?: boolean; hidden_by?: string; entity_category?: string };
     const h = (this._hass ?? {}) as unknown as {
       states: Record<string, { attributes: Record<string, unknown> }>;

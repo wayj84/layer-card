@@ -19,7 +19,7 @@ import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.20.1";
+export const CARD_VERSION = "0.20.2";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -185,8 +185,6 @@ export class LayerCard extends LitElement {
         if (isBinding(v)) out.add(v.entity);
       }
       templateEntities(l.text?.content, out);
-      // Automatic text colour can follow a background that follows an entity anywhere below.
-      if (l.auto_color === true) return undefined;
     }
     return [...out];
   }
@@ -751,7 +749,9 @@ export class LayerCard extends LitElement {
     const cx = me.x + me.w / 2;
     const cy = me.y + Math.min(me.h, 40) / 2;
     const ids = containers(c.layers);
-    const theme = (name: string) => getComputedStyle(this).getPropertyValue(name).trim();
+    // Reading the theme forces a style calculation, so it is done at most once per pass.
+    let cs: CSSStyleDeclaration | undefined;
+    const theme = (name: string) => (cs ??= getComputedStyle(this)).getPropertyValue(name).trim();
     const again = () => this._recompute(true);
     const gradLum = (g: { colors?: string[] } | undefined) => {
       const cols = (g?.colors ?? []).map(parseColor).filter((x): x is [number, number, number, number] => !!x && x[3] > 0.3);
