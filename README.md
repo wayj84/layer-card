@@ -7,6 +7,11 @@
 
 A Home Assistant dashboard card that stacks other cards on top of each other as layers. Each layer has its own position, size, rotation, opacity, background, drop shadow and blur, and every setting can change with conditions.
 
+<p align="center">
+  <img src="docs/images/music-1.jpg" alt="A now-playing dashboard: album art hangs on the wall of a living-room photo, with volume and transport controls placed on the speaker and amplifier" width="49%">
+  <img src="docs/images/camera.jpg" alt="A wall-tablet dashboard over a live security camera: clock, weather forecast, thermostat and toggles floating on the video" width="49%">
+</p>
+
 **Highlights**
 
 - Any card as a layer, plus text with live values, shapes, gradients and adjustment layers.
