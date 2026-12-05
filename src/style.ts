@@ -35,7 +35,7 @@ export function resolveSettings(layer: LayerConfig, hass: Hass, matchMedia?: Med
 }
 
 /** Converts resolved settings into an inline CSS declaration string for the layer wrapper. */
-export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number, tintId?: string): string {
+export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number, tintId?: string, clipInside = false): string {
   // tintId is the prefix for this layer's SVG filter ids.
   const decl: string[] = [];
   const push = (k: string, v: string | undefined) => {
@@ -115,10 +115,11 @@ export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number
   const anim = animationCss(s.animation);
   if (anim) push("animation", anim);
   if (anim) push("will-change", "rotate, scale, translate, opacity");
-  const crop = cropCss(s);
-  if (crop) push("clip-path", crop);
-  const m = maskCss(s.mask);
-  for (const [k, v] of m) if (!(crop && k === "clip-path")) push(k, v);
+  // With clipInside the card puts crop and mask on an inner wrapper (see clipCss), so effects follow the cut shape.
+  if (!clipInside) {
+    const c = clipCss(s);
+    if (c) decl.push(c);
+  }
   if (s.auto_color === "difference") {
     push("color", "#fff");
     for (const v of ["--primary-text-color", "--secondary-text-color", "--state-icon-color"]) push(v, "#fff");
@@ -141,6 +142,15 @@ export function transformCss(s: ResolvedSettings): string {
   if (s.rotation) t.push(`rotate(${Number(s.rotation)}deg)`);
   if (s.skew_x || s.skew_y) t.push(`skew(${Number(s.skew_x ?? 0)}deg, ${Number(s.skew_y ?? 0)}deg)`);
   return t.join(" ");
+}
+
+/** Crop and mask declarations. Applied inside the layer's effects, like Photoshop: effects follow the cut shape. */
+export function clipCss(s: ResolvedSettings): string {
+  const out: string[] = [];
+  const crop = cropCss(s);
+  if (crop) out.push(`clip-path: ${crop}`);
+  for (const [k, v] of maskCss(s.mask)) if (!(crop && k === "clip-path")) out.push(`${k}: ${v}`);
+  return out.join("; ");
 }
 
 export function cropCss(s: ResolvedSettings): string | undefined {
@@ -206,7 +216,9 @@ export function computeLayer(
   const visible = opts.showAll || checkConditions(layer.visibility, hass, matchMedia);
   const settings = resolveBindings(resolveSettings(layer, hass, matchMedia, opts.layout), hass) as ResolvedSettings;
   if (opts.color) settings.color = opts.color;
-  let style = layerStyle(settings, visible, index + 1, `${fxPrefix}-${index}`);
+  // Folders and shared spaces keep crop and mask on themselves; other layers clip an inner wrapper.
+  const clipInside = !layer.folder && !layer.share;
+  let style = layerStyle(settings, visible, index + 1, `${fxPrefix}-${index}`, clipInside);
   if (layer.folder) {
     // A folder covers the canvas; its children keep their own positions inside it.
     style += "; left: 0; top: 0; width: 100%; height: 100%; transform: none; isolation: isolate; pointer-events: none";
@@ -225,6 +237,7 @@ export function computeLayer(
     settings,
     effects: layerEffects(settings),
     style,
+    clip: clipInside ? clipCss(settings) : "",
     transform: transformCss(settings),
     bg: backgroundOf(settings, opts.now),
     text: layer.text ? renderTemplate(String(layer.text.content ?? ""), hass) : undefined,

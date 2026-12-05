@@ -20,7 +20,7 @@ import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.20.6";
+export const CARD_VERSION = "0.20.7";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -578,7 +578,7 @@ export class LayerCard extends LitElement {
       return;
     }
     this._error = undefined;
-    const key = JSON.stringify(views.map((v) => [v.visible, v.style, v.effects, v.bg, v.text]));
+    const key = JSON.stringify(views.map((v) => [v.visible, v.style, v.clip, v.effects, v.bg, v.text]));
     if (force || key !== this._viewKey) {
       this._viewKey = key;
       // Layers that just became visible get the hass they missed while hidden.
@@ -724,7 +724,7 @@ export class LayerCard extends LitElement {
   private _scaleRo = new ResizeObserver((entries) => {
     for (const en of entries) {
       const el = en.target as HTMLElement;
-      const box = el.firstElementChild as HTMLElement | null;
+      const box = el.querySelector(":scope > .scale-box, :scope > .clip > .scale-box") as HTMLElement | null;
       const bw = Number(el.dataset.bw);
       const bh = Number(el.dataset.bh);
       if (!box || !bw || !bh) continue;
@@ -986,12 +986,14 @@ export class LayerCard extends LitElement {
         content = html`<div class="cam-snap">${pic ? html`<img src=${pic} alt="" />` : nothing}${this._offscreen ? nothing : html`<span class="cam-tag">📷 snapshot while editing</span>`}</div>`;
       } else content = this._slots[i]?.el ?? nothing;
     }
+    // Crop and mask go on an inner wrapper so the layer's effects (on the outer element) follow the cut shape.
+    const clip = (inner: unknown) => (v.clip ? html`<div class="clip" style=${v.clip}>${inner}</div>` : inner);
     const ls = l.lock_scale;
     if (ls && ls.width > 0 && ls.height > 0)
       return html`<div class="${cls} fill scale-locked" data-layer=${i} data-bw=${ls.width} data-bh=${ls.height}
           style=${style.replace(/(^|; )height: auto/, "$1height: " + ls.height + "px")}
-        >${bg}<div class="scale-box" style="width:${ls.width}px;height:${ls.height}px">${content}</div>${catcher}</div>`;
-    return html`<div class="${cls} ${v.autoHeight && !member ? "auto-height" : "fill"} ${l.adjust ? "adjust" : ""}" data-layer=${i} style=${style}>${bg}${content}${catcher}</div>`;
+        >${clip(html`${bg}<div class="scale-box" style="width:${ls.width}px;height:${ls.height}px">${content}</div>`)}${catcher}</div>`;
+    return html`<div class="${cls} ${v.autoHeight && !member ? "auto-height" : "fill"} ${l.adjust ? "adjust" : ""}" data-layer=${i} style=${style}>${clip(html`${bg}${content}`)}${catcher}</div>`;
   }
 
   protected render() {
@@ -1165,13 +1167,23 @@ export class LayerCard extends LitElement {
       box-sizing: border-box;
       transform-origin: center center;
     }
-    .layer.fill > * {
+    .layer > .clip {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+    }
+    .layer.auto-height > .clip {
+      position: relative;
+    }
+    .layer.fill > *,
+    .layer.fill > .clip > * {
       display: block;
       width: 100%;
       height: 100%;
       --ha-card-height: 100%;
     }
-    .layer > .shape {
+    .layer > .shape,
+    .layer > .clip > .shape {
       display: block;
       position: absolute;
       inset: 0;
@@ -1179,7 +1191,8 @@ export class LayerCard extends LitElement {
       height: 100%;
       box-sizing: border-box;
     }
-    .layer > .lc-bg {
+    .layer > .lc-bg,
+    .layer > .clip > .lc-bg {
       position: absolute;
       inset: 0;
       z-index: -1;
@@ -1205,7 +1218,8 @@ export class LayerCard extends LitElement {
     .layer.share > .layer {
       box-sizing: border-box;
     }
-    .layer > .text {
+    .layer > .text,
+    .layer > .clip > .text {
       display: flex;
       position: absolute;
       inset: 0;
@@ -1242,10 +1256,12 @@ export class LayerCard extends LitElement {
       background: rgba(0, 0, 0, 0.6);
       color: #fff;
     }
-    .layer.auto-height > .text {
+    .layer.auto-height > .text,
+    .layer.auto-height > .clip > .text {
       position: relative;
     }
-    .layer.scale-locked > .scale-box {
+    .layer.scale-locked > .scale-box,
+    .layer.scale-locked > .clip > .scale-box {
       transform-origin: 0 0;
     }
     .layer.scale-locked > .scale-box > * {

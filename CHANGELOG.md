@@ -2,6 +2,10 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.7
+
+- Effects now follow crops and masks, as in Photoshop: a stroke, shadow or glow runs along the cropped or masked edge instead of being cut off. Folders and shared spaces are unchanged.
+
 ## 0.20.6
 
 - Repository ready for public use: changelog, issue templates, HACS validation in CI, package metadata and a tidier README.

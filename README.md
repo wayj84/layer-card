@@ -148,7 +148,7 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | `backdrop_blur` | `0` | Frosted-glass blur of the layers behind, in px. |
 | `radius` | | Corner radius in px (or any CSS length). Clips the layer's content to rounded corners. |
 | `blend_mode` | `normal` | How the layer mixes with what is under it: `multiply`, `screen`, `overlay`, `darken`, `lighten`, `color-dodge`, `color-burn`, `hard-light`, `soft-light`, `difference`, `exclusion`, `hue`, `saturation`, `color`, `luminosity`. |
-| `mask` | | Fade or cut out part of the layer. `type`: `linear` (with `angle`), `radial`, `circle`, `ellipse` or `image` (with `url`). `start` and `end` set where the fade runs, in %. `invert: true` swaps the parts. Masks also clip the layer's shadow. |
+| `mask` | | Fade or cut out part of the layer. `type`: `linear` (with `angle`), `radial`, `circle`, `ellipse` or `image` (with `url`). `start` and `end` set where the fade runs, in %. `invert: true` swaps the parts. As in Photoshop, the layer's effects and shadow follow the masked shape. |
 | `transition` | | Milliseconds for changes to ease in, such as a value from an entity or an override switching on. |
 | `animation` | | A loop: `type` is `spin`, `spin_reverse`, `pulse`, `breathe`, `float`, `bounce`, `shake`, `wobble` or `blink`; `duration` is seconds per loop. Put it in an override to run it only sometimes. |
 | `group` | | Older form of grouping: layers with the same group name are selected and moved together in the editor. Folders replace it. |
@@ -160,7 +160,7 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | `text_shadow` | | `true` adds a soft shadow behind text and icons for readability. |
 | `skew_x`, `skew_y` | | Free Transform slant, in degrees. |
 | `warp` | | Free Transform perspective: corner offsets `[tlx, tly, trx, try, brx, bry, blx, bly]` in % of the layer's size. |
-| `crop` | | `{ top, right, bottom, left }` in % hidden from each edge. |
+| `crop` | | `{ top, right, bottom, left }` in % hidden from each edge. Effects and shadow follow the cropped edge, as in Photoshop. |
 | `tap_action`, `hold_action`, `double_tap_action` | | Home Assistant actions (toggle, more-info, navigate, url, perform-action, assist) that make any layer a button. They take over from the card's own taps. `entity` sets the entity they use. |
 | `lock_scale` | | `{ width, height }` base size in px. The card is laid out at that size and zoomed to fill the layer, so resizing makes its contents bigger or smaller. Toggle it with ⤡ in the layers panel. |
 | `live_in_editor` | `false` | Camera cards (built-in, WebRTC, Frigate) show a still snapshot while any Layer Card editor is open, and every camera layer pauses while the card is off screen or the tab is hidden. `true` keeps the live video in the editor. |

@@ -142,6 +142,18 @@ describe("transform, crop and adjustments", () => {
     expect(st).toContain("transform: rotate(10deg) skew(20deg, 0deg)");
     expect(st).toContain("clip-path: inset(10% 0% 0% 5%)");
   });
+  it("puts crop and mask inside the effects for card layers, on the layer itself for folders", () => {
+    const l = { card: { type: "tile" }, crop: { top: 10 }, mask: { type: "linear" as const }, effects: [{ type: "drop_shadow" as const }] };
+    const v = computeLayer(l as any, 0, hass("on"));
+    expect(v.style).not.toContain("clip-path");
+    expect(v.style).not.toContain("mask-image");
+    expect(v.style).toContain("filter:");
+    expect(v.clip).toContain("clip-path: inset(10% 0% 0% 0%)");
+    expect(v.clip).toContain("mask-image");
+    const f = computeLayer({ id: "f", folder: {}, crop: { top: 10 } } as any, 0, hass("on"));
+    expect(f.style).toContain("clip-path: inset(10%");
+    expect(f.clip).toBe("");
+  });
   it("makes adjustment layers", () => {
     const v = computeLayer({ adjust: { type: "hue", amount: 45 } }, 0, hass("on"));
     expect(v.style).toContain("backdrop-filter: hue-rotate(45deg)");
