@@ -4,13 +4,17 @@ A Home Assistant dashboard card that stacks other cards on top of each other as 
 
 > Status: early. The card works from YAML. The drag-and-drop editor is coming next.
 
-## Install (manual, for testing)
+## Install with HACS
 
-1. Copy `layer-card.js` to `/config/www/layer-card.js`.
+1. Open HACS (the Marketplace in Home Assistant 2026.11 and later), open the ⋮ menu and choose **Custom repositories**.
+2. Add `https://github.com/wayj84/layer-card` with the type **Dashboard**.
+3. Find **Layer Card**, download it, and refresh the browser when asked.
+
+## Install manually
+
+1. Copy `dist/layer-card.js` to `/config/www/layer-card.js`.
 2. In Home Assistant go to **Settings → Dashboards → ⋮ → Resources → Add resource**, enter `/local/layer-card.js?v=1` and choose **JavaScript module**. Bump `?v=` each time you replace the file.
 3. Refresh the browser, then add a card with `type: custom:layer-card`.
-
-HACS install will be available once the repository is public.
 
 ## Example
 
