@@ -1,7 +1,8 @@
 import { checkConditions, type MediaMatcher } from "./conditions";
-import type { Hass, LayerConfig, LayerSettings, ShadowConfig } from "./types";
+import type { Hass, LayerConfig, LayerSettings, ResolvedSettings, ShadowConfig } from "./types";
 import { toCssLength } from "./units";
 import { effectFilter, layerEffects, param } from "./effects";
+import { resolveBindings } from "./bind";
 
 const SETTING_KEYS: (keyof LayerSettings)[] = [
   "x", "y", "width", "height", "rotation", "opacity", "background", "color", "tint", "effects",
@@ -27,7 +28,7 @@ export function resolveSettings(layer: LayerConfig, hass: Hass, matchMedia?: Med
 }
 
 /** Converts resolved settings into an inline CSS declaration string for the layer wrapper. */
-export function layerStyle(s: LayerSettings, visible: boolean, zIndex: number, tintId?: string): string {
+export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number, tintId?: string): string {
   // tintId is the prefix for this layer's SVG filter ids.
   const decl: string[] = [];
   const push = (k: string, v: string | undefined) => {
@@ -88,6 +89,6 @@ export function layerStyle(s: LayerSettings, visible: boolean, zIndex: number, t
 /** Full computation for one layer: visibility + resolved style string. */
 export function computeLayer(layer: LayerConfig, index: number, hass: Hass, matchMedia?: MediaMatcher) {
   const visible = checkConditions(layer.visibility, hass, matchMedia);
-  const settings = resolveSettings(layer, hass, matchMedia);
+  const settings = resolveBindings(resolveSettings(layer, hass, matchMedia), hass) as ResolvedSettings;
   return { visible, settings, effects: layerEffects(settings), style: layerStyle(settings, visible, index + 1, `lc-fx-${index}`), autoHeight: toCssLength(settings.height, "auto") === "auto" };
 }

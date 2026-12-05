@@ -32,6 +32,7 @@ export interface Condition {
 }
 
 import type { Effect } from "./effects";
+import type { Binding } from "./bind";
 
 export type Length = number | string;
 
@@ -44,15 +45,15 @@ export interface ShadowConfig {
 
 /** Settings that can be overridden by conditional rules. */
 export interface LayerSettings {
-  x?: Length;
-  y?: Length;
-  width?: Length;
-  height?: Length;
-  rotation?: number;
-  opacity?: number;
-  background?: string;
+  x?: Length | Binding;
+  y?: Length | Binding;
+  width?: Length | Binding;
+  height?: Length | Binding;
+  rotation?: number | Binding;
+  opacity?: number | Binding;
+  background?: string | Binding;
   /** Text and icon colour, passed to the card through Home Assistant's theme variables. */
-  color?: string;
+  color?: string | Binding;
   /** Recolours every visible pixel of the layer, keeping its transparency. Older form of a colour overlay effect. */
   tint?: string;
   /** Ordered effects stack, applied top to bottom. */
@@ -64,6 +65,18 @@ export interface LayerSettings {
   hidden?: boolean;
   css?: string;
 }
+
+/** Settings after bindings have been replaced by their current values. */
+export type ResolvedSettings = Omit<LayerSettings, "x" | "y" | "width" | "height" | "rotation" | "opacity" | "background" | "color"> & {
+  x?: Length;
+  y?: Length;
+  width?: Length;
+  height?: Length;
+  rotation?: number;
+  opacity?: number;
+  background?: string;
+  color?: string;
+};
 
 export interface Override {
   conditions: Condition[];

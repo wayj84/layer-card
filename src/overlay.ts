@@ -1,6 +1,9 @@
 import { LitElement, css, html, nothing } from "lit";
 import { angleFrom, fromPx, snapRect, unitOf, type Rect } from "./geometry";
-import type { LayerConfig, LayerSettings } from "./types";
+import type { LayerConfig, LayerSettings, ResolvedSettings } from "./types";
+
+/** A layer as the overlay sees it: bound settings already replaced by their values, and which keys are bound. */
+export type OverlayLayer = Omit<LayerConfig, keyof ResolvedSettings> & ResolvedSettings & { _bound?: string[] };
 
 type Mode = "move" | "rotate" | "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 const HANDLES: Mode[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
@@ -11,7 +14,7 @@ interface DragState {
   startX: number;
   startY: number;
   rect: Rect;
-  layer: LayerConfig;
+  layer: OverlayLayer;
   pointerId: number;
 }
 
@@ -31,7 +34,7 @@ export class LayerCardOverlay extends LitElement {
     _guides: { state: true },
   };
 
-  layers: LayerConfig[] = [];
+  layers: OverlayLayer[] = [];
   rects: Rect[] = [];
   W = 0;
   H = 0;
@@ -41,6 +44,16 @@ export class LayerCardOverlay extends LitElement {
   private _drag?: DragState;
 
   private _emit(type: string, detail: unknown) {
+    // Settings that follow an entity are left alone when dragging.
+    if (type === "lc-patch") {
+      const d = detail as { index: number; patch: Record<string, unknown> };
+      const bound = this.layers[d.index]?._bound;
+      if (bound?.length) {
+        const patch = { ...d.patch };
+        for (const k of bound) delete patch[k];
+        detail = { ...d, patch };
+      }
+    }
     this.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
   }
 
@@ -140,7 +153,7 @@ export class LayerCardOverlay extends LitElement {
     const l = this.layers[i];
     if (!l || l.locked) return;
     const step = e.shiftKey ? 10 : 1;
-    const nudge = (v: LayerConfig["x"], by: number) => {
+    const nudge = (v: ResolvedSettings["x"], by: number) => {
       if (unitOf(v) === "px") return `${Math.round(parseFloat(String(v)) + by)}px`;
       const n = typeof v === "number" ? v : parseFloat(String(v ?? 0)) || 0;
       const out = Number((n + by).toFixed(1));
@@ -181,10 +194,9 @@ export class LayerCardOverlay extends LitElement {
           @pointerdown=${(e: PointerEvent) => this._start(e, i, "move")}
         >
           ${sel && !l.locked
-            ? html`${HANDLES.map((h) => html`<span class="handle ${h}" @pointerdown=${(e: PointerEvent) => this._start(e, i, h)}></span>`)}<span
-                  class="rotate"
-                  @pointerdown=${(e: PointerEvent) => this._start(e, i, "rotate")}
-                ></span>`
+            ? html`${HANDLES.map((h) => html`<span class="handle ${h}" @pointerdown=${(e: PointerEvent) => this._start(e, i, h)}></span>`)}${l._bound?.includes("rotation")
+                ? nothing
+                : html`<span class="rotate" @pointerdown=${(e: PointerEvent) => this._start(e, i, "rotate")}></span>`}`
             : nothing}
           ${sel ? html`<span class="tag">${l.name ?? l.card.type}</span>` : nothing}
         </div>`;

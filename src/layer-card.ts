@@ -3,6 +3,8 @@ import { effectSvg, isSvgEffect } from "./effects";
 import { collectMediaQueries, hasTimeCondition, type MediaMatcher } from "./conditions";
 import "./editor";
 import "./overlay";
+import type { OverlayLayer } from "./overlay";
+import { BINDABLE, isBinding } from "./bind";
 import { closeExpanded, isExpandedOpen, openExpanded, setExpandedHass } from "./expand";
 import { bus, emit, type PatchDetail } from "./bus";
 import { fitScale } from "./presets";
@@ -11,7 +13,7 @@ import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.9.0";
+export const CARD_VERSION = "0.10.0";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -319,6 +321,18 @@ export class LayerCard extends LitElement {
     emit("select", i);
   };
 
+  /** Layers for the drag handles, with values that follow entities replaced by their current values. */
+  private _overlayLayers(): OverlayLayer[] {
+    return (this._config?.layers ?? []).map((l, i) => {
+      const bound = BINDABLE.filter((k) => isBinding(l[k]));
+      if (!bound.length) return l as OverlayLayer;
+      const s = this._views[i]?.settings ?? {};
+      const out: Record<string, unknown> = { ...l, _bound: bound };
+      for (const k of bound) out[k] = (s as Record<string, unknown>)[k];
+      return out as OverlayLayer;
+    });
+  }
+
   /** Recomputes every layer's style; re-renders only if something changed. */
   private _recompute(force: boolean): void {
     if (!this._config) return;
@@ -495,7 +509,7 @@ export class LayerCard extends LitElement {
         </div>
         ${this._editing
           ? html`<layer-card-overlay
-              .layers=${c.layers}
+              .layers=${this._overlayLayers()}
               .rects=${this._rects}
               .W=${this._rects.length ? (this.renderRoot?.querySelector(".canvas") as HTMLElement | null)?.clientWidth ?? 0 : 0}
               .H=${this._canvasH}

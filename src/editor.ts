@@ -3,6 +3,7 @@ import { bus, emit, type PatchDetail } from "./bus";
 import { convertUnit, moveItem, unitOf, type Unit } from "./geometry";
 import { PRESETS, presetSize } from "./presets";
 import { openExpanded } from "./expand";
+import { isBinding, type Binding, type BindableKey } from "./bind";
 import type { Condition, Hass, LayerCardConfig, LayerConfig, LayerSettings, Override } from "./types";
 import { EFFECTS, layerEffects, newEffect, param, type Effect, type EffectType, type ParamDef } from "./effects";
 
@@ -529,7 +530,9 @@ export class LayerCardEditor extends LitElement {
   }
 
   private _lengthField(i: number, l: LayerConfig, key: "x" | "y" | "width" | "height", label: string): TemplateResult {
-    const v = l[key];
+    const raw = l[key];
+    if (isBinding(raw)) return this._bindingEditor(i, key, label, raw);
+    const v = raw;
     const allowAuto = key === "height";
     const unit = unitOf(v, key === "height" ? "auto" : "%");
     const b = bus();
@@ -555,7 +558,105 @@ export class LayerCardEditor extends LitElement {
           ${allowAuto ? html`<option value="auto" ?selected=${unit === "auto"}>auto</option>` : nothing}
         </select>
       </span>
+      ${this._linkBtn(i, key)}
     </label>`;
+  }
+
+  // ---------- values from entities ----------
+
+  private _linkBtn(i: number, key: BindableKey): TemplateResult {
+    return html`<button class="link-btn" title="Follow an entity" @click=${(e: Event) => {
+      e.preventDefault();
+      this._patchLayer(i, { [key]: this._defaultBinding(key) });
+    }}>🔗</button>`;
+  }
+
+  private _defaultBinding(key: BindableKey): Binding {
+    const states = Object.keys(this._hass?.states ?? {});
+    const sensor = states.find((s) => s.startsWith("sensor.")) ?? states[0] ?? "";
+    if (key === "color" || key === "background") {
+      const light = states.find((s) => s.startsWith("light.") || s.startsWith("switch.")) ?? sensor;
+      return { entity: light, map: { on: "#ffc107", off: key === "color" ? "#9e9e9e" : "rgba(0,0,0,0.3)" } };
+    }
+    if (key === "rotation") return { entity: sensor, min: 0, max: 100, from: 0, to: 360 };
+    if (key === "opacity") return { entity: sensor, min: 0, max: 100, from: 0.2, to: 1 };
+    return { entity: sensor, min: 0, max: 100, from: 0, to: 100 };
+  }
+
+  private _bindingEditor(i: number, key: BindableKey, label: string, b: Binding): TemplateResult {
+    const set = (patch: Partial<Binding>) => {
+      const next: Record<string, unknown> = { ...b, ...patch };
+      for (const k of Object.keys(next)) if (next[k] === undefined || next[k] === "") delete next[k];
+      this._patchLayer(i, { [key]: next as unknown as Binding });
+    };
+    const mode = b.map ? "map" : b.min !== undefined && b.max !== undefined ? "range" : "raw";
+    const num = (v: string) => (v === "" ? undefined : Number(v));
+    const lengthKey = key === "x" || key === "y" || key === "width" || key === "height";
+    const current = this._entityValue(b);
+    return html`<div class="binding">
+      <div class="binding-head">
+        <b>${label}</b> follows an entity
+        <button class="unlink" title="Stop following the entity" @click=${() => this._patchLayer(i, { [key]: undefined })}>Unlink</button>
+      </div>
+      <label>Entity <input type="text" list="lc-entities" .value=${b.entity}
+        @change=${(e: Event) => set({ entity: (e.target as HTMLInputElement).value.trim() })} /></label>
+      <label>Attribute (optional) <input type="text" .value=${b.attribute ?? ""} placeholder="state"
+        @change=${(e: Event) => set({ attribute: (e.target as HTMLInputElement).value.trim() || undefined })} /></label>
+      ${current !== undefined ? html`<div class="muted">Now: ${current}</div>` : nothing}
+      <label>How
+        <select .value=${mode} @change=${(e: Event) => {
+          const m = (e.target as HTMLSelectElement).value;
+          const d = this._defaultBinding(key);
+          if (m === "range") set({ map: undefined, min: d.min ?? 0, max: d.max ?? 100, from: d.from ?? 0, to: d.to ?? 100 });
+          else if (m === "map") set({ min: undefined, max: undefined, from: undefined, to: undefined, map: d.map ?? { on: 100, off: 0 } });
+          else set({ min: undefined, max: undefined, from: undefined, to: undefined, map: undefined });
+        }}>
+          <option value="range" ?selected=${mode === "range"}>Map a number range</option>
+          <option value="map" ?selected=${mode === "map"}>Match states</option>
+          <option value="raw" ?selected=${mode === "raw"}>Use the value as is</option>
+        </select>
+      </label>
+      ${mode === "range"
+        ? html`<div class="grid2">
+            <label>Entity from <input type="number" step="any" .value=${String(b.min ?? "")} @change=${(e: Event) => set({ min: num((e.target as HTMLInputElement).value) })} /></label>
+            <label>to <input type="number" step="any" .value=${String(b.max ?? "")} @change=${(e: Event) => set({ max: num((e.target as HTMLInputElement).value) })} /></label>
+            <label>${label} from <input type="number" step="any" .value=${String(b.from ?? "")} @change=${(e: Event) => set({ from: num((e.target as HTMLInputElement).value) })} /></label>
+            <label>to <input type="number" step="any" .value=${String(b.to ?? "")} @change=${(e: Event) => set({ to: num((e.target as HTMLInputElement).value) })} /></label>
+          </div>`
+        : nothing}
+      ${mode === "map"
+        ? html`<label>One per line, state: value (use <i>default</i> for anything else)
+            <textarea rows="3" .value=${Object.entries(b.map ?? {}).map(([k, v]) => `${k}: ${v}`).join("\n")}
+              @change=${(e: Event) => {
+                const map: Record<string, string | number> = {};
+                for (const line of (e.target as HTMLTextAreaElement).value.split("\n")) {
+                  const at = line.indexOf(":");
+                  if (at < 1) continue;
+                  const k = line.slice(0, at).trim();
+                  const v = line.slice(at + 1).trim();
+                  map[k] = v !== "" && isFinite(Number(v)) && !lengthKey ? Number(v) : v;
+                }
+                set({ map });
+              }}></textarea></label>`
+        : nothing}
+      ${lengthKey && mode !== "map"
+        ? html`<label>Unit <select @change=${(e: Event) => set({ unit: (e.target as HTMLSelectElement).value === "px" ? "px" : undefined })}>
+            <option value="%" ?selected=${b.unit !== "px"}>%</option><option value="px" ?selected=${b.unit === "px"}>px</option>
+          </select></label>`
+        : nothing}
+      <label>While unavailable <input type="text" .value=${String(b.default ?? "")} placeholder="leave the setting off"
+        @change=${(e: Event) => {
+          const v = (e.target as HTMLInputElement).value.trim();
+          set({ default: v === "" ? undefined : isFinite(Number(v)) ? Number(v) : v });
+        }} /></label>
+    </div>`;
+  }
+
+  private _entityValue(b: Binding): string | undefined {
+    const st = this._hass?.states?.[b.entity];
+    if (!st) return undefined;
+    const v = b.attribute ? st.attributes?.[b.attribute] : st.state;
+    return v === undefined ? undefined : String(v);
   }
 
   // ---------- effects stack ----------
@@ -666,7 +767,7 @@ export class LayerCardEditor extends LitElement {
   }
 
   private _renderSettings(i: number, l: LayerConfig): TemplateResult {
-    const bg = l.background ?? "default";
+    const bg = typeof l.background === "string" ? l.background : "default";
     const bgMode = bg === "default" || bg === "transparent" ? bg : "custom";
     return html`
       <div class="section">
@@ -680,11 +781,16 @@ export class LayerCardEditor extends LitElement {
         ${this._lengthField(i, l, "height", "Height")}
       </div>
       <div class="section">
-        ${this._range("Rotation", Number(l.rotation ?? 0), -180, 180, 1, "°", (n) => this._patchLayer(i, { rotation: n || undefined }))}
-        ${this._range("Opacity", Number(l.opacity ?? 1), 0, 1, 0.01, "", (n) => this._patchLayer(i, { opacity: n === 1 ? undefined : n }))}
+        ${isBinding(l.rotation)
+          ? this._bindingEditor(i, "rotation", "Rotation", l.rotation)
+          : html`<div class="with-link">${this._range("Rotation", Number(l.rotation ?? 0), -180, 180, 1, "°", (n) => this._patchLayer(i, { rotation: n || undefined }))}${this._linkBtn(i, "rotation")}</div>`}
+        ${isBinding(l.opacity)
+          ? this._bindingEditor(i, "opacity", "Opacity", l.opacity)
+          : html`<div class="with-link">${this._range("Opacity", Number(l.opacity ?? 1), 0, 1, 0.01, "", (n) => this._patchLayer(i, { opacity: n === 1 ? undefined : n }))}${this._linkBtn(i, "opacity")}</div>`}
       </div>
       <div class="section">
-        <label>Background
+        ${isBinding(l.background) ? this._bindingEditor(i, "background", "Background", l.background) : html`
+        <div class="with-link"><div><label>Background
           <select .value=${bgMode} @change=${(e: Event) => {
             const v = (e.target as HTMLSelectElement).value;
             this._patchLayer(i, { background: v === "custom" ? "rgba(0,0,0,0.3)" : v === "default" ? undefined : v });
@@ -700,11 +806,15 @@ export class LayerCardEditor extends LitElement {
                 @input=${(e: Event) => this._patchLayer(i, { background: (e.target as HTMLInputElement).value })} />
               <input type="text" .value=${bg} @change=${(e: Event) => this._patchLayer(i, { background: (e.target as HTMLInputElement).value })} />
             </span></label>`
-          : nothing}
+          : nothing}</div>
+        ${this._linkBtn(i, "background")}</div>`}
       </div>
       <div class="section">
-        ${this._colorField("Text and icon colour", l.color, (v) => this._patchLayer(i, { color: v }))}
+        ${isBinding(l.color)
+          ? this._bindingEditor(i, "color", "Text and icon colour", l.color)
+          : html`<div class="with-link">${this._colorField("Text and icon colour", l.color, (v) => this._patchLayer(i, { color: v }))}${this._linkBtn(i, "color")}</div>`}
       </div>
+      <datalist id="lc-entities">${Object.keys(this._hass?.states ?? {}).map((id) => html`<option value=${id}></option>`)}</datalist>
       ${this._renderEffects(i, l)}
       <div class="section">
         <label class="check"><input type="checkbox" .checked=${l.interactive !== false}
@@ -1112,6 +1222,51 @@ export class LayerCardEditor extends LitElement {
       color: var(--primary-color, #03a9f4);
       font: 500 14px var(--ha-font-family-body, sans-serif);
       cursor: pointer;
+    }
+    .link-btn {
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      font-size: 13px;
+      padding: 0 4px;
+      opacity: 0.55;
+    }
+    .link-btn:hover {
+      opacity: 1;
+    }
+    .with-link {
+      display: flex;
+      align-items: flex-start;
+      gap: 4px;
+    }
+    .with-link > :first-child {
+      flex: 1;
+    }
+    .binding {
+      grid-column: 1 / -1;
+      border: 1px solid var(--primary-color, #03a9f4);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin: 6px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .binding-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+    }
+    .binding-head .unlink {
+      margin-left: auto;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .binding textarea {
+      width: 100%;
+      box-sizing: border-box;
+      font-family: monospace;
     }
     .design-size {
       flex: 1 1 100%;

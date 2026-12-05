@@ -104,6 +104,43 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | `visibility` | | Conditions that must all pass for the layer to show. |
 | `overrides` | | Rules of `conditions` + `set`. For each setting, the first matching rule wins. |
 
+## Values from entities
+
+`x`, `y`, `width`, `height`, `rotation`, `opacity`, `background` and `color` can follow an entity instead of
+holding a fixed value. In the editor, press 🔗 next to the setting.
+
+```yaml
+# Turn a compass needle with the wind bearing
+rotation:
+  entity: sensor.wind
+  attribute: bearing
+# Fade a layer in as the battery fills: 0–100 % becomes opacity 0.2–1
+opacity:
+  entity: sensor.phone_battery
+  min: 0
+  max: 100
+  from: 0.2
+  to: 1
+# Slide a marker across the card (unit: px for pixels)
+x:
+  entity: sensor.progress
+  min: 0
+  max: 100
+  from: 5
+  to: 90
+# Pick a colour from the state
+color:
+  entity: light.lounge
+  map:
+    "on": "#ffc107"
+    "off": "#9e9e9e"
+    default: white
+```
+
+With `min` and `max` the number is mapped onto `from`..`to` and kept inside that range. With `map` the state
+is looked up. Otherwise the value is used as it is. `default` is used while the entity is missing or not a number.
+While a setting follows an entity, dragging in the preview leaves it alone.
+
 ## Conditions
 
 The same format as Home Assistant's card visibility conditions:
