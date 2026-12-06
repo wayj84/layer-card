@@ -1189,7 +1189,7 @@ export class LayerCardEditor extends LitElement {
     const collapsed = !!l.folder?.collapsed || (!!l.share && !!(l.share as { collapsed?: boolean }).collapsed);
     return html`<div
         class="layer-row ${i === sel ? "selected" : ""} ${this._multi.includes(i) && i !== sel ? "multi" : ""} ${box ? "container" : ""}"
-        style="padding-left:${4 + depth * 16}px"
+        style="padding-left:${4 + depth * 16 + (l.clip_to_below ? 18 : 0)}px"
         @dragover=${(e: DragEvent) => e.preventDefault()}
         @drop=${(e: DragEvent) => {
           e.preventDefault();
@@ -1206,7 +1206,14 @@ export class LayerCardEditor extends LitElement {
           this._setLayers(layers);
           this._select(at);
         }}
-        @click=${(e: MouseEvent) => this._rowClick(e, i)}
+        @click=${(e: MouseEvent) => {
+          if (e.altKey && !box) {
+            e.preventDefault();
+            this._toggleClip(i);
+            return;
+          }
+          this._rowClick(e, i);
+        }}
         @contextmenu=${(e: MouseEvent) => {
           e.preventDefault();
           if (!this._multi.includes(i)) this._rowClick(new MouseEvent("click"), i);
@@ -1222,9 +1229,16 @@ export class LayerCardEditor extends LitElement {
           : nothing}
         <span class="grip" title="Drag to reorder, or onto a folder" draggable="true" @dragstart=${() => (this._dragRow = i)}>⋮⋮</span>
         ${box || l.adjust || l.text ? html`<span class="kind">${this._kindIcon(l)}</span>` : this._thumb(i, l)}
-        <span class="name ${l.hidden ? "dim" : ""}">${l.clip_to_below ? html`<span class="clip-mark" title="Clipped to the layer below">↳</span>` : nothing}${l.name ?? l.card?.type ?? l.shape?.type ?? (l.picture ? "Picture" : l.text ? l.text.content.slice(0, 24) : l.adjust ? ADJUST_DEFAULTS[l.adjust.type]?.label : "Layer")}</span>
+        ${l.clip_to_below ? html`<span class="clip-mark" title="Clipped to the layer below. Alt+click to release">↳</span>` : nothing}
+        <span class="name ${l.hidden ? "dim" : ""} ${this._layers[i + 1]?.clip_to_below && this._layers[i + 1]?.parent === l.parent ? "clip-base" : ""}"
+          title=${this._layers[i + 1]?.clip_to_below && this._layers[i + 1]?.parent === l.parent ? "Clipping mask: the layers above with ↳ show only inside this one" : ""}>${l.name ?? l.card?.type ?? l.shape?.type ?? (l.picture ? "Picture" : l.text ? l.text.content.slice(0, 24) : l.adjust ? ADJUST_DEFAULTS[l.adjust.type]?.label : "Layer")}</span>
         ${l.share ? html`<button class="icon" title="Shared space options" @click=${(e: Event) => { e.stopPropagation(); this._select(i); this._openModal({ kind: "share", index: i }); }}>⚙</button>` : nothing}
         ${l.group ? html`<span class="group-tag" title="Group">${l.group}</span>` : nothing}
+        ${box || l.adjust
+          ? html`<span class="icon"></span>`
+          : html`<button class="icon clip-btn ${l.clip_to_below ? "on" : ""}" ?disabled=${!l.clip_to_below && this._clipBase(i) < 0}
+              title=${l.clip_to_below ? "Release clipping mask (Alt+click the row)" : this._clipBase(i) >= 0 ? `Clip to ${this._layers[this._clipBase(i)].name ?? "the layer below"} (Alt+click the row)` : "Nothing below to clip to"}
+              @click=${(e: Event) => { e.stopPropagation(); this._toggleClip(i); }}>⬎</button>`}
         <button class="icon ${l.hidden ? "off" : ""}" title=${l.hidden ? "Show" : "Hide"}
           @click=${(e: Event) => { e.stopPropagation(); this._patchLayer(i, { hidden: l.hidden ? undefined : true }); }}>
           ${l.hidden ? "◌" : "◉"}
@@ -2336,10 +2350,29 @@ export class LayerCardEditor extends LitElement {
     `;
   }
 
+  /** The layer a layer would clip to: the nearest unclipped layer below it in the same folder. */
+  private _clipBase(i: number): number {
+    const l = this._layers[i];
+    if (!l || l.folder || l.share || l.adjust) return -1;
+    for (let k = i - 1; k >= 0; k--) {
+      const x = this._layers[k];
+      if (x?.parent !== l.parent) continue;
+      if (!x.clip_to_below) return x.folder || x.share || x.adjust ? -1 : k;
+    }
+    return -1;
+  }
+
+  /** Turns clipping on or off for a layer (Alt+click in the layers list, as in Photoshop). */
+  private _toggleClip(i: number): void {
+    const l = this._layers[i];
+    if (!l) return;
+    if (l.clip_to_below) this._patchLayer(i, { clip_to_below: undefined });
+    else if (this._clipBase(i) >= 0) this._patchLayer(i, { clip_to_below: true });
+  }
+
   /** Clipping mask: show this layer only inside the layer below it. */
   private _clipField(i: number, l: LayerConfig): TemplateResult {
-    let b = -1;
-    for (let k = i - 1; k >= 0; k--) if (this._layers[k]?.parent === l.parent && !this._layers[k].clip_to_below) { b = k; break; }
+    const b = this._clipBase(i);
     const base = this._layers[b];
     if (!base && !l.clip_to_below) return html``;
     const ok = !!(base && (base.shape || base.text || base.picture));
@@ -2568,6 +2601,9 @@ export class LayerCardEditor extends LitElement {
               ${l.share ? item("Shared space options…", () => this._openModal({ kind: "share", index: i })) : nothing}
               ${item("Duplicate", () => this._duplicate(i))}
               ${item("Delete", () => this._delete(i))}
+              ${l.clip_to_below
+                ? item("Release clipping mask", () => this._toggleClip(i))
+                : !l.folder && !l.share && !l.adjust ? item("Create clipping mask", () => this._toggleClip(i), this._clipBase(i) < 0) : nothing}
               <hr />
               ${item("Bring to front", () => this._move(i, n - 1), i >= n - 1)}
               ${item("Bring forward", () => this._move(i, i + 1), i >= n - 1)}
@@ -3384,6 +3420,16 @@ export class LayerCardEditor extends LitElement {
     }
     .popable:hover > .pop-btn {
       opacity: 1;
+    }
+    .clip-base {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .clip-btn:not(.on) {
+      opacity: 0.35;
+    }
+    .clip-btn.on {
+      color: var(--primary-color, #03a9f4);
     }
     .clip-mark {
       margin-right: 4px;

@@ -79,7 +79,7 @@ Photoshop-style editor that fills the window:
 
 **Light-on photos:** take two photos of the room from the same spot, one with a light on. Put the off photo in the background and add the on photo with **+ Add › Light-on photo**: it fades in with the light's brightness.
 
-**Clipping masks:** tick **Clip to the layer below** to show a layer only inside the shape, text or picture under it, such as a photo inside big letters or a gradient inside a star. Clipped layers are marked ↳ in the list.
+**Clipping masks:** as in Photoshop, Alt+click a layer in the layers list (or press its ⬎ button, or right-click › Create clipping mask) to show it only inside the shape, text or picture under it, such as a photo inside big letters or a gradient inside a star. Clipped layers are indented with ↳ and the layer they clip to is underlined. Alt+click again to release. The same switch is in the layer's settings.
 
 **Pop-out sections:** the Position, Transform, Motion, Effects, Visibility and Overrides sections of a layer each have **⤢** to open them in their own window, which follows the selected layer.
 
