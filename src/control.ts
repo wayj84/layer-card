@@ -152,6 +152,33 @@ export class LayerCardControl extends LitElement {
     }
   };
 
+  private _wheelTimer?: number;
+
+  /** The mouse wheel nudges sliders and knobs: up or right turns it up. */
+  private _wheel = (e: WheelEvent): void => {
+    if (this.editing || this._pointer !== undefined) return;
+    const t = this._target;
+    if (!t) return;
+    const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? -e.deltaY : e.deltaX;
+    if (!d) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const step = Math.max(t.step || 1, (t.max - t.min) / 50);
+    const from = this._drag ?? t.value;
+    const v = this._valueAt((from + Math.sign(d) * step - t.min) / (t.max - t.min || 1), t);
+    if (v === from) return;
+    this._drag = v;
+    this._send(v);
+    window.clearTimeout(this._wheelTimer);
+    this._wheelTimer = window.setTimeout(() => {
+      this._send(this._pending ?? v, true);
+      const shown = this._drag;
+      window.setTimeout(() => {
+        if (this._drag === shown && this._pointer === undefined) this._drag = undefined;
+      }, 1500);
+    }, 300);
+  };
+
   private _up = (e: PointerEvent): void => {
     if (this._pointer === undefined || this._pointer !== e.pointerId) return;
     this._pointer = undefined;
@@ -199,7 +226,7 @@ export class LayerCardControl extends LitElement {
       };
       const end = start + sweep * Math.max(0, Math.min(1, f));
       const [hx, hy] = pt(end);
-      return html`<svg class="hit" viewBox="0 0 100 100" @pointerdown=${handlers.down} @pointermove=${handlers.move} @pointerup=${handlers.up} @pointercancel=${handlers.up} @lostpointercapture=${handlers.up}>
+      return html`<svg class="hit" viewBox="0 0 100 100" @pointerdown=${handlers.down} @pointermove=${handlers.move} @pointerup=${handlers.up} @pointercancel=${handlers.up} @lostpointercapture=${handlers.up} @wheel=${this._wheel}>
         ${svg`<path d=${arc(start, start + sweep - 0.01)} fill="none" stroke=${track} stroke-width=${w} stroke-linecap="round" />
           ${f > 0.001 ? svg`<path d=${arc(start, end)} fill="none" stroke=${fill} stroke-width=${w} stroke-linecap="round" />` : nothing}
           <circle cx=${hx} cy=${hy} r=${w * 0.62} fill=${thumb} stroke="rgba(0,0,0,0.25)" stroke-width="0.6" />
@@ -209,7 +236,7 @@ export class LayerCardControl extends LitElement {
     const thick = Math.max(2, num(c.thickness, 8));
     const pct = `${Math.max(0, Math.min(1, f)) * 100}%`;
     return html`<div class="hit slider ${c.vertical ? "v" : "h"}" style="--fill:${fill};--track:${track};--thumb:${thumb};--t:${thick}px;--k:${thick > 14 ? 0.75 : 2.2};--f:${pct}"
-        @pointerdown=${handlers.down} @pointermove=${handlers.move} @pointerup=${handlers.up} @pointercancel=${handlers.up} @lostpointercapture=${handlers.up}>
+        @pointerdown=${handlers.down} @pointermove=${handlers.move} @pointerup=${handlers.up} @pointercancel=${handlers.up} @lostpointercapture=${handlers.up} @wheel=${this._wheel}>
       <div class="track"><div class="bar"></div></div>
       <div class="thumb">${c.label ? html`<span class="tip">${label}</span>` : nothing}</div>
     </div>`;

@@ -2,6 +2,10 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.18
+
+- The mouse wheel nudges sliders and knobs while the pointer is over them (2% a notch, or the entity's step).
+
 ## 0.20.17
 
 - Clipping masks in the layers list, as in Photoshop: Alt+click a layer (or its ⬎ button, or right-click › Create clipping mask) to clip it to the layer below. Clipped layers are indented with ↳ and the base layer is underlined.

@@ -75,7 +75,7 @@ Photoshop-style editor that fills the window:
 
 **Video:** **+ Add › Video** plays a file or link (MP4, WebM, transparent WebM too), a video you upload to Home Assistant's media, YouTube, a camera entity (Home Assistant's own stream, which is how RTSP cameras get in: browsers can't play `rtsp://`) or a WebRTC/go2rtc page. Loop or play once, sound, controls, tap to play or pause, play only while conditions pass, trim, speed, fit and a poster. **Green screen** makes green, blue or red see-through. Videos pause off screen. The card and any layer can have a video background too.
 
-**Controls:** **+ Add › Slider, Knob or Toggle** draws a control that changes an entity directly: brightness for lights, speed for fans, position for covers, volume for media players, temperature for climate, the value for numbers, on and off for the rest. Colours, thickness, direction, arc and a value label are all settable.
+**Controls:** **+ Add › Slider, Knob or Toggle** draws a control that changes an entity directly: brightness for lights, speed for fans, position for covers, volume for media players, temperature for climate, the value for numbers, on and off for the rest. Colours, thickness, direction, arc and a value label are all settable. Drag them with the mouse button held, or scroll the mouse wheel over them.
 
 **Light-on photos:** take two photos of the room from the same spot, one with a light on. Put the off photo in the background and add the on photo with **+ Add › Light-on photo**: it fades in with the light's brightness.
 
