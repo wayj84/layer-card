@@ -45,6 +45,8 @@ Add the card from the card picker (search for **Layer Card**). Home Assistant's 
 look on the dashboard, with the canvas outlined, and a single **Edit** button. **Edit** opens the workspace, a
 Photoshop-style editor that fills the window:
 
+![The full-window editor: a living-room photo with glass status pills placed on the fan, TV, wall light and door, a control panel on the floor, and the layers panel and settings on the right](docs/images/editor.jpg)
+
 - **Tools bar (left):** Move (V), Hand (H) and Zoom (Z, Alt zooms out). Hold Space to pan with any tool.
 - **Options bar (top):** undo and redo, zoom out and in, Fit (Ctrl+0) and 100% (Ctrl+1). Ctrl+wheel zooms around the pointer; the wheel scrolls.
 - **Canvas:** the chosen screen size is outlined and labelled. Anything outside it shows dimmed on the pasteboard, and on the dashboard only what is inside the frame shows. Only the selected layer shows handles: drag to move, corners and edges resize (Shift keeps the shape), the round handle rotates (Shift snaps to 15°), Alt resizes from the centre, Ctrl turns snapping off, Delete removes the selected layers, arrow keys nudge.
