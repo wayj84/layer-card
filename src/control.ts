@@ -73,6 +73,8 @@ export class LayerCardControl extends LitElement {
   /** While editing the card, the control doesn't change anything (so dragging moves the layer). */
   editing = false;
   private _drag?: number;
+  /** The pointer that is dragging; only a held button moves the control. */
+  private _pointer?: number;
   private _lastSend = 0;
   private _pending?: number;
 
@@ -130,13 +132,17 @@ export class LayerCardControl extends LitElement {
       t.toggle();
       return;
     }
+    e.preventDefault();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    this._pointer = e.pointerId;
     this._drag = this._valueAt(this._fraction(e), t);
     this._send(this._drag);
   };
 
   private _move = (e: PointerEvent): void => {
-    if (this._drag === undefined) return;
+    if (this._pointer !== e.pointerId || this._drag === undefined) return;
+    // The button was let go somewhere the release wasn't seen: stop.
+    if (e.pointerType === "mouse" && !(e.buttons & 1)) return this._up(e);
     const t = this._target;
     if (!t) return;
     const v = this._valueAt(this._fraction(e), t);
@@ -146,7 +152,9 @@ export class LayerCardControl extends LitElement {
     }
   };
 
-  private _up = (): void => {
+  private _up = (e: PointerEvent): void => {
+    if (this._pointer === undefined || this._pointer !== e.pointerId) return;
+    this._pointer = undefined;
     if (this._drag === undefined) return;
     this._send(this._pending ?? this._drag, true);
     // Keep showing the dragged value until Home Assistant reports the new state.
@@ -191,7 +199,7 @@ export class LayerCardControl extends LitElement {
       };
       const end = start + sweep * Math.max(0, Math.min(1, f));
       const [hx, hy] = pt(end);
-      return html`<svg class="hit" viewBox="0 0 100 100" @pointerdown=${handlers.down} @pointermove=${handlers.move} @pointerup=${handlers.up} @pointercancel=${handlers.up}>
+      return html`<svg class="hit" viewBox="0 0 100 100" @pointerdown=${handlers.down} @pointermove=${handlers.move} @pointerup=${handlers.up} @pointercancel=${handlers.up} @lostpointercapture=${handlers.up}>
         ${svg`<path d=${arc(start, start + sweep - 0.01)} fill="none" stroke=${track} stroke-width=${w} stroke-linecap="round" />
           ${f > 0.001 ? svg`<path d=${arc(start, end)} fill="none" stroke=${fill} stroke-width=${w} stroke-linecap="round" />` : nothing}
           <circle cx=${hx} cy=${hy} r=${w * 0.62} fill=${thumb} stroke="rgba(0,0,0,0.25)" stroke-width="0.6" />
@@ -201,7 +209,7 @@ export class LayerCardControl extends LitElement {
     const thick = Math.max(2, num(c.thickness, 8));
     const pct = `${Math.max(0, Math.min(1, f)) * 100}%`;
     return html`<div class="hit slider ${c.vertical ? "v" : "h"}" style="--fill:${fill};--track:${track};--thumb:${thumb};--t:${thick}px;--k:${thick > 14 ? 0.75 : 2.2};--f:${pct}"
-        @pointerdown=${handlers.down} @pointermove=${handlers.move} @pointerup=${handlers.up} @pointercancel=${handlers.up}>
+        @pointerdown=${handlers.down} @pointermove=${handlers.move} @pointerup=${handlers.up} @pointercancel=${handlers.up} @lostpointercapture=${handlers.up}>
       <div class="track"><div class="bar"></div></div>
       <div class="thumb">${c.label ? html`<span class="tip">${label}</span>` : nothing}</div>
     </div>`;

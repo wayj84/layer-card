@@ -2,6 +2,10 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.16
+
+- Fix: sliders and knobs only move while the mouse button is held. Before, they kept following the mouse after you let go.
+
 ## 0.20.15
 
 - **Starter designs:** a gallery of ready-made designs (room photo with status pills, music player, weather, blinds, cameras and security) with live previews using your entities. Pick one, choose your entities (suggested for you) and photos, and it fills the card or goes on top in a folder. New designs arrive from the repository's `templates/` folder without a card update.
