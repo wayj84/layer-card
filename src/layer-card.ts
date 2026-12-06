@@ -11,6 +11,7 @@ import { fitScale } from "./presets";
 import { gradientCss, fade, renderShape } from "./shape";
 import "./bg";
 import { backgroundOf } from "./style";
+import { installTransformedPointer } from "./pointer";
 import { containers, descendants, designFor, inLayout, layerTree, routeLayout, warpMatrix } from "./layout";
 import { templateEntities } from "./template";
 import { cameraOf } from "./camera";
@@ -20,7 +21,7 @@ import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.20.8";
+export const CARD_VERSION = "0.20.9";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -49,7 +50,7 @@ export function validateConfig(config: unknown): LayerCardConfig {
     if (!l || typeof l !== "object") throw new Error(`Layer ${i + 1} is not an object`);
     if (l.shape) {
       if (typeof l.shape !== "object" || !l.shape.type) throw new Error(`Layer ${i + 1}: \`shape\` needs a \`type\``);
-    } else if (l.folder || l.share || l.adjust || l.text) {
+    } else if (l.folder || l.share || l.adjust || l.text || l.picture) {
       /* layers without a card */
     } else if (!l.card || typeof l.card !== "object" || !l.card.type)
       throw new Error(`Layer ${i + 1}${l.name ? ` (${l.name})` : ""} needs a \`card\` with a \`type\`, or a \`shape\``);
@@ -1000,7 +1001,8 @@ export class LayerCard extends LitElement {
         const t = `${v.transform}${m ? ` translate(${-b.w / 2}px, ${-b.h / 2}px) ${m} translate(${b.w / 2}px, ${b.h / 2}px)` : ""}`;
         style += `; transform-origin: ${cx}px ${cy}px; transform: ${t.trim() || "none"}`;
       } else style += "; transform: none";
-      return html`<div class="layer folder" data-layer=${i} style=${style}>${kids.map((k) => this._renderLayer(k, tree))}</div>`;
+      const tf = !!b && folderTransformed(v.settings);
+      return html`<div class="layer folder ${tf ? "tf" : ""}" data-layer=${i} style=${style}>${kids.map((k) => this._renderLayer(k, tree))}</div>`;
     }
     const bg = v.bg
       ? html`<layer-card-bg class="lc-bg" .url=${v.bg.url} .fit=${v.bg.fit} .position=${v.bg.position} .under=${v.bg.under} style="opacity:${v.bg.opacity}"></layer-card-bg>`
@@ -1010,7 +1012,7 @@ export class LayerCard extends LitElement {
       ? html`<div class="tap" @pointerdown=${(e: PointerEvent) => this._tapDown(e, i)} @pointerup=${(e: PointerEvent) => this._tapUp(e, i)}
           @click=${(e: Event) => e.stopPropagation()} @contextmenu=${(e: Event) => l.hold_action && e.preventDefault()}></div>`
       : nothing;
-    const cls = `layer ${warped ? "warped" : ""}`;
+    const cls = `layer ${warped ? "warped" : ""} ${warped || v.transform ? "tf" : ""}`;
     if (l.share) {
       const sh = l.share;
       const arrange = sh.arrange ?? "row";
@@ -1033,6 +1035,13 @@ export class LayerCard extends LitElement {
     }
     let content: unknown = nothing;
     if (l.shape) content = renderShape(l.shape);
+    else if (l.picture) {
+      const pc = l.picture;
+      const fit = pc.fit === "cover" ? "cover" : pc.fit === "stretch" ? "fill" : "contain";
+      content = pc.url
+        ? html`<img class="picture" src=${pc.url} alt=${l.name ?? ""} draggable="false" style="object-fit:${fit};object-position:${pc.position ?? "center"}" />`
+        : html`<div class="picture empty">🖼</div>`;
+    }
     else if (l.text) {
       const t = l.text;
       const ts = [
@@ -1250,6 +1259,29 @@ export class LayerCard extends LitElement {
       height: 100%;
       --ha-card-height: 100%;
     }
+    .layer > .picture,
+    .layer > .clip > .picture {
+      display: block;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      user-select: none;
+    }
+    .layer.auto-height > .picture,
+    .layer.auto-height > .clip > .picture {
+      position: relative;
+      height: auto;
+    }
+    .picture.empty {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      border: 2px dashed rgba(127, 127, 127, 0.5);
+      border-radius: 8px;
+      box-sizing: border-box;
+    }
     .layer > .shape,
     .layer > .clip > .shape {
       display: block;
@@ -1448,6 +1480,7 @@ export class LayerCard extends LitElement {
 
 if (!customElements.get("layer-card")) {
   customElements.define("layer-card", LayerCard);
+  installTransformedPointer();
   window.customCards = window.customCards ?? [];
   window.customCards.push({
     type: "layer-card",

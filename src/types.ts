@@ -90,6 +90,8 @@ export interface LayerSettings {
   /** Fades or cuts out part of the layer. */
   mask?: MaskConfig;
   interactive?: boolean;
+  /** What happens when the card inside is bigger than the layer: visible (spills out), scroll or clip. */
+  overflow?: "visible" | "scroll" | "clip";
   hidden?: boolean;
   css?: string;
 }
@@ -192,6 +194,13 @@ export interface Override {
   set: LayerSettings;
 }
 
+export interface PictureConfig {
+  url: string;
+  /** contain (whole picture, default), cover (fill and crop) or stretch. */
+  fit?: "contain" | "cover" | "stretch";
+  position?: string;
+}
+
 export interface LayerConfig extends LayerSettings {
   name?: string;
   /** The card shown in this layer. A layer has a card or a shape. */
@@ -213,6 +222,8 @@ export interface LayerConfig extends LayerSettings {
   adjust?: AdjustConfig;
   /** A text layer. */
   text?: TextConfig;
+  /** A picture layer: any image, transparent PNGs, SVGs and GIFs included. */
+  picture?: PictureConfig;
   tap_action?: ActionConfig;
   hold_action?: ActionConfig;
   double_tap_action?: ActionConfig;

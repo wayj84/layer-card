@@ -134,7 +134,8 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `card` | | Any card config, built-in or custom. A layer has a `card`, `shape`, `text`, `adjust`, `folder` or `share`. |
+| `card` | | Any card config, built-in or custom. A layer has a `card`, `shape`, `text`, `picture`, `adjust`, `folder` or `share`. |
+| `picture` | | A picture layer: `{ url, fit, position }`; `fit` is `contain` (default), `cover` or `stretch`. Transparent PNGs keep their see-through parts, so shadows, glows and strokes follow the outline. In the editor, **⤒ Upload** next to any picture field sends a picture from your device to Home Assistant and fills in its address. |
 | `text` | | A text layer: `{ content, size, weight, font, align, valign, color, line_height }`. `content` can hold live values: `{{ sensor.x }}`, `{{ light.x.brightness }}`, with filters `round(n)`, `unit`, `upper`, `lower`, `title`, `default('text')`. |
 | `adjust` | | An adjustment layer: `{ type, amount, color }`; `type` is `hue` (degrees), `colorize` (with `color`), `saturation`, `grayscale`, `invert`, `sepia`, `brightness` or `contrast` (%). |
 | `folder` | | Makes this layer a folder (give it an `id`). Layers with `parent: <id>` sit inside it. A folder's `rotation`, `skew_x`, `skew_y` and `warp` turn, slant and add perspective to everything inside as one, around the area its layers fill (select the folder and press T). |
@@ -144,7 +145,7 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | `x`, `y` | `0` | Position of the top-left corner. |
 | `width` | `100%` | Layer width. |
 | `height` | `auto` | Layer height, or `auto` to use the card's natural height. |
-| `rotation` | `0` | Degrees, around the layer's centre. |
+| `rotation` | `0` | Degrees, around the layer's centre. Sliders and other controls in a rotated, slanted or perspective layer follow the new direction. |
 | `opacity` | `1` | 0 to 1. |
 | `background` | `default` | `transparent` removes the child card's background, border and shadow; or any CSS colour or gradient. |
 | `effects` | | Ordered list of effects, applied top to bottom. Each has a `type` and its settings, plus `enabled: false` to hide it. Types: `drop_shadow`, `inner_shadow`, `outer_glow`, `inner_glow`, `stroke`, `color_overlay`, `gradient_overlay`, `bevel_emboss`, `blur`, `backdrop_blur`, `brightness`, `contrast`, `saturation`, `hue_rotate`, `grayscale`, `invert`, `sepia`. Colour and gradient overlays, inner shadow, inner glow and bevel also take a `blend` mode (multiply, screen, overlay and the rest). |
@@ -172,6 +173,7 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | `lock_scale` | | `{ width, height }` base size in px. The card is laid out at that size and zoomed to fill the layer, so resizing makes its contents bigger or smaller. Toggle it with ⤡ in the layers panel. |
 | `live_in_editor` | `false` | Camera cards (built-in, WebRTC, Frigate) show a still snapshot while any Layer Card editor is open, and every camera layer pauses while the card is off screen or the tab is hidden. `true` keeps the live video in the editor. |
 | `interactive` | `true` | `false` lets taps pass through to the layers below. |
+| `overflow` | `visible` | When the card inside is bigger than the layer (say a calendar on a busy week): `visible` lets it spill out, `scroll` scrolls inside the layer, `clip` cuts it off. |
 | `hidden` | `false` | Hides the layer. |
 | `locked` | `false` | Editor only: stops the layer being dragged. |
 | `css` | | Extra CSS declarations for the layer wrapper. |

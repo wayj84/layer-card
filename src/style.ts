@@ -10,7 +10,7 @@ import { luminance, parseColor } from "./color";
 const SETTING_KEYS: (keyof LayerSettings)[] = [
   "x", "y", "width", "height", "rotation", "opacity", "background", "color", "tint", "effects",
   "shadow", "blur", "backdrop_blur", "blend_mode", "radius", "mask", "background_gradient", "background_image", "background_opacity",
-  "auto_color", "text_shadow", "skew_x", "skew_y", "warp", "crop", "transition", "animation", "interactive", "hidden", "css",
+  "auto_color", "text_shadow", "skew_x", "skew_y", "warp", "crop", "transition", "animation", "interactive", "overflow", "hidden", "css",
 ];
 
 /** Base settings, then overrides: for each setting the first matching rule wins. */
@@ -130,6 +130,10 @@ export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number
     push("text-shadow", lum > 0.5 ? "0 1px 3px rgba(0,0,0,0.75), 0 0 8px rgba(0,0,0,0.4)" : "0 1px 3px rgba(255,255,255,0.8), 0 0 8px rgba(255,255,255,0.45)");
   }
   if (s.interactive === false) push("pointer-events", "none");
+  if (s.overflow === "scroll") {
+    push("overflow", "auto");
+    push("overscroll-behavior", "contain");
+  } else if (s.overflow === "clip") push("overflow", "hidden");
   if (!visible || s.hidden) push("display", "none");
   let out = decl.join("; ");
   if (s.css) out += `; ${s.css}`;

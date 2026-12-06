@@ -430,7 +430,7 @@ export class LayerCardEditor extends LitElement {
     } catch {
       data = undefined;
     }
-    const add = (data?.layers ?? []).filter((l) => l && ((l.card && l.card.type) || l.shape || l.text || l.adjust || l.folder || l.share));
+    const add = (data?.layers ?? []).filter((l) => l && ((l.card && l.card.type) || l.shape || l.text || l.picture || l.adjust || l.folder || l.share));
     if (!add.length) {
       this._note = "Nothing to paste yet: copy a layer first";
       return;
@@ -1081,8 +1081,7 @@ export class LayerCardEditor extends LitElement {
         : nothing}
       ${kind === "picture" && img
         ? html`<div class="card-bg-extra">
-            <label>Picture URL <input type="text" .value=${img.url} placeholder="/local/wallpaper.jpg or https://…"
-              @change=${(e: Event) => this._patchCard({ background_image: { ...img, url: (e.target as HTMLInputElement).value.trim() } })} /></label>
+            ${this._pictureField("Picture", img.url, "/local/wallpaper.jpg or https://…", (url) => this._patchCard({ background_image: { ...img, url } }))}
             <div class="grid2">
               <label>Fit <select @change=${(e: Event) => this._patchCard({ background_image: { ...img, fit: (e.target as HTMLSelectElement).value as "cover" } })}>
                 ${[["cover", "Fill (crop)"], ["contain", "Fit inside"], ["stretch", "Stretch"], ["tile", "Tile"]].map(([v, t]) => html`<option value=${v} ?selected=${(img.fit ?? "cover") === v}>${t}</option>`)}
@@ -1103,6 +1102,7 @@ export class LayerCardEditor extends LitElement {
     if (l.adjust) return "◐";
     if (l.text) return "T";
     if (l.shape) return "◆";
+    if (l.picture) return "🖼";
     return "";
   }
 
@@ -1164,7 +1164,7 @@ export class LayerCardEditor extends LitElement {
           : nothing}
         <span class="grip" title="Drag to reorder, or onto a folder" draggable="true" @dragstart=${() => (this._dragRow = i)}>⋮⋮</span>
         ${box || l.adjust || l.text ? html`<span class="kind">${this._kindIcon(l)}</span>` : this._thumb(i, l)}
-        <span class="name ${l.hidden ? "dim" : ""}">${l.name ?? l.card?.type ?? l.shape?.type ?? (l.text ? l.text.content.slice(0, 24) : l.adjust ? ADJUST_DEFAULTS[l.adjust.type]?.label : "Layer")}</span>
+        <span class="name ${l.hidden ? "dim" : ""}">${l.name ?? l.card?.type ?? l.shape?.type ?? (l.picture ? "Picture" : l.text ? l.text.content.slice(0, 24) : l.adjust ? ADJUST_DEFAULTS[l.adjust.type]?.label : "Layer")}</span>
         ${l.share ? html`<button class="icon" title="Shared space options" @click=${(e: Event) => { e.stopPropagation(); this._select(i); this._openModal({ kind: "share", index: i }); }}>⚙</button>` : nothing}
         ${l.group ? html`<span class="group-tag" title="Group">${l.group}</span>` : nothing}
         <button class="icon ${l.hidden ? "off" : ""}" title=${l.hidden ? "Show" : "Hide"}
@@ -1189,6 +1189,7 @@ export class LayerCardEditor extends LitElement {
     const close = () => (this._addMenu = false);
     return html`<div class="fx-menu add-menu">
       <button @click=${() => { close(); this._openModal({ kind: "add", index: -1 }); }}>🃏 Card…</button>
+      <button @click=${() => { close(); this._addSpecial("picture"); }}>🖼 Picture</button>
       <button @click=${() => { close(); this._addSpecial("text"); }}>T Text</button>
       ${(Object.keys(SHAPES) as ShapeConfig["type"][]).map((t) => html`<button @click=${() => { close(); this._addShape(t); }}>◆ ${SHAPES[t]}</button>`)}
       <button @click=${() => { close(); this._addShape("rectangle", true); }}>◆ Gradient</button>
@@ -1197,13 +1198,14 @@ export class LayerCardEditor extends LitElement {
     </div>`;
   }
 
-  /** Adds a text layer, an adjustment layer or an empty folder. */
-  private _addSpecial(kind: "text" | "adjust" | "folder", adjust?: AdjustConfig["type"]): void {
+  /** Adds a text, picture or adjustment layer, or an empty folder. */
+  private _addSpecial(kind: "text" | "adjust" | "folder" | "picture", adjust?: AdjustConfig["type"]): void {
     if (this._multi.length) this._setMulti([]);
     const ls = this._layers;
     let layer: LayerConfig;
     if (kind === "text") layer = { name: "Text", text: { content: "Hello", size: 32, weight: 500 }, x: 10, y: 10, width: 40, height: 15 };
     else if (kind === "folder") layer = { name: `Folder ${ls.filter((l) => l.folder).length + 1}`, id: newId("folder"), folder: {} };
+    else if (kind === "picture") layer = { name: "Picture", picture: { url: "", fit: "contain" }, x: 30, y: 25, width: 40, height: 50 };
     else layer = { name: ADJUST_DEFAULTS[adjust!].label, adjust: { type: adjust!, amount: ADJUST_DEFAULTS[adjust!].amount, ...(adjust === "colorize" ? { color: "#ff9800" } : {}) }, x: 0, y: 0, width: 100, height: 100 };
     const sel = ls[this._selected];
     // New layers go into the folder that is selected, or that the selected layer is in.
@@ -1279,6 +1281,11 @@ export class LayerCardEditor extends LitElement {
         ${this._renderSettings(i, l)}</div>`;
     const tab = (id: LayerCardEditor["_panel"], label: string) =>
       html`<button class=${this._panel === id || (id === "settings" && !["shape", "card", "picker"].includes(this._panel)) ? "active" : ""} @click=${() => (this._panel = id)}>${label}</button>`;
+    if (l.picture)
+      return html`<div class="panel settings">
+        <div class="tabs">${tab("shape", "Picture")}${tab("settings", "Layer")}</div>
+        ${this._panel === "shape" ? this._renderPictureEditor(i, l) : this._renderSettings(i, l)}
+      </div>`;
     if (l.text || l.adjust)
       return html`<div class="panel settings">
         <div class="tabs">${tab("shape", l.text ? "Text" : "Adjustment")}${tab("settings", "Layer")}</div>
@@ -1293,6 +1300,67 @@ export class LayerCardEditor extends LitElement {
               ${this._panel === "card" ? this._renderCardTab(i, l) : this._renderSettings(i, l)}`}
       </div>
     `;
+  }
+
+  /** Uploads a picture to Home Assistant (Settings → Media isn't needed) and returns the address it is served at. */
+  private async _upload(file: File): Promise<string> {
+    const h = this._hass as unknown as { fetchWithAuth?: (path: string, init?: RequestInit) => Promise<Response> } | undefined;
+    if (!h?.fetchWithAuth) throw new Error("Uploading needs Home Assistant");
+    const body = new FormData();
+    body.append("file", file);
+    const r = await h.fetchWithAuth("/api/image/upload", { method: "POST", body });
+    if (!r.ok) throw new Error(r.status === 413 ? "That picture is too big" : `Upload failed (${r.status})`);
+    const { id } = (await r.json()) as { id: string };
+    return `/api/image/serve/${id}/original`;
+  }
+
+  private _uploading = "";
+  private _uploadError?: { key: string; text: string };
+
+  /** A picture address with an Upload button next to it. */
+  private _pictureField(label: string, url: string, placeholder: string, set: (url: string) => void): TemplateResult {
+    const key = label + placeholder;
+    const pick = (e: Event) => {
+      const input = e.target as HTMLInputElement;
+      const file = input.files?.[0];
+      input.value = "";
+      if (!file) return;
+      this._uploading = key;
+      this._uploadError = undefined;
+      this.requestUpdate();
+      this._upload(file)
+        .then((u) => set(u))
+        .catch((err: Error) => (this._uploadError = { key, text: err.message }))
+        .finally(() => {
+          this._uploading = "";
+          this.requestUpdate();
+        });
+    };
+    return html`<div class="pic-field">
+      <label>${label} <input type="text" .value=${url} placeholder=${placeholder}
+        @change=${(e: Event) => set((e.target as HTMLInputElement).value.trim())} /></label>
+      <label class="upload-btn" title="Upload a picture from this device to Home Assistant">
+        ${this._uploading === key ? "Uploading…" : "⤒ Upload"}
+        <input type="file" accept="image/*" hidden @change=${pick} />
+      </label>
+    </div>${this._uploadError?.key === key ? html`<div class="upload-error">${this._uploadError.text}</div>` : nothing}`;
+  }
+
+  private _renderPictureEditor(i: number, l: LayerConfig): TemplateResult {
+    const pc = l.picture ?? { url: "" };
+    const set = (patch: Partial<typeof pc>) => this._patchLayer(i, { picture: { ...pc, ...patch } });
+    return html`<div class="section">
+      ${this._pictureField("Picture", pc.url, "/local/logo.png or https://…", (url) => set({ url }))}
+      <div class="muted">Transparent PNGs, SVGs and GIFs keep their see-through parts, so shadows, glows and strokes follow the picture's outline.</div>
+      <div class="grid2">
+        <label>Fit <select @change=${(e: Event) => set({ fit: (e.target as HTMLSelectElement).value as "contain" })}>
+          ${[["contain", "Whole picture"], ["cover", "Fill (crop)"], ["stretch", "Stretch"]].map(([v, t]) => html`<option value=${v} ?selected=${(pc.fit ?? "contain") === v}>${t}</option>`)}
+        </select></label>
+        <label>Position <select @change=${(e: Event) => set({ position: (e.target as HTMLSelectElement).value })}>
+          ${["center", "top", "bottom", "left", "right", "top left", "top right", "bottom left", "bottom right"].map((v) => html`<option value=${v} ?selected=${(pc.position ?? "center") === v}>${v}</option>`)}
+        </select></label>
+      </div>
+    </div>`;
   }
 
   private _renderCardTab(i: number, l: LayerConfig): TemplateResult {
@@ -1502,8 +1570,7 @@ export class LayerCardEditor extends LitElement {
             <label class="check"><input type="checkbox" .checked=${!!m.invert} @change=${(e: Event) => setMask({ invert: (e.target as HTMLInputElement).checked || undefined })} /> Invert</label>`
         : nothing}
       ${m?.type === "image"
-        ? html`<label>Picture URL <input type="text" .value=${m.url ?? ""} placeholder="/local/mask.png"
-            @change=${(e: Event) => setMask({ url: (e.target as HTMLInputElement).value.trim() || undefined })} /></label>`
+        ? this._pictureField("Mask picture", m.url ?? "", "/local/mask.png", (url) => setMask({ url: url || undefined }))
         : nothing}
     </div>`;
   }
@@ -1773,8 +1840,7 @@ export class LayerCardEditor extends LitElement {
           ? this._gradientEditor(l.background_gradient, (g) => this._patchLayer(i, { background_gradient: g }))
           : nothing}
         ${bgKind === "picture" && l.background_image
-          ? html`<label>Picture URL <input type="text" .value=${l.background_image.url} placeholder="/local/photo.jpg or https://…"
-                @change=${(e: Event) => this._patchLayer(i, { background_image: { ...l.background_image!, url: (e.target as HTMLInputElement).value.trim() } })} /></label>
+          ? html`${this._pictureField("Picture", l.background_image.url, "/local/photo.jpg or https://…", (url) => this._patchLayer(i, { background_image: { ...l.background_image!, url } }))}
               <div class="grid2">
                 <label>Fit <select @change=${(e: Event) => this._patchLayer(i, { background_image: { ...l.background_image!, fit: (e.target as HTMLSelectElement).value as "cover" } })}>
                   ${[["cover", "Fill (crop)"], ["contain", "Fit inside"], ["stretch", "Stretch"], ["tile", "Tile"]].map(
@@ -1832,6 +1898,15 @@ export class LayerCardEditor extends LitElement {
         <label class="check"><input type="checkbox" .checked=${l.interactive !== false}
           @change=${(e: Event) => this._patchLayer(i, { interactive: (e.target as HTMLInputElement).checked ? undefined : false })} />
           Taps reach this layer (untick to let taps pass through)</label>
+        ${l.card
+          ? html`<label>When the card is bigger than the layer
+              <select @change=${(e: Event) => {
+                const v = (e.target as HTMLSelectElement).value;
+                this._patchLayer(i, { overflow: v === "visible" ? undefined : (v as "scroll") });
+              }}>
+                ${[["visible", "Let it spill out"], ["scroll", "Scroll inside the layer"], ["clip", "Cut it off"]].map(([v, t]) => html`<option value=${v} ?selected=${(l.overflow ?? "visible") === v}>${t}</option>`)}
+              </select></label>`
+          : nothing}
       </div>
       ${l.adjust ? nothing : this._renderActions(i, l)}
       <details class="section" ?open=${!!l.visibility?.length}>
@@ -2673,6 +2748,29 @@ export class LayerCardEditor extends LitElement {
   }
 
   static styles = css`
+    .pic-field {
+      display: flex;
+      gap: 6px;
+      align-items: flex-end;
+    }
+    .pic-field > label:first-child {
+      flex: 1;
+      min-width: 0;
+    }
+    .upload-error {
+      color: var(--error-color, #db4437);
+      font-size: 12px;
+    }
+    .upload-btn {
+      flex: none;
+      cursor: pointer;
+      padding: 6px 10px;
+      border: 1px solid var(--divider-color, #ccc);
+      border-radius: 6px;
+      background: var(--secondary-background-color, #f3f3f3);
+      white-space: nowrap;
+      font-size: 13px;
+    }
     :host {
       display: block;
       --lc-accent: var(--primary-color, #03a9f4);

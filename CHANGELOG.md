@@ -2,6 +2,13 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.9
+
+- Sliders and other controls in rotated, slanted or perspective layers (and transformed folders) now follow the new direction: drag along the slider as you see it.
+- **⤒ Upload** next to every picture field (card and layer backgrounds, mask pictures, picture layers) uploads a picture from your device to Home Assistant.
+- New **Picture** layer in the + Add menu, for logos, cut-outs and transparent PNGs; effects follow the picture's outline.
+- New **overflow** setting for card layers: let a growing card spill out, scroll inside the layer, or clip.
+
 ## 0.20.8
 
 - Transform whole folders: rotation, slant and perspective on a folder apply to everything inside as one piece, around the area its layers fill. Select the folder and press T (or use the folder's new Transform section) for Free Transform handles.
