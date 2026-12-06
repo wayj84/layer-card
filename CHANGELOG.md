@@ -2,6 +2,13 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.23
+
+- Fix: a video with no fit set showed the whole video while the editor said "Fill (crop)". Fill is now the default everywhere.
+- Video settings only show where they work. Loop is for files and YouTube. Tap to play or pause and speed are for files. Sound is for files, YouTube and cameras (camera sound is new).
+- Text and icon colour, automatic text colour and the readability shadow only show for card and text layers, where they do something.
+- Water heaters get lowest and highest settings on controls, like thermostats.
+
 ## 0.20.22
 
 - Every condition type Home Assistant's dashboards offer now works in visibility, overrides and play-when:

@@ -1670,7 +1670,7 @@ export class LayerCardEditor extends LitElement {
       ${this._colorField(c.type === "toggle" ? "On colour" : "Fill colour", c.color, (v) => set({ color: v }))}
       ${this._colorField(c.type === "toggle" ? "Off colour" : "Track colour", c.track, (v) => set({ track: v }))}
       ${this._colorField("Handle colour", c.thumb, (v) => set({ thumb: v }))}
-      ${st && /^(input_number|number|climate)\./.test(c.entity)
+      ${st && /^(input_number|number|climate|water_heater)\./.test(c.entity)
         ? html`<div class="grid2">
             <label>Lowest <input type="number" .value=${c.min === undefined ? "" : String(c.min)} placeholder=${String(t?.min ?? "")}
               @change=${(e: Event) => set({ min: (e.target as HTMLInputElement).value === "" ? undefined : Number((e.target as HTMLInputElement).value) })} /></label>
@@ -1745,16 +1745,22 @@ export class LayerCardEditor extends LitElement {
           ${kind === "url" ? html`<div class="muted">Transparent webm videos keep their see-through parts. {{ }} values work, like a picture's address.</div>` : nothing}
           ${kind === "youtube" ? html`<div class="muted">Plays muted unless Sound is on (browsers only autoplay muted video). YouTube plays in a frame, so effects that need the video's own pixels (green screen) don't apply.</div>` : nothing}`}
       <div class="grid2">
-        <label class="check"><input type="checkbox" .checked=${v.loop !== false} @change=${(e: Event) => put({ loop: (e.target as HTMLInputElement).checked ? undefined : false })} /> Loop</label>
-        <label class="check"><input type="checkbox" .checked=${!!v.sound} @change=${(e: Event) => put({ sound: (e.target as HTMLInputElement).checked || undefined })} /> Sound</label>
+        ${kind === "url" || kind === "youtube"
+          ? html`<label class="check"><input type="checkbox" .checked=${v.loop !== false} @change=${(e: Event) => put({ loop: (e.target as HTMLInputElement).checked ? undefined : false })} /> Loop</label>`
+          : nothing}
+        ${kind !== "webrtc"
+          ? html`<label class="check"><input type="checkbox" .checked=${!!v.sound} @change=${(e: Event) => put({ sound: (e.target as HTMLInputElement).checked || undefined })} /> Sound</label>`
+          : nothing}
         <label class="check"><input type="checkbox" .checked=${!!v.controls} @change=${(e: Event) => put({ controls: (e.target as HTMLInputElement).checked || undefined })} /> Show controls</label>
-        <label class="check"><input type="checkbox" .checked=${v.tap === "toggle"} @change=${(e: Event) => put({ tap: (e.target as HTMLInputElement).checked ? "toggle" : undefined })} /> Tap to play or pause</label>
+        ${kind === "url"
+          ? html`<label class="check"><input type="checkbox" .checked=${v.tap === "toggle"} @change=${(e: Event) => put({ tap: (e.target as HTMLInputElement).checked ? "toggle" : undefined })} /> Tap to play or pause</label>`
+          : nothing}
       </div>
       <div class="grid2">
         <label>Fit <select @change=${(e: Event) => put({ fit: (e.target as HTMLSelectElement).value as "cover" })}>
           ${[["cover", "Fill (crop)"], ["contain", "Whole video"], ["stretch", "Stretch"]].map(([k, t]) => html`<option value=${k} ?selected=${(v.fit ?? "cover") === k}>${t}</option>`)}
         </select></label>
-        ${kind !== "camera" && kind !== "webrtc"
+        ${kind === "url"
           ? html`<label>Speed <select @change=${(e: Event) => put({ speed: Number((e.target as HTMLSelectElement).value) === 1 ? undefined : Number((e.target as HTMLSelectElement).value) })}>
               ${[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2].map((n) => html`<option value=${n} ?selected=${(v.speed ?? 1) === n}>${n}×</option>`)}
             </select></label>`
@@ -2298,7 +2304,7 @@ export class LayerCardEditor extends LitElement {
           : nothing}</div>
         ${this._linkBtn(i, "background")}</div>`}
       </div>
-      <div class="section">
+      ${l.shape || l.picture || l.video || l.control || l.adjust ? nothing : html`<div class="section">
         ${isBinding(l.color)
           ? this._bindingEditor(i, "color", "Text and icon colour", l.color)
           : html`<div class="with-link">${this._colorField("Text and icon colour", l.color, (v) => this._patchLayer(i, { color: v }))}${this._linkBtn(i, "color")}</div>`}
@@ -2318,7 +2324,7 @@ export class LayerCardEditor extends LitElement {
         </div>
         ${l.auto_color === true ? html`<div class="muted">Uses the colours, gradients and pictures of the layers under this one (pictures only when their server allows it).</div>` : nothing}
         ${l.auto_color === "difference" ? html`<div class="muted">Makes the whole layer invert against the layers under it. Best for text layers.</div>` : nothing}
-      </div>
+      </div>`}
       ${this._entityList()}
       ${this._renderShape(i, l)}
       ${this._sec("transform", i, l)}

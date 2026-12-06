@@ -105,7 +105,7 @@ export class LayerCardVideo extends LitElement {
 
   private get _fit(): string {
     const f = this.config?.fit;
-    return f === "cover" ? "cover" : f === "stretch" ? "fill" : "contain";
+    return f === "contain" ? "contain" : f === "stretch" ? "fill" : "cover";
   }
 
   /** Fits the video inside Home Assistant's camera player, which ignores the layer's fit by itself. */
@@ -240,7 +240,7 @@ export class LayerCardVideo extends LitElement {
 
   protected render() {
     const c = this.config;
-    const fit = c.fit === "cover" ? "cover" : c.fit === "stretch" ? "fill" : "contain";
+    const fit = c.fit === "contain" ? "contain" : c.fit === "stretch" ? "fill" : "cover";
     const kind = videoKind(c);
     const filter = c.chroma?.color && c.chroma.color !== "none" ? `filter:url(#${this._chroma});` : "";
     if (this._error) return html`<div class="msg">${this._error}</div>`;
@@ -277,7 +277,7 @@ export class LayerCardVideo extends LitElement {
         const pic = st.attributes?.entity_picture as string | undefined;
         return html`${this._chromaFilter()}<img class="media" src=${pic ?? ""} alt="" style="object-fit:${fit};${filter}" />`;
       }
-      return html`${this._chromaFilter()}<ha-camera-stream class="media cam" .hass=${this.hass} .stateObj=${st} muted .controls=${!!c.controls}
+      return html`${this._chromaFilter()}<ha-camera-stream class="media cam" .hass=${this.hass} .stateObj=${st} .muted=${!c.sound} .controls=${!!c.controls}
         style="${filter}" @playing=${() => this._fitCamera()}></ha-camera-stream>`;
     }
     if (/^rtsps?:\/\//i.test(this._src)) return html`<div class="msg">Browsers can't play rtsp:// links. Add the camera to Home Assistant (or go2rtc) and pick it as a camera.</div>`;
