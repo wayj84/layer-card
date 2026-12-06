@@ -33,7 +33,7 @@ const STYLE = `
   font: 13px var(--ha-font-family-body, Roboto, sans-serif);
 }
 .lc-ws::backdrop { background: rgba(0,0,0,.6); }
-.lc-ws .ws { display: grid; height: 100%; grid-template-columns: 44px 1fr 400px; grid-template-rows: 40px 1fr 24px; }
+.lc-ws .ws { display: grid; height: 100%; grid-template-columns: 44px 1fr var(--lc-side, 400px); grid-template-rows: 40px 1fr 24px; }
 .lc-ws .opts { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; padding: 0 10px;
   background: #323232; border-bottom: 1px solid #1a1a1a; }
 .lc-ws .opts .title { font-weight: 500; margin-right: 12px; color: #fff; }
@@ -55,6 +55,9 @@ const STYLE = `
 .lc-ws .view.zoom.out, .lc-ws .view.zoom.out * { cursor: zoom-out !important; }
 .lc-ws .side { grid-row: 2 / 4; grid-column: 3; overflow: auto; background: var(--card-background-color, #fff);
   color: var(--primary-text-color, #212121); border-left: 1px solid #1a1a1a; padding: 8px; }
+.lc-ws .grip { grid-row: 2 / 4; grid-column: 3; justify-self: start; width: 8px; margin-left: -4px; z-index: 6;
+  cursor: col-resize; touch-action: none; }
+.lc-ws .grip:hover, .lc-ws .grip.on { background: var(--primary-color, #03a9f4); opacity: .6; }
 .lc-ws .tools .sep { width: 24px; border-top: 1px solid #555; margin: 4px 0; }
 .lc-ws .keys { position: absolute; inset: 0; z-index: 20; display: none; align-items: center; justify-content: center;
   background: rgba(0,0,0,.55); }
@@ -140,6 +143,7 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
       ].map(([a, k]) => `<div class="k"><span>${a}</span><kbd>${k}</kbd></div>`).join("")}</div></div></div>
     </div>
     <div class="side"></div>
+    <div class="grip" title="Drag to make the side panel wider or narrower"></div>
     <div class="status"><span class="st-zoom"></span><span class="st-hint">Space+drag pans · Ctrl+wheel zooms · wheel scrolls</span></div>
   </div>`;
   const view = dialog.querySelector(".view") as HTMLElement;
@@ -212,6 +216,32 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
   if (hass) editor.hass = hass;
   editor.setConfig(JSON.parse(b.configJson));
   dialog.querySelector(".side")!.appendChild(editor);
+  // The side panel's width: drag its left edge; remembered.
+  const ws = dialog.querySelector(".ws") as HTMLElement;
+  const grip = dialog.querySelector(".grip") as HTMLElement;
+  const setSide = (w: number) => ws.style.setProperty("--lc-side", `${Math.round(Math.min(Math.max(w, 300), window.innerWidth - 360))}px`);
+  const savedSide = Number(localStorage.getItem("layer-card-side"));
+  if (savedSide) setSide(savedSide);
+  grip.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    grip.setPointerCapture(e.pointerId);
+    grip.classList.add("on");
+    const move = (m: PointerEvent) => setSide(window.innerWidth - m.clientX);
+    const up = () => {
+      grip.classList.remove("on");
+      grip.removeEventListener("pointermove", move);
+      grip.removeEventListener("pointerup", up);
+      try {
+        localStorage.setItem("layer-card-side", String(parseFloat(ws.style.getPropertyValue("--lc-side"))));
+      } catch {
+        /* private mode */
+      }
+      window.dispatchEvent(new Event("resize"));
+    };
+    grip.addEventListener("pointermove", move);
+    grip.addEventListener("pointerup", up);
+  });
 
   // ---------- tools ----------
   let tool: Tool = "move";

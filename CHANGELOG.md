@@ -2,6 +2,12 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.11
+
+- Pop-out panels: **⤢** on the card settings, the layers panel or either of a layer's tabs opens it in its own window that you can drag and resize. **⤡ Pop in** puts it back. Windows follow the selected layer and remember where they were.
+- The side panel can be made wider: drag its left edge.
+- A card layer's **Card** tab shows Home Assistant's card editor again, right in the panel (or popped out). The big editor with a preview is still a click away.
+
 ## 0.20.10
 
 - Text layers get a word-processor editor: bold, italic, underline, strikethrough, font, size and colour for any selected text, and alignment per line.

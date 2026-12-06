@@ -41,6 +41,8 @@ export class LayerCardEditor extends LitElement {
     _note: { state: true },
     _addMenu: { state: true },
     _panel: { state: true },
+    _pops: { state: true },
+    _popTop: { state: true },
     _haReady: { state: true },
     _pickerReady: { state: true },
     _dashWidth: { state: true },
@@ -72,6 +74,16 @@ export class LayerCardEditor extends LitElement {
   private _note = "";
   private _addMenu = false;
   private _panel: "settings" | "card" | "picker" | "shape" = "settings";
+  /** The floating window in front. */
+  private _popTop = "";
+  /** Panels popped out into floating windows, with where they are. */
+  private _pops: Record<string, { x: number; y: number; w: number; h: number }> = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("layer-card-pops") ?? "{}");
+    } catch {
+      return {};
+    }
+  })();
   private _haReady = false;
   private _pickerReady = false;
   private _widthMode: "auto" | "fit" | "custom" = "auto";
@@ -925,9 +937,24 @@ export class LayerCardEditor extends LitElement {
     }
     return html`
       <div class="editor">
+        ${this._popped("canvas") ? nothing : html`<div class="canvas-unit">${this._popBtn("canvas")}${this._renderCanvasUnit()}</div>`}
+        <div class="panels">
+          ${this._popped("layers") ? nothing : this._renderLayersPanel()}
+          ${this._renderLayerPanel()}
+        </div>
+        ${this._renderFloats()}
+        ${this._menu ? this._renderMenu() : nothing}
+        ${this._modal ? this._renderModal() : nothing}
+      </div>
+    `;
+  }
+
+  /** Card-wide settings, device layouts and view aids: the top of the side panel. */
+  private _renderCanvasUnit(): TemplateResult {
+    return html`
         ${this._renderCardSettings()}
         ${this._renderLayouts()}
-        ${this._config.design ? nothing : this._renderWidthControl()}
+        ${this._config!.design ? nothing : this._renderWidthControl()}
         <div class="view-aids">
           <label class="inline">Grid
             <select @change=${(e: Event) => this._setView({ grid: Number((e.target as HTMLSelectElement).value) })}>
@@ -942,15 +969,7 @@ export class LayerCardEditor extends LitElement {
           Drag layers on the canvas: drag to move, corners resize (Shift keeps the shape), the round handle rotates
           (Shift snaps to 15°), Alt resizes from the centre, Ctrl turns snapping off, Delete removes the layer, arrow keys nudge.
           Right-click for more, T for Free Transform, C to crop, ? for every shortcut.
-        </div>
-        <div class="panels">
-          ${this._renderLayersPanel()}
-          ${this._renderLayerPanel()}
-        </div>
-        ${this._menu ? this._renderMenu() : nothing}
-        ${this._modal ? this._renderModal() : nothing}
-      </div>
-    `;
+        </div>`;
   }
 
   private _renderWidthControl(): TemplateResult {
@@ -1226,7 +1245,7 @@ export class LayerCardEditor extends LitElement {
     const tree = layerTree(this._layers);
     return html`
       <div class="panel layers">
-        <div class="panel-title">Layers <span class="muted">top first</span></div>
+        <div class="panel-title">Layers <span class="muted">top first</span>${this._popped("layers") ? nothing : this._popBtn("layers")}</div>
         <div class="list">
           ${[...tree.top].reverse().map((i) => this._renderRow(i, 0, tree))}
           ${n === 0 ? html`<div class="muted empty">No layers yet</div>` : nothing}
@@ -1270,39 +1289,141 @@ export class LayerCardEditor extends LitElement {
     return html`<span class="thumb" style="width:${tw}px;height:${th}px"><span class="thumb-layer" style=${style}></span></span>`;
   }
 
-  private _renderLayerPanel(): TemplateResult {
+  /** The selected layer's tabs: its own content (card, text, shape…) and its layer settings. */
+  private _layerTabs(): { key: "content" | "settings"; label: string; body: () => TemplateResult }[] {
     const i = this._selected;
     const raw = this._layers[i];
-    if (!raw) return html`<div class="panel settings"><div class="muted">Select a layer on the canvas or in the list.</div></div>`;
+    if (!raw) return [];
     // While a device layout is being edited, position and size show that layout's values.
     const l = inLayout(raw, bus().layout || undefined);
-    if (l.folder) return html`<div class="panel settings">${this._renderFolderSettings(i, l)}</div>`;
+    if (l.folder) return [{ key: "settings", label: "Folder", body: () => this._renderFolderSettings(i, l) }];
     if (l.share)
-      return html`<div class="panel settings">
-        <div class="section"><button class="primary-btn" @click=${() => this._openModal({ kind: "share", index: i })}>⚙ Shared space options…</button>
-        <div class="muted">${(layerTree(this._layers).kids.get(i) ?? []).length} layers share this space.</div></div>
-        ${this._renderSettings(i, l)}</div>`;
-    const tab = (id: LayerCardEditor["_panel"], label: string) =>
-      html`<button class=${this._panel === id || (id === "settings" && !["shape", "card", "picker"].includes(this._panel)) ? "active" : ""} @click=${() => (this._panel = id)}>${label}</button>`;
-    if (l.picture)
-      return html`<div class="panel settings">
-        <div class="tabs">${tab("shape", "Picture")}${tab("settings", "Layer")}</div>
-        ${this._panel === "shape" ? this._renderPictureEditor(i, l) : this._renderSettings(i, l)}
-      </div>`;
-    if (l.text || l.adjust)
-      return html`<div class="panel settings">
-        <div class="tabs">${tab("shape", l.text ? "Text" : "Adjustment")}${tab("settings", "Layer")}</div>
-        ${this._panel === "shape" ? (l.text ? this._renderTextEditor(i, l) : this._renderAdjustEditor(i, l)) : this._renderSettings(i, l)}
-      </div>`;
-    return html`
-      <div class="panel settings">
-        ${l.shape
-          ? html`<div class="tabs">${tab("settings", "Layer")}${tab("shape", "Shape")}</div>
-              ${this._panel === "shape" ? this._renderShapeEditor(i, l) : this._renderSettings(i, l)}`
-          : html`<div class="tabs">${tab("settings", "Layer")}${tab("card", "Card")}</div>
-              ${this._panel === "card" ? this._renderCardTab(i, l) : this._renderSettings(i, l)}`}
+      return [{
+        key: "settings",
+        label: "Shared space",
+        body: () => html`<div class="section"><button class="primary-btn" @click=${() => this._openModal({ kind: "share", index: i })}>⚙ Shared space options…</button>
+          <div class="muted">${(layerTree(this._layers).kids.get(i) ?? []).length} layers share this space.</div></div>
+          ${this._renderSettings(i, l)}`,
+      }];
+    const settings = { key: "settings" as const, label: "Layer", body: () => this._renderSettings(i, l) };
+    const content = l.picture
+      ? { label: "Picture", body: () => this._renderPictureEditor(i, l) }
+      : l.text
+        ? { label: "Text", body: () => this._renderTextEditor(i, l) }
+        : l.adjust
+          ? { label: "Adjustment", body: () => this._renderAdjustEditor(i, l) }
+          : l.shape
+            ? { label: "Shape", body: () => this._renderShapeEditor(i, l) }
+            : { label: "Card", body: () => this._renderCardTab(i, l) };
+    const c = { key: "content" as const, ...content };
+    return l.shape || !(l.picture || l.text || l.adjust) ? [settings, c] : [c, settings];
+  }
+
+  /** The selected layer's panel on the right: its tabs that aren't popped out. */
+  private _renderLayerPanel(): TemplateResult {
+    const tabs = this._layerTabs();
+    if (!tabs.length) return this._popped("settings") ? html`${nothing}` : html`<div class="panel settings"><div class="muted">Select a layer on the canvas or in the list.</div></div>`;
+    const docked = tabs.filter((t) => !this._popped(t.key));
+    if (!docked.length) return html`${nothing}`;
+    const contentOn = this._panel === "shape" || this._panel === "card";
+    const active = docked.find((t) => (t.key === "content") === contentOn) ?? docked[0];
+    const pick = (key: "content" | "settings") => {
+      const l = this._layers[this._selected];
+      this._panel = key === "settings" ? "settings" : l?.card && !l.shape ? "card" : "shape";
+    };
+    return html`<div class="panel settings">
+      <div class="tabs">
+        ${docked.map((t) => html`<button class=${t === active ? "active" : ""} @click=${() => pick(t.key)}>${t.label}</button>`)}
+        ${this.workspace ? html`<span class="tab-gap"></span>${this._popBtn(active.key)}` : nothing}
       </div>
-    `;
+      ${active.body()}
+    </div>`;
+  }
+
+  // ---------- pop-out panels ----------
+
+  private _popped(id: string): boolean {
+    return this.workspace && !!this._pops[id];
+  }
+
+  private _savePops(): void {
+    try {
+      localStorage.setItem("layer-card-pops", JSON.stringify(this._pops));
+    } catch {
+      /* private mode */
+    }
+  }
+
+  private _popBtn(id: string): TemplateResult {
+    return html`<button class="pop-btn" title="Pop out into its own window" @click=${() => {
+      const n = Object.keys(this._pops).length;
+      this._pops = { ...this._pops, [id]: { x: Math.max(60, window.innerWidth - 900 - n * 30), y: 80 + n * 30, w: 420, h: Math.min(640, window.innerHeight - 140) } };
+      this._savePops();
+    }}>⤢</button>`;
+  }
+
+  private _dock(id: string): void {
+    const next = { ...this._pops };
+    delete next[id];
+    this._pops = next;
+    this._savePops();
+  }
+
+  /** A floating window for a popped-out panel: drag it by its title, resize it from its corner. */
+  private _float(id: string, title: string, body: TemplateResult): TemplateResult {
+    const p = this._pops[id];
+    const drag = (e: PointerEvent) => {
+      if ((e.target as HTMLElement).closest("button")) return;
+      e.preventDefault();
+      const win = (e.currentTarget as HTMLElement).parentElement as HTMLElement;
+      const sx = e.clientX - p.x;
+      const sy = e.clientY - p.y;
+      const move = (m: PointerEvent) => {
+        p.x = Math.min(window.innerWidth - 80, Math.max(-p.w + 80, m.clientX - sx));
+        p.y = Math.min(window.innerHeight - 30, Math.max(0, m.clientY - sy));
+        win.style.left = `${p.x}px`;
+        win.style.top = `${p.y}px`;
+      };
+      const up = () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        this._savePops();
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+    };
+    return html`<div class="float" data-pop=${id} style="left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px;z-index:${this._popTop === id ? 51 : 50}"
+      @pointerdown=${() => this._popTop !== id && (this._popTop = id)}
+      @pointerup=${(e: PointerEvent) => {
+        const el = e.currentTarget as HTMLElement;
+        if (el.offsetWidth !== p.w || el.offsetHeight !== p.h) {
+          p.w = el.offsetWidth;
+          p.h = el.offsetHeight;
+          this._savePops();
+        }
+      }}>
+      <div class="float-bar" @pointerdown=${drag}>
+        <span class="float-title">${title}</span>
+        <button title="Put it back in the side panel" @click=${() => this._dock(id)}>⤡ Pop in</button>
+      </div>
+      <div class="float-body">${body}</div>
+    </div>`;
+  }
+
+  private _renderFloats(): TemplateResult[] {
+    if (!this.workspace) return [];
+    const out: TemplateResult[] = [];
+    if (this._pops.canvas) out.push(this._float("canvas", "Card", this._renderCanvasUnit()));
+    if (this._pops.layers) out.push(this._float("layers", "Layers", this._renderLayersPanel()));
+    const tabs = this._layerTabs();
+    for (const key of ["content", "settings"] as const) {
+      if (!this._pops[key]) continue;
+      const t = tabs.find((x) => x.key === key);
+      const name = this._layers[this._selected]?.name;
+      out.push(this._float(key, t ? `${t.label}${name ? `: ${name}` : ""}` : key === "content" ? "Layer content" : "Layer settings",
+        t ? t.body() : html`<div class="muted">${tabs.length ? "This layer has nothing here." : "Select a layer on the canvas or in the list."}</div>`));
+    }
+    return out;
   }
 
   /** Uploads a picture to Home Assistant (Settings → Media isn't needed) and returns the address it is served at. */
@@ -1407,13 +1528,17 @@ export class LayerCardEditor extends LitElement {
               <div class="muted">Camera layers show a still snapshot while you edit and pause when off screen, so editing stays smooth.</div>`
           : nothing}
         <div class="row">
-          <button class="primary-btn" @click=${() => this._openModal({ kind: "card", index: i })}>✎ Edit card…</button>
           <button @click=${() => this._openModal({ kind: "change", index: i })}>⇄ Change card…</button>
+          <button title="Edit beside a preview at the layer's size" @click=${() => this._openModal({ kind: "card", index: i })}>✎ Big editor with preview…</button>
         </div>
+        ${this._popped("content") ? nothing : html`<div class="muted">Short on room? ⤢ pops this out into its own window.</div>`}
       </div>
-      <details class="section"><summary>Card YAML</summary>
-        ${this._yaml(l.card, (v) => v && typeof v === "object" && (v as { type?: string }).type && this._patchLayer(i, { card: v as LayerConfig["card"] }))}
-      </details>`;
+      ${this._haReady
+        ? html`<div class="section card-inline">${this._renderCardEditor(i, l)}</div>
+            <details class="section"><summary>Card YAML</summary>
+              ${this._yaml(l.card, (v) => v && typeof v === "object" && (v as { type?: string }).type && this._patchLayer(i, { card: v as LayerConfig["card"] }))}
+            </details>`
+        : html`<div class="section">${this._renderCardEditor(i, l)}</div>`}`;
   }
 
   private _renderFolderSettings(i: number, l: LayerConfig): TemplateResult {
@@ -2771,6 +2896,96 @@ export class LayerCardEditor extends LitElement {
   }
 
   static styles = css`
+    .canvas-unit {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .canvas-unit > .pop-btn {
+      position: absolute;
+      right: 0;
+      top: 0;
+      z-index: 1;
+    }
+    .tabs .tab-gap {
+      flex: 1;
+    }
+    .pop-btn {
+      margin-left: auto;
+      padding: 2px 8px;
+      cursor: pointer;
+      border: 1px solid var(--divider-color, #ccc);
+      border-radius: 5px;
+      background: var(--secondary-background-color, #f3f3f3);
+      color: inherit;
+      font-size: 14px;
+      line-height: 1.2;
+    }
+    .panel-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .float {
+      box-sizing: border-box;
+      position: fixed;
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      min-width: 260px;
+      min-height: 120px;
+      max-width: 96vw;
+      max-height: 94vh;
+      resize: both;
+      overflow: hidden;
+      border-radius: 8px;
+      background: var(--card-background-color, #fff);
+      color: var(--primary-text-color, #212121);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+      border: 1px solid #444;
+    }
+    .float-bar {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px 6px 12px;
+      background: #323232;
+      color: #fff;
+      cursor: move;
+      user-select: none;
+      touch-action: none;
+    }
+    .float-title {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+    .float-bar button {
+      cursor: pointer;
+      padding: 3px 8px;
+      border-radius: 4px;
+      border: 1px solid #222;
+      background: #4a4a4a;
+      color: #fff;
+      font: inherit;
+      font-size: 12px;
+    }
+    .float-body {
+      flex: 1;
+      overflow: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .float-body > .panel {
+      border: none;
+      padding: 0;
+    }
     .pic-field {
       display: flex;
       gap: 6px;
