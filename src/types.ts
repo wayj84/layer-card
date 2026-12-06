@@ -242,7 +242,16 @@ export interface VideoConfig {
 
 /** A control drawn by the card that changes an entity directly: a slider, a round knob or a toggle. */
 export interface ControlConfig {
-  type: "slider" | "knob" | "toggle";
+  type: "slider" | "knob" | "toggle" | "button" | "stepper" | "select" | "gauge";
+  /** The look: each type has its own set (see CONTROL_STYLES). */
+  style?: string;
+  /** Button: its words, and an emoji or mdi: icon. */
+  text?: string;
+  icon?: string;
+  /** Button: what a tap does instead of the default (toggle, run a scene or script, press a button). */
+  action?: ActionConfig;
+  /** Choice: only these options, in this order. */
+  options?: string[];
   entity: string;
   /** What it changes; picked from the entity's kind when left out. */
   attribute?: string;

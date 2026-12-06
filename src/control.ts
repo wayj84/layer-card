@@ -52,9 +52,73 @@ export function controlTarget(c: ControlConfig, st: HassEntity | undefined, call
   if (domain === "input_number" || domain === "number")
     return { ...base, value: num(st.state, 0), min: c.min ?? num(a.min, 0), max: c.max ?? num(a.max, 100), step: c.step ?? num(a.step, 1),
       unit: (a.unit_of_measurement as string) ?? "", set: (v) => call(domain, "set_value", { entity_id: id, value: v }) };
+  if (domain === "sensor" || domain === "counter" || (domain === "input_text" && Number.isFinite(Number(st.state))))
+    return { ...base, value: num(st.state, 0), min: c.min ?? 0, max: c.max ?? (a.device_class === "battery" || a.unit_of_measurement === "%" ? 100 : 100),
+      step: c.step ?? 1, unit: (a.unit_of_measurement as string) ?? "", set: () => undefined };
+  if (attr && attr in a && Number.isFinite(Number(a[attr])))
+    return { ...base, value: num(a[attr], 0), min: c.min ?? 0, max: c.max ?? 100, step: c.step ?? 1, unit: "", set: () => undefined };
   // Anything else: on or off.
   return { ...base, value: on ? 1 : 0, min: 0, max: 1, step: 1, unit: "", set: (v) => (Boolean(v) !== on ? toggle() : undefined) };
 }
+
+/** The looks each control type offers; the first is the default. */
+export const CONTROL_STYLES: Record<ControlConfig["type"], [string, string][]> = {
+  slider: [["classic", "Classic"], ["pill", "Pill"], ["flat", "Flat"], ["neon", "Neon"], ["line", "Line"]],
+  knob: [["arc", "Arc"], ["ring", "Ring"], ["dial", "Dial"], ["segments", "Segments"], ["neon", "Neon"]],
+  toggle: [["switch", "Switch"], ["ios", "iOS"], ["square", "Square"], ["label", "Label"], ["checkbox", "Checkbox"], ["neon", "Neon"]],
+  button: [["round", "Round"], ["pill", "Pill"], ["square", "Square"], ["glass", "Glass"], ["neon", "Neon"], ["flat", "Flat"]],
+  stepper: [["pill", "Pill"], ["buttons", "Buttons"], ["minimal", "Minimal"]],
+  select: [["pill", "Pill"], ["tabs", "Tabs"], ["chips", "Chips"], ["dropdown", "Dropdown"]],
+  gauge: [["bar", "Bar"], ["ring", "Ring"], ["speedometer", "Speedometer"], ["battery", "Battery"]],
+};
+
+/** The options a choice control offers for an entity, which one is picked, and how to pick another. */
+export function controlChoices(
+  c: ControlConfig,
+  st: HassEntity | undefined,
+  call: (domain: string, service: string, data: Record<string, unknown>) => void,
+): { options: string[]; current: string; pick: (o: string) => void } | undefined {
+  if (!st) return undefined;
+  const id = st.entity_id;
+  const domain = id.split(".")[0];
+  const a = st.attributes ?? {};
+  const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : []);
+  let options: string[] = [];
+  let current = st.state;
+  let pick: (o: string) => void = () => undefined;
+  if (domain === "input_select" || domain === "select") {
+    options = list(a.options);
+    pick = (o) => call(domain, "select_option", { entity_id: id, option: o });
+  } else if (domain === "climate") {
+    options = list(a.hvac_modes);
+    pick = (o) => call("climate", "set_hvac_mode", { entity_id: id, hvac_mode: o });
+  } else if (domain === "fan") {
+    options = list(a.preset_modes);
+    current = String(a.preset_mode ?? "");
+    pick = (o) => call("fan", "set_preset_mode", { entity_id: id, preset_mode: o });
+  } else if (domain === "media_player") {
+    options = list(a.source_list);
+    current = String(a.source ?? "");
+    pick = (o) => call("media_player", "select_source", { entity_id: id, source: o });
+  } else if (domain === "light") {
+    options = list(a.effect_list);
+    current = String(a.effect ?? "");
+    pick = (o) => call("light", "turn_on", { entity_id: id, effect: o });
+  } else if (domain === "humidifier") {
+    options = list(a.available_modes);
+    current = String(a.mode ?? "");
+    pick = (o) => call("humidifier", "set_mode", { entity_id: id, mode: o });
+  } else if (domain === "water_heater") {
+    options = list(a.operation_list);
+    current = String(a.operation_mode ?? st.state);
+    pick = (o) => call("water_heater", "set_operation_mode", { entity_id: id, operation_mode: o });
+  }
+  if (c.options?.length) options = c.options.filter((o) => options.includes(o) || !options.length);
+  return { options, current, pick };
+}
+
+/** "heat_cool" → "Heat cool". */
+const nice = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ") : s);
 
 /**
  * A control drawn by the card: a slider, a knob (an arc) or a toggle. Dragging shows the new value at once
@@ -163,20 +227,7 @@ export class LayerCardControl extends LitElement {
     if (!d) return;
     e.preventDefault();
     e.stopPropagation();
-    const step = Math.max(t.step || 1, (t.max - t.min) / 50);
-    const from = this._drag ?? t.value;
-    const v = this._valueAt((from + Math.sign(d) * step - t.min) / (t.max - t.min || 1), t);
-    if (v === from) return;
-    this._drag = v;
-    this._send(v);
-    window.clearTimeout(this._wheelTimer);
-    this._wheelTimer = window.setTimeout(() => {
-      this._send(this._pending ?? v, true);
-      const shown = this._drag;
-      window.setTimeout(() => {
-        if (this._drag === shown && this._pointer === undefined) this._drag = undefined;
-      }, 1500);
-    }, 300);
+    this._nudge(Math.sign(d), this.config.type === "stepper" ? undefined : Math.max(t.step || 1, (t.max - t.min) / 50));
   };
 
   private _up = (e: PointerEvent): void => {
@@ -191,54 +242,192 @@ export class LayerCardControl extends LitElement {
     }, 1500);
   };
 
+  /** One step up or down (steppers, and the mouse wheel on sliders and knobs). */
+  private _nudge(dir: number, step?: number): void {
+    const t = this._target;
+    if (!t) return;
+    const st = step ?? (t.step || 1);
+    const from = this._drag ?? t.value;
+    const v = this._valueAt((from + dir * st - t.min) / (t.max - t.min || 1), t);
+    if (v === from) return;
+    this._drag = v;
+    this._send(v);
+    window.clearTimeout(this._wheelTimer);
+    this._wheelTimer = window.setTimeout(() => {
+      // Only the last value still waiting needs sending.
+      if (this._pending !== undefined) this._send(this._pending, true);
+      const shown = this._drag;
+      window.setTimeout(() => {
+        if (this._drag === shown && this._pointer === undefined) this._drag = undefined;
+      }, 1500);
+    }, 300);
+  }
+
+  /** Keeps a press on a button from also starting the layer's own tap actions (but not while editing, so the layer can be moved). */
+  private _stop = (e: Event): void => {
+    if (!this.editing) e.stopPropagation();
+  };
+
+  private _press = (e: Event): void => {
+    if (this.editing) return;
+    e.stopPropagation();
+    const c = this.config;
+    if (c.action) {
+      this.dispatchEvent(new CustomEvent("hass-action", { detail: { config: { entity: c.entity, tap_action: c.action }, action: "tap" }, bubbles: true, composed: true }));
+      return;
+    }
+    if (!c.entity) return;
+    const domain = c.entity.split(".")[0];
+    if (domain === "scene" || domain === "script") this._call(domain, "turn_on", { entity_id: c.entity });
+    else if (domain === "button" || domain === "input_button") this._call(domain, "press", { entity_id: c.entity });
+    else if (domain === "automation") this._call("automation", "trigger", { entity_id: c.entity });
+    else this._target?.toggle();
+  };
+
+  private _icon(icon: string | undefined) {
+    if (!icon) return nothing;
+    return icon.startsWith("mdi:") || icon.includes(":") && !/\s/.test(icon) && customElements.get("ha-icon")
+      ? html`<ha-icon class="ic" .icon=${icon}></ha-icon>`
+      : html`<span class="ic">${icon}</span>`;
+  }
+
   protected render() {
     const c = this.config;
     if (!c) return nothing;
-    const t = this._target;
-    if (!t) return html`<div class="msg">${c.entity ? `${c.entity} not found` : "Pick an entity"}</div>`;
-    const value = this._drag ?? t.value;
-    const f = t.max > t.min ? (value - t.min) / (t.max - t.min) : 0;
+    const st = this.hass?.states?.[c.entity];
     const fill = c.color ?? "var(--primary-color, #03a9f4)";
     const track = c.track ?? "rgba(127,127,127,0.35)";
     const thumb = c.thumb ?? "#fff";
+    const vars = `--fill:${fill};--track:${track};--thumb:${thumb}`;
+    const style = c.style ?? CONTROL_STYLES[c.type]?.[0]?.[0] ?? "";
+    if (c.type === "button") {
+      if (!st && !c.action) return html`<div class="msg">Pick an entity or an action</div>`;
+      const on = !!st && !["off", "closed", "idle", "paused", "standby", "unavailable", "unknown", "locked", "not_home"].includes(st.state) && !/^(scene|script|button|input_button)\./.test(c.entity);
+      const text = c.text ?? (st ? String(st.attributes?.friendly_name ?? c.entity) : "");
+      return html`<button class="hit btn s-${style} ${on ? "on" : ""}" style=${vars} @pointerdown=${this._stop} @click=${this._press}>
+        <span class="btn-in">${this._icon(c.icon)}${text ? html`<span class="tx">${text}</span>` : nothing}</span>
+      </button>`;
+    }
+    if (c.type === "select") {
+      const ch = controlChoices(c, st, this._call);
+      if (!ch) return html`<div class="msg">${c.entity ? `${c.entity} not found` : "Pick an entity"}</div>`;
+      if (!ch.options.length) return html`<div class="msg">${c.entity} has no options to pick from</div>`;
+      const pick = (o: string) => !this.editing && ch.pick(o);
+      if (style === "dropdown")
+        return html`<select class="hit dd" style=${vars} ?disabled=${this.editing} @pointerdown=${this._stop}
+          @change=${(e: Event) => pick((e.target as HTMLSelectElement).value)}>
+          ${ch.options.map((o) => html`<option value=${o} ?selected=${o === ch.current}>${nice(o)}</option>`)}
+        </select>`;
+      return html`<div class="hit seg s-${style}" style=${vars}>
+        ${ch.options.map((o) => html`<button class="opt ${o === ch.current ? "on" : ""}" @pointerdown=${this._stop} @click=${(e: Event) => { e.stopPropagation(); pick(o); }}>${nice(o)}</button>`)}
+      </div>`;
+    }
+    const t = this._target;
+    if (!t) return html`<div class="msg">${c.entity ? `${c.entity} not found` : "Pick an entity"}</div>`;
+    const value = this._drag ?? t.value;
+    const f = Math.max(0, Math.min(1, t.max > t.min ? (value - t.min) / (t.max - t.min) : 0));
     const label = `${Math.round(value * 10) / 10}${t.unit}`;
     const handlers = { down: this._down, move: this._move, up: this._up };
     if (c.type === "toggle") {
-      return html`<div class="hit toggle ${t.on ? "on" : ""}" @pointerdown=${handlers.down}
-          style="--fill:${fill};--track:${track};--thumb:${thumb}" role="switch" aria-checked=${t.on ? "true" : "false"}>
-        <div class="knobdot"></div>
+      return html`<div class="hit toggle s-${style} ${t.on ? "on" : ""}" @pointerdown=${handlers.down}
+          style=${vars} role="switch" aria-checked=${t.on ? "true" : "false"}>
+        ${style === "label" ? html`<span class="tl">${t.on ? "ON" : "OFF"}</span>` : nothing}
+        ${style === "checkbox" ? html`<div class="box">${t.on ? "✓" : ""}</div>` : html`<div class="knobdot"></div>`}
       </div>`;
     }
-    if (c.type === "knob") {
-      const start = num(c.start_angle, 225);
-      const sweep = num(c.sweep, 270);
-      const w = Math.max(2, num(c.thickness, 10));
-      const R = 50 - w / 2 - 1;
-      const pt = (deg: number) => {
-        const r = ((deg - 90) * Math.PI) / 180;
-        return [50 + R * Math.cos(r), 50 + R * Math.sin(r)];
+    if (c.type === "stepper") {
+      const step = (d: number) => (e: Event) => {
+        e.stopPropagation();
+        if (!this.editing) this._nudge(d);
       };
-      const arc = (from: number, to: number) => {
-        const [x1, y1] = pt(from);
-        const [x2, y2] = pt(to);
-        const large = to - from > 180 ? 1 : 0;
-        return `M ${x1} ${y1} A ${R} ${R} 0 ${large} 1 ${x2} ${y2}`;
-      };
-      const end = start + sweep * Math.max(0, Math.min(1, f));
-      const [hx, hy] = pt(end);
-      return html`<svg class="hit" viewBox="0 0 100 100" @pointerdown=${handlers.down} @pointermove=${handlers.move} @pointerup=${handlers.up} @pointercancel=${handlers.up} @lostpointercapture=${handlers.up} @wheel=${this._wheel}>
-        ${svg`<path d=${arc(start, start + sweep - 0.01)} fill="none" stroke=${track} stroke-width=${w} stroke-linecap="round" />
-          ${f > 0.001 ? svg`<path d=${arc(start, end)} fill="none" stroke=${fill} stroke-width=${w} stroke-linecap="round" />` : nothing}
-          <circle cx=${hx} cy=${hy} r=${w * 0.62} fill=${thumb} stroke="rgba(0,0,0,0.25)" stroke-width="0.6" />
-          ${c.label !== false ? svg`<text x="50" y="50" text-anchor="middle" dominant-baseline="central" class="val">${label}</text>` : nothing}`}
-      </svg>`;
+      const [minus, plus] = style === "minimal" ? ["‹", "›"] : ["−", "+"];
+      return html`<div class="hit stepper s-${style}" style=${vars} @pointerdown=${this._stop} @wheel=${this._wheel}>
+        <button class="sb" @click=${step(-1)} aria-label="Down">${minus}</button>
+        <span class="sv">${label}</span>
+        <button class="sb" @click=${step(1)} aria-label="Up">${plus}</button>
+      </div>`;
     }
-    const thick = Math.max(2, num(c.thickness, 8));
-    const pct = `${Math.max(0, Math.min(1, f)) * 100}%`;
-    return html`<div class="hit slider ${c.vertical ? "v" : "h"}" style="--fill:${fill};--track:${track};--thumb:${thumb};--t:${thick}px;--k:${thick > 14 ? 0.75 : 2.2};--f:${pct}"
+    if (c.type === "gauge") return this._gauge(style, f, label, vars, fill, track);
+    if (c.type === "knob") return this._knob(style, f, label, fill, track, thumb, handlers);
+    const thick = Math.max(2, num(c.thickness, style === "pill" ? 40 : style === "line" ? 2 : 8));
+    const pct = `${f * 100}%`;
+    return html`<div class="hit slider s-${style} ${c.vertical ? "v" : "h"}" style="${vars};--t:${thick}px;--k:${thick > 14 ? 0.75 : style === "line" ? 6 : 2.2};--f:${pct}"
         @pointerdown=${handlers.down} @pointermove=${handlers.move} @pointerup=${handlers.up} @pointercancel=${handlers.up} @lostpointercapture=${handlers.up} @wheel=${this._wheel}>
       <div class="track"><div class="bar"></div></div>
-      <div class="thumb">${c.label ? html`<span class="tip">${label}</span>` : nothing}</div>
+      ${style === "flat" || style === "pill" ? nothing : html`<div class="thumb">${c.label || style === "line" ? html`<span class="tip">${label}</span>` : nothing}</div>`}
+      ${style === "pill" || style === "flat" ? (c.label ? html`<span class="inlabel">${label}</span>` : nothing) : nothing}
+    </div>`;
+  }
+
+  private _arc(R: number, from: number, to: number): string {
+    const pt = (deg: number) => {
+      const r = ((deg - 90) * Math.PI) / 180;
+      return [50 + R * Math.cos(r), 50 + R * Math.sin(r)];
+    };
+    const [x1, y1] = pt(from);
+    const [x2, y2] = pt(to);
+    const large = to - from > 180 ? 1 : 0;
+    return `M ${x1} ${y1} A ${R} ${R} 0 ${large} 1 ${x2} ${y2}`;
+  }
+
+  private _knob(style: string, f: number, label: string, fill: string, track: string, thumb: string, h: { down: (e: PointerEvent) => void; move: (e: PointerEvent) => void; up: (e: PointerEvent) => void }) {
+    const c = this.config;
+    const ring = style === "ring";
+    const start = ring ? 0 : num(c.start_angle, 225);
+    const sweep = ring ? 359.9 : num(c.sweep, 270);
+    const w = Math.max(2, num(c.thickness, ring ? 6 : 10));
+    const R = 50 - w / 2 - (style === "neon" ? 4 : 1);
+    const end = start + sweep * f;
+    const r = ((end - 90) * Math.PI) / 180;
+    const [hx, hy] = [50 + R * Math.cos(r), 50 + R * Math.sin(r)];
+    const dash = style === "segments" ? "3 2.2" : "";
+    const cap = style === "segments" ? "butt" : "round";
+    let body;
+    if (style === "dial") {
+      const ticks = Array.from({ length: 11 }, (_, k) => {
+        const a = ((start + (sweep * k) / 10 - 90) * Math.PI) / 180;
+        return svg`<line x1=${50 + 44 * Math.cos(a)} y1=${50 + 44 * Math.sin(a)} x2=${50 + 38 * Math.cos(a)} y2=${50 + 38 * Math.sin(a)} stroke=${k / 10 <= f ? fill : track} stroke-width="2" stroke-linecap="round" />`;
+      });
+      body = svg`<circle cx="50" cy="50" r="34" fill=${thumb} stroke="rgba(0,0,0,0.15)" stroke-width="1" />
+        ${ticks}
+        <line x1="50" y1="50" x2=${50 + 26 * Math.cos(r)} y2=${50 + 26 * Math.sin(r)} stroke=${fill} stroke-width="4" stroke-linecap="round" />
+        <circle cx="50" cy="50" r="4" fill=${fill} />
+        ${c.label !== false ? svg`<text x="50" y="92" text-anchor="middle" class="val small">${label}</text>` : nothing}`;
+    } else {
+      body = svg`<path d=${this._arc(R, start, start + sweep - 0.01)} fill="none" stroke=${track} stroke-width=${w} stroke-linecap=${cap} stroke-dasharray=${dash} />
+        ${f > 0.001 ? svg`<path class=${style === "neon" ? "glow" : ""} d=${this._arc(R, start, end)} fill="none" stroke=${fill} stroke-width=${w} stroke-linecap=${cap} stroke-dasharray=${dash} />` : nothing}
+        ${ring || style === "segments" ? nothing : svg`<circle cx=${hx} cy=${hy} r=${w * 0.62} fill=${thumb} stroke="rgba(0,0,0,0.25)" stroke-width="0.6" />`}
+        ${c.label !== false ? svg`<text x="50" y="50" text-anchor="middle" dominant-baseline="central" class="val ${ring ? "big" : ""}">${label}</text>` : nothing}`;
+    }
+    return html`<svg class="hit" viewBox="0 0 100 100" style="--fill:${fill}" @pointerdown=${h.down} @pointermove=${h.move} @pointerup=${h.up} @pointercancel=${h.up} @lostpointercapture=${h.up} @wheel=${this._wheel}>${body}</svg>`;
+  }
+
+  private _gauge(style: string, f: number, label: string, vars: string, fill: string, track: string) {
+    const c = this.config;
+    if (style === "ring" || style === "speedometer") {
+      const semi = style === "speedometer";
+      const start = semi ? 270 : 0;
+      const sweep = semi ? 180 : 359.9;
+      const w = Math.max(2, num(c.thickness, semi ? 12 : 8));
+      const R = 50 - w / 2 - 1;
+      const end = start + sweep * f;
+      const r = ((end - 90) * Math.PI) / 180;
+      return html`<svg class="hit ro" viewBox=${semi ? "0 0 100 66" : "0 0 100 100"}>
+        ${svg`<path d=${this._arc(R, start, start + sweep - 0.01)} fill="none" stroke=${track} stroke-width=${w} stroke-linecap=${semi ? "butt" : "round"} />
+          ${f > 0.001 ? svg`<path d=${this._arc(R, start, end)} fill="none" stroke=${fill} stroke-width=${w} stroke-linecap=${semi ? "butt" : "round"} />` : nothing}
+          ${semi ? svg`<line x1="50" y1="50" x2=${50 + (R - w) * Math.cos(r)} y2=${50 + (R - w) * Math.sin(r)} stroke="currentColor" stroke-width="2.5" stroke-linecap="round" /><circle cx="50" cy="50" r="3.5" fill="currentColor" />` : nothing}
+          ${c.label !== false ? svg`<text x="50" y=${semi ? 61 : 50} text-anchor="middle" dominant-baseline="central" class="val ${semi ? "small" : "big"}">${label}</text>` : nothing}`}
+      </svg>`;
+    }
+    if (style === "battery") {
+      const col = c.color ? fill : f < 0.2 ? "#e53935" : f < 0.5 ? "#fb8c00" : "#43a047";
+      return html`<div class="hit ro battery" style=${vars}>
+        <div class="cell"><div class="level" style="width:${f * 100}%;background:${col}"></div>${c.label !== false ? html`<span class="inlabel">${label}</span>` : nothing}</div>
+        <div class="nub"></div>
+      </div>`;
+    }
+    return html`<div class="hit ro slider s-flat ${c.vertical ? "v" : "h"}" style="${vars};--t:100%;--f:${f * 100}%">
+      <div class="track"><div class="bar"></div></div>${c.label !== false ? html`<span class="inlabel">${label}</span>` : nothing}
     </div>`;
   }
 
@@ -250,6 +439,7 @@ export class LayerCardControl extends LitElement {
       touch-action: none;
       user-select: none;
       color: inherit;
+      container-type: size;
     }
     .hit {
       position: absolute;
@@ -257,6 +447,11 @@ export class LayerCardControl extends LitElement {
       width: 100%;
       height: 100%;
       cursor: pointer;
+      box-sizing: border-box;
+    }
+    .ro {
+      cursor: default;
+      pointer-events: none;
     }
     .msg {
       position: absolute;
@@ -264,6 +459,7 @@ export class LayerCardControl extends LitElement {
       display: flex;
       align-items: center;
       justify-content: center;
+      text-align: center;
       font-size: 12px;
       opacity: 0.7;
     }
@@ -272,6 +468,16 @@ export class LayerCardControl extends LitElement {
       font-weight: 600;
       fill: currentColor;
     }
+    .val.big {
+      font-size: 22px;
+    }
+    .val.small {
+      font-size: 11px;
+    }
+    .glow {
+      filter: drop-shadow(0 0 3px var(--fill)) drop-shadow(0 0 6px var(--fill));
+    }
+    /* sliders */
     .slider .track {
       position: absolute;
       background: var(--track);
@@ -308,7 +514,7 @@ export class LayerCardControl extends LitElement {
     }
     .thumb {
       position: absolute;
-      /* Thin tracks get a bigger round handle; thick ones (pill sliders) a handle inside the track. */
+      /* Thin tracks get a bigger round handle; thick ones a handle inside the track. */
       width: calc(var(--t) * var(--k, 2.2));
       height: calc(var(--t) * var(--k, 2.2));
       border-radius: 50%;
@@ -324,6 +530,59 @@ export class LayerCardControl extends LitElement {
       left: 50%;
       top: calc(100% - var(--f));
     }
+    .slider.s-pill.h .track {
+      top: 0;
+      height: 100%;
+      border-radius: min(999px, 50cqh);
+    }
+    .slider.s-pill.v .track {
+      left: 0;
+      width: 100%;
+      border-radius: min(999px, 50cqw);
+    }
+    .slider.s-pill .bar {
+      border-radius: inherit;
+    }
+    .slider.s-pill.h .bar {
+      min-width: 100cqh;
+    }
+    .slider.s-pill.v .bar {
+      min-height: 100cqw;
+    }
+    .slider.s-flat .track {
+      border-radius: 0;
+    }
+    .slider.s-flat.h .track {
+      top: 0;
+      height: 100%;
+    }
+    .slider.s-flat.v .track {
+      left: 0;
+      width: 100%;
+    }
+    .slider.s-neon .bar {
+      box-shadow: 0 0 6px var(--fill), 0 0 14px var(--fill);
+    }
+    .slider.s-neon .track {
+      overflow: visible;
+    }
+    .slider.s-neon .thumb {
+      box-shadow: 0 0 8px var(--fill);
+    }
+    .slider.s-line .thumb {
+      width: 12px;
+      height: 12px;
+    }
+    .inlabel {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 600;
+      font-size: clamp(10px, 40cqh, 22px);
+      pointer-events: none;
+    }
     .tip {
       position: absolute;
       bottom: 120%;
@@ -336,10 +595,11 @@ export class LayerCardControl extends LitElement {
       background: rgba(0, 0, 0, 0.6);
       color: #fff;
     }
+    /* toggles */
     .toggle {
       border-radius: 999px;
       background: var(--track);
-      transition: background 0.2s;
+      transition: background 0.2s, box-shadow 0.2s;
     }
     .toggle.on {
       background: var(--fill);
@@ -358,6 +618,259 @@ export class LayerCardControl extends LitElement {
     .toggle.on .knobdot {
       left: 96%;
       translate: -100% 0;
+    }
+    .toggle.s-ios .knobdot {
+      top: 4%;
+      bottom: 4%;
+      left: 2%;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    }
+    .toggle.s-ios.on .knobdot {
+      left: 98%;
+    }
+    .toggle.s-ios.on {
+      background: var(--fill, #34c759);
+    }
+    .toggle.s-square,
+    .toggle.s-square .knobdot {
+      border-radius: 6px;
+    }
+    .toggle.s-neon.on {
+      box-shadow: 0 0 8px var(--fill), 0 0 18px var(--fill);
+    }
+    .tl {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      display: flex;
+      align-items: center;
+      font-weight: 700;
+      font-size: clamp(8px, 38cqh, 18px);
+      color: #fff;
+      right: 12%;
+    }
+    .toggle.on .tl {
+      right: auto;
+      left: 12%;
+    }
+    .toggle.s-checkbox {
+      background: none;
+      border-radius: 0;
+    }
+    .box {
+      position: absolute;
+      height: min(100cqh, 100cqw);
+      aspect-ratio: 1;
+      left: 50%;
+      top: 50%;
+      translate: -50% -50%;
+      box-sizing: border-box;
+      border: 2px solid var(--track);
+      border-radius: 18%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: min(70cqh, 70cqw);
+      font-weight: 700;
+      color: #fff;
+      transition: background 0.2s;
+    }
+    .toggle.on .box {
+      background: var(--fill);
+      border-color: var(--fill);
+    }
+    /* buttons */
+    .btn {
+      font: inherit;
+      color: inherit;
+      border: none;
+      padding: 0;
+      background: var(--track);
+      border-radius: 14px;
+      transition: background 0.2s, box-shadow 0.2s, transform 0.1s;
+    }
+    .btn:active {
+      transform: scale(0.95);
+    }
+    .btn.on {
+      background: var(--fill);
+    }
+    .btn-in {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4em;
+      width: 100%;
+      height: 100%;
+      font-size: clamp(10px, 30cqh, 24px);
+      font-weight: 600;
+    }
+    .btn .ic {
+      font-size: 1.3em;
+      --mdc-icon-size: 1.3em;
+      line-height: 1;
+    }
+    .btn.s-round {
+      width: min(100cqw, 100cqh);
+      height: min(100cqw, 100cqh);
+      left: 50%;
+      top: 50%;
+      translate: -50% -50%;
+      border-radius: 50%;
+    }
+    .btn.s-pill {
+      border-radius: 999px;
+    }
+    .btn.s-square {
+      border-radius: 6px;
+    }
+    .btn.s-glass {
+      background: rgba(255, 255, 255, 0.15);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+    .btn.s-glass.on {
+      background: color-mix(in srgb, var(--fill) 55%, transparent);
+    }
+    .btn.s-neon {
+      background: transparent;
+      border: 2px solid var(--fill);
+      color: var(--fill);
+    }
+    .btn.s-neon.on {
+      box-shadow: 0 0 8px var(--fill), 0 0 18px var(--fill), inset 0 0 8px var(--fill);
+    }
+    .btn.s-flat {
+      background: transparent;
+    }
+    .btn.s-flat.on {
+      color: var(--fill);
+    }
+    /* steppers */
+    .stepper {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: default;
+    }
+    .sb {
+      font: inherit;
+      color: inherit;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      height: 100%;
+      aspect-ratio: 1;
+      font-size: clamp(12px, 50cqh, 32px);
+      font-weight: 600;
+      line-height: 1;
+      padding: 0;
+    }
+    .sv {
+      flex: 1;
+      text-align: center;
+      font-weight: 600;
+      font-size: clamp(10px, 40cqh, 26px);
+      white-space: nowrap;
+    }
+    .stepper.s-pill {
+      background: var(--track);
+      border-radius: 999px;
+    }
+    .stepper.s-pill .sb:active,
+    .stepper.s-buttons .sb:active {
+      background: var(--fill);
+    }
+    .stepper.s-pill .sb {
+      border-radius: 999px;
+    }
+    .stepper.s-buttons .sb {
+      background: var(--track);
+      border-radius: 50%;
+    }
+    /* choices */
+    .seg {
+      display: flex;
+      align-items: stretch;
+      cursor: default;
+    }
+    .opt {
+      flex: 1;
+      font: inherit;
+      color: inherit;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      font-size: clamp(9px, 32cqh, 16px);
+      font-weight: 500;
+      padding: 0 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: background 0.2s, color 0.2s;
+    }
+    .seg.s-pill {
+      background: var(--track);
+      border-radius: 999px;
+      padding: 3px;
+    }
+    .seg.s-pill .opt {
+      border-radius: 999px;
+    }
+    .seg.s-pill .opt.on,
+    .seg.s-chips .opt.on {
+      background: var(--fill);
+      color: #fff;
+    }
+    .seg.s-tabs .opt {
+      border-bottom: 2px solid var(--track);
+    }
+    .seg.s-tabs .opt.on {
+      border-bottom: 3px solid var(--fill);
+      font-weight: 700;
+    }
+    .seg.s-chips {
+      gap: 6px;
+    }
+    .seg.s-chips .opt {
+      background: var(--track);
+      border-radius: 999px;
+    }
+    .dd {
+      font: inherit;
+      color: inherit;
+      background: var(--track);
+      border: none;
+      border-radius: 8px;
+      padding: 0 8px;
+      font-size: clamp(10px, 40cqh, 18px);
+    }
+    /* battery */
+    .battery {
+      display: flex;
+      align-items: center;
+      padding: 4%;
+    }
+    .cell {
+      position: relative;
+      flex: 1;
+      height: 100%;
+      border: 2px solid currentColor;
+      border-radius: 6px;
+      padding: 3px;
+      box-sizing: border-box;
+      overflow: hidden;
+    }
+    .level {
+      height: 100%;
+      border-radius: 3px;
+    }
+    .nub {
+      width: 5%;
+      height: 35%;
+      background: currentColor;
+      border-radius: 0 3px 3px 0;
     }
   `;
 }

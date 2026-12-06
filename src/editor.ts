@@ -12,7 +12,7 @@ import { cameraOf } from "./camera";
 import { isBinding, type Binding, type BindableKey } from "./bind";
 import type { ActionConfig, AdjustConfig, Condition, Hass, LayerCardConfig, LayerConfig, LayerSettings, ControlConfig, Override, VideoConfig } from "./types";
 import { videoKind } from "./video";
-import { controlTarget } from "./control";
+import { CONTROL_STYLES, controlChoices, controlTarget } from "./control";
 import { assetFile, designConfig, designFileName, exportDesign, parseDesign, renameIds, suggestEntities, type DesignFile } from "./design";
 import { BUILTIN_TEMPLATES, mergeTemplates, remoteTemplates } from "./templates";
 import { BLENDABLE, BLEND_MODES, OUTER_FX, EFFECTS, layerEffects, newEffect, overlayGradient, param, type Effect, type EffectType, type ParamDef } from "./effects";
@@ -1268,6 +1268,10 @@ export class LayerCardEditor extends LitElement {
       <button title="A slider drawn by the card that changes an entity: brightness, volume, position…" @click=${() => { close(); this._addSpecial("control", undefined, "slider"); }}>🎚 Slider</button>
       <button title="A round knob (arc) that changes an entity" @click=${() => { close(); this._addSpecial("control", undefined, "knob"); }}>◔ Knob</button>
       <button title="An on/off switch drawn by the card" @click=${() => { close(); this._addSpecial("control", undefined, "toggle"); }}>⏻ Toggle</button>
+      <button title="A button that toggles, runs a scene or script, or does any action" @click=${() => { close(); this._addSpecial("control", undefined, "button"); }}>🔘 Button</button>
+      <button title="− value + for thermostats, volume and numbers" @click=${() => { close(); this._addSpecial("control", undefined, "stepper"); }}>± Stepper</button>
+      <button title="Pick one option: modes, presets, sources, input selects" @click=${() => { close(); this._addSpecial("control", undefined, "select"); }}>☰ Choice</button>
+      <button title="Shows a value: temperature, battery, power…" @click=${() => { close(); this._addSpecial("control", undefined, "gauge"); }}>◕ Gauge</button>
       <button @click=${() => { close(); this._addSpecial("text"); }}>T Text</button>
       ${(Object.keys(SHAPES) as ShapeConfig["type"][]).map((t) => html`<button @click=${() => { close(); this._addShape(t); }}>◆ ${SHAPES[t]}</button>`)}
       <button @click=${() => { close(); this._addShape("rectangle", true); }}>◆ Gradient</button>
@@ -1285,15 +1289,18 @@ export class LayerCardEditor extends LitElement {
     else if (kind === "folder") layer = { name: `Folder ${ls.filter((l) => l.folder).length + 1}`, id: newId("folder"), folder: {} };
     else if (kind === "picture") layer = { name: "Picture", picture: { url: "", fit: "contain" }, x: 30, y: 25, width: 40, height: 50 };
     else if (kind === "control") {
-      const ent = this._entityIds().find((id) => id.startsWith("light.")) ?? this._entityIds().find((id) => /^(fan|cover|media_player|input_number|switch)\./.test(id)) ?? "";
       const t = control ?? "slider";
-      layer = {
-        name: t === "knob" ? "Knob" : t === "toggle" ? "Toggle" : "Slider",
-        control: { type: t, entity: ent },
-        x: 30, y: 40,
-        width: t === "knob" ? 18 : t === "toggle" ? 10 : 40,
-        height: t === "knob" ? "30%" : t === "toggle" ? "9%" : "8%",
-      };
+      const ids = this._entityIds();
+      const first = (re: RegExp) => ids.find((id) => re.test(id));
+      const ent =
+        t === "gauge" ? first(/^sensor\./) ?? ""
+        : t === "select" ? first(/^(input_select|select)\./) ?? first(/^(climate|media_player)\./) ?? ""
+        : t === "stepper" ? first(/^(climate|input_number|number|media_player)\./) ?? first(/^light\./) ?? ""
+        : t === "button" ? first(/^(scene|script|light|switch)\./) ?? ""
+        : first(/^light\./) ?? first(/^(fan|cover|media_player|input_number|switch)\./) ?? "";
+      const size: Record<string, [number, string]> = { knob: [18, "30%"], toggle: [10, "9%"], button: [16, "14%"], stepper: [24, "10%"], select: [44, "10%"], gauge: [30, "10%"], slider: [40, "8%"] };
+      const names: Record<string, string> = { knob: "Knob", toggle: "Toggle", button: "Button", stepper: "Stepper", select: "Choice", gauge: "Gauge", slider: "Slider" };
+      layer = { name: names[t], control: { type: t, entity: ent }, x: 30, y: 40, width: size[t][0], height: size[t][1] };
     } else if (kind === "video") layer = { name: "Video", video: { source: "url", url: "", fit: "cover" }, x: 25, y: 20, width: 50, height: 50 };
     else if (kind === "lighton")
       layer = { name: "Light on", picture: { url: "", fit: "cover", fade_with: this._entityIds().find((id) => id.startsWith("light.")) ?? "" }, x: 0, y: 0, width: 100, height: 100, interactive: false };
@@ -1644,33 +1651,92 @@ export class LayerCardEditor extends LitElement {
     };
     const st = this._hass?.states?.[c.entity];
     const t = controlTarget(c, st, () => undefined);
-    const ok = /^(light|fan|cover|media_player|climate|water_heater|input_number|number|switch|input_boolean|lock|automation|script|siren|humidifier)\./;
+    const ty = c.type;
+    const ok =
+      ty === "button" ? /^(light|switch|fan|cover|media_player|input_boolean|lock|automation|script|scene|button|input_button|siren|humidifier|climate|vacuum)\./
+      : ty === "select" ? /^(input_select|select|climate|fan|media_player|light|humidifier|water_heater)\./
+      : ty === "gauge" ? /^(sensor|counter|input_number|number|light|fan|cover|media_player|climate|water_heater)\./
+      : /^(light|fan|cover|media_player|climate|water_heater|input_number|number|switch|input_boolean|lock|automation|script|siren|humidifier)\./;
+    const styles = CONTROL_STYLES[ty] ?? [];
+    const valued = ty === "slider" || ty === "knob" || ty === "stepper" || ty === "gauge";
+    const ch = ty === "select" ? controlChoices(c, st, () => undefined) : undefined;
+    const a = c.action;
+    const setAction = (patch: Partial<ActionConfig> | undefined) => {
+      if (!patch) return set({ action: undefined });
+      const next: Record<string, unknown> = { ...(a ?? {}), ...patch };
+      for (const k of Object.keys(next)) if (next[k] === undefined || next[k] === "") delete next[k];
+      set({ action: next as unknown as ActionConfig });
+    };
     return html`<div class="section">
-      <label>Kind <select @change=${(e: Event) => set({ type: (e.target as HTMLSelectElement).value as ControlConfig["type"] })}>
-        ${[["slider", "Slider"], ["knob", "Knob (arc)"], ["toggle", "Toggle"]].map(([k, n]) => html`<option value=${k} ?selected=${c.type === k}>${n}</option>`)}
-      </select></label>
-      <label>Entity <input type="text" list="lc-ctl-ents" .value=${c.entity ?? ""} placeholder="light.lounge"
+      <div class="grid2">
+        <label>Kind <select @change=${(e: Event) => set({ type: (e.target as HTMLSelectElement).value as ControlConfig["type"], style: undefined })}>
+          ${[["slider", "Slider"], ["knob", "Knob (arc)"], ["toggle", "Toggle"], ["button", "Button"], ["stepper", "Stepper (− +)"], ["select", "Choice"], ["gauge", "Gauge (shows a value)"]].map(
+            ([k, n]) => html`<option value=${k} ?selected=${ty === k}>${n}</option>`,
+          )}
+        </select></label>
+        <label>Style <select @change=${(e: Event) => {
+          const v = (e.target as HTMLSelectElement).value;
+          set({ style: v === styles[0]?.[0] ? undefined : v });
+        }}>
+          ${styles.map(([k, n]) => html`<option value=${k} ?selected=${(c.style ?? styles[0]?.[0]) === k}>${n}</option>`)}
+        </select></label>
+      </div>
+      <label>Entity${ty === "button" ? html` <span class="muted">(optional with an action)</span>` : nothing}
+        <input type="text" list="lc-ctl-ents" .value=${c.entity ?? ""} placeholder=${ty === "gauge" ? "sensor.lounge_temperature" : ty === "select" ? "input_select.mode" : "light.lounge"}
         @change=${(e: Event) => set({ entity: (e.target as HTMLInputElement).value.trim() })} /></label>
       <datalist id="lc-ctl-ents">${this._entityIds().filter((id) => ok.test(id)).map((id) => html`<option value=${id}>${(this._hass?.states?.[id]?.attributes?.friendly_name as string) ?? ""}</option>`)}</datalist>
-      ${t && c.type !== "toggle"
-        ? html`<div class="muted">Changes ${{ light: "brightness", fan: "speed", cover: "position", media_player: "volume", climate: "target temperature", water_heater: "temperature", input_number: "the number", number: "the number" }[c.entity.split(".")[0]] ?? "on and off"} · now ${Math.round(t.value * 10) / 10}${t.unit} (${t.min} to ${t.max})</div>`
+      ${t && valued
+        ? html`<div class="muted">${ty === "gauge" ? "Shows" : "Changes"} ${{ light: "brightness", fan: "speed", cover: "position", media_player: "volume", climate: "target temperature", water_heater: "temperature", input_number: "the number", number: "the number", sensor: "the reading", counter: "the count" }[c.entity.split(".")[0]] ?? "on and off"} · now ${Math.round(t.value * 10) / 10}${t.unit} (${t.min} to ${t.max})</div>`
         : nothing}
-      ${c.type === "slider"
+      ${ty === "button"
+        ? html`<div class="grid2">
+            <label>Text <input type="text" .value=${c.text ?? ""} placeholder=${st ? String(st.attributes?.friendly_name ?? "") : "Goodnight"}
+              @change=${(e: Event) => set({ text: (e.target as HTMLInputElement).value })} /></label>
+            <label>Icon <input type="text" .value=${c.icon ?? ""} placeholder="💡 or mdi:lightbulb"
+              @change=${(e: Event) => set({ icon: (e.target as HTMLInputElement).value.trim() })} /></label>
+          </div>
+          <label>When tapped <select @change=${(e: Event) => {
+            const v = (e.target as HTMLSelectElement).value;
+            setAction(v === "default" ? undefined : { action: v as ActionConfig["action"] });
+          }}>
+            ${[["default", "Default: toggle, run the scene or script, or press"], ["toggle", "Toggle"], ["more-info", "Show more info"], ["navigate", "Go to a view"], ["url", "Open a web address"], ["perform-action", "Run an action or script"], ["assist", "Open Assist"]].map(
+              ([v, n]) => html`<option value=${v} ?selected=${(a?.action ?? "default") === v}>${n}</option>`,
+            )}
+          </select></label>
+          ${a?.action === "navigate" ? html`<label>View path <input type="text" placeholder="/lovelace/lights" .value=${a.navigation_path ?? ""} @change=${(e: Event) => setAction({ navigation_path: (e.target as HTMLInputElement).value.trim() })} /></label>` : nothing}
+          ${a?.action === "url" ? html`<label>Web address <input type="text" placeholder="https://…" .value=${a.url_path ?? ""} @change=${(e: Event) => setAction({ url_path: (e.target as HTMLInputElement).value.trim() })} /></label>` : nothing}
+          ${a?.action === "perform-action"
+            ? html`<label>Action <input type="text" placeholder="script.goodnight or light.turn_on" .value=${String(a.perform_action ?? "")} @change=${(e: Event) => setAction({ perform_action: (e.target as HTMLInputElement).value.trim() })} /></label>
+                <div class="muted">Data (YAML), optional</div>
+                ${this._yaml(a.data ?? {}, (v) => setAction({ data: v && typeof v === "object" && Object.keys(v as object).length ? (v as Record<string, unknown>) : undefined }))}`
+            : nothing}`
+        : nothing}
+      ${ty === "select" && ch
+        ? html`<div class="muted">Options: ${ch.options.length ? ch.options.join(", ") : "none (this kind of entity has nothing to pick)"}</div>
+            <label>Only show <input type="text" .value=${(c.options ?? []).join(", ")} placeholder="all of them, or a list like heat, cool, off"
+              @change=${(e: Event) => {
+                const v = (e.target as HTMLInputElement).value.split(",").map((x) => x.trim()).filter(Boolean);
+                set({ options: v.length ? v : undefined });
+              }} /></label>`
+        : nothing}
+      ${ty === "slider" || (ty === "gauge" && (c.style ?? "bar") === "bar")
         ? html`<label class="check"><input type="checkbox" .checked=${!!c.vertical} @change=${(e: Event) => set({ vertical: (e.target as HTMLInputElement).checked || undefined })} /> Up and down</label>`
         : nothing}
-      ${c.type === "knob"
+      ${ty === "knob" && !["ring", "dial"].includes(c.style ?? "")
         ? html`${this._range("Arc starts at", Number(c.start_angle ?? 225), 0, 360, 1, "°", (n) => set({ start_angle: n === 225 ? undefined : n }))}
             ${this._range("Arc length", Number(c.sweep ?? 270), 30, 360, 1, "°", (n) => set({ sweep: n === 270 ? undefined : n }))}`
         : nothing}
-      ${c.type !== "toggle" ? this._range("Thickness", Number(c.thickness ?? (c.type === "knob" ? 10 : 8)), 2, 40, 1, "px", (n) => set({ thickness: n })) : nothing}
-      ${c.type !== "toggle"
-        ? html`<label class="check"><input type="checkbox" .checked=${c.type === "knob" ? c.label !== false : !!c.label}
-            @change=${(e: Event) => set({ label: c.type === "knob" ? ((e.target as HTMLInputElement).checked ? undefined : false) : (e.target as HTMLInputElement).checked || undefined })} /> Show the value</label>`
+      ${ty === "slider" || ty === "knob" || (ty === "gauge" && ["ring", "speedometer"].includes(c.style ?? ""))
+        ? this._range("Thickness", Number(c.thickness ?? (ty === "knob" ? 10 : c.style === "pill" ? 40 : 8)), 2, 60, 1, "px", (n) => set({ thickness: n }))
         : nothing}
-      ${this._colorField(c.type === "toggle" ? "On colour" : "Fill colour", c.color, (v) => set({ color: v }))}
-      ${this._colorField(c.type === "toggle" ? "Off colour" : "Track colour", c.track, (v) => set({ track: v }))}
-      ${this._colorField("Handle colour", c.thumb, (v) => set({ thumb: v }))}
-      ${st && /^(input_number|number|climate|water_heater)\./.test(c.entity)
+      ${ty === "slider" || ty === "knob" || ty === "gauge"
+        ? html`<label class="check"><input type="checkbox" .checked=${ty === "slider" ? !!c.label : c.label !== false}
+            @change=${(e: Event) => set({ label: ty === "slider" ? (e.target as HTMLInputElement).checked || undefined : (e.target as HTMLInputElement).checked ? undefined : false })} /> Show the value</label>`
+        : nothing}
+      ${this._colorField(ty === "toggle" || ty === "button" ? "On colour" : ty === "select" ? "Picked colour" : "Fill colour", c.color, (v) => set({ color: v }))}
+      ${this._colorField(ty === "toggle" || ty === "button" ? "Off colour" : ty === "select" || ty === "stepper" ? "Background" : "Track colour", c.track, (v) => set({ track: v }))}
+      ${ty === "slider" || ty === "knob" || ty === "toggle" ? this._colorField(ty === "knob" && c.style === "dial" ? "Face colour" : "Handle colour", c.thumb, (v) => set({ thumb: v })) : nothing}
+      ${valued && st && (ty === "gauge" || /^(input_number|number|climate|water_heater)\./.test(c.entity))
         ? html`<div class="grid2">
             <label>Lowest <input type="number" .value=${c.min === undefined ? "" : String(c.min)} placeholder=${String(t?.min ?? "")}
               @change=${(e: Event) => set({ min: (e.target as HTMLInputElement).value === "" ? undefined : Number((e.target as HTMLInputElement).value) })} /></label>
@@ -1678,7 +1744,11 @@ export class LayerCardEditor extends LitElement {
               @change=${(e: Event) => set({ max: (e.target as HTMLInputElement).value === "" ? undefined : Number((e.target as HTMLInputElement).value) })} /></label>
           </div>`
         : nothing}
-      <div class="muted">Drawn by the card, so it matches your design: give it effects, rotate it, or clip a picture to it. Wrap it round a lamp in a photo for a brightness ring. It works on the dashboard; while editing, dragging moves the layer.</div>
+      ${ty === "stepper"
+        ? html`<label>Step <input type="number" .value=${c.step === undefined ? "" : String(c.step)} placeholder=${String(t?.step ?? 1)}
+            @change=${(e: Event) => set({ step: (e.target as HTMLInputElement).value === "" ? undefined : Number((e.target as HTMLInputElement).value) })} /></label>`
+        : nothing}
+      <div class="muted">Drawn by the card, so it matches your design: give it effects, rotate it, or clip a picture to it. It works on the dashboard; while editing, dragging moves the layer.</div>
     </div>`;
   }
 

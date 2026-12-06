@@ -2,6 +2,23 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.24
+
+- New controls in **+ Add**:
+  - **Button:** toggles, runs a scene or script, presses a button entity, or does any action, with its own text and icon.
+  - **Stepper:** − value +.
+  - **Choice:** pick one of an entity's options, like modes, presets or sources.
+  - **Gauge:** shows a sensor's value.
+- Every control has a **Style** menu:
+  - Slider: Classic, Pill, Flat, Neon or Line.
+  - Knob: Arc, Ring, Dial, Segments or Neon.
+  - Toggle: Switch, iOS, Square, Label, Checkbox or Neon.
+  - Button: Round, Pill, Square, Glass, Neon or Flat.
+  - Stepper: Pill, Buttons or Minimal.
+  - Choice: Pill, Tabs, Chips or Dropdown.
+  - Gauge: Bar, Ring, Speedometer or Battery.
+- Wheel and steppers send one final value instead of repeating it.
+
 ## 0.20.23
 
 - Fix: a video with no fit set showed the whole video while the editor said "Fill (crop)". Fill is now the default everywhere.

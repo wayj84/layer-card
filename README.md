@@ -75,7 +75,13 @@ Photoshop-style editor that fills the window:
 
 **Video:** **+ Add › Video** plays a file or link (MP4, WebM, transparent WebM too), a video you upload to Home Assistant's media, YouTube, a camera entity (Home Assistant's own stream, which is how RTSP cameras get in: browsers can't play `rtsp://`) or a WebRTC/go2rtc page. Loop or play once, sound, controls, tap to play or pause, play only while conditions pass, trim, speed, fit and a poster. **Green screen** makes green, blue or red see-through. Videos pause off screen. The card and any layer can have a video background too.
 
-**Controls:** **+ Add › Slider, Knob or Toggle** draws a control that changes an entity directly: brightness for lights, speed for fans, position for covers, volume for media players, temperature for climate, the value for numbers, on and off for the rest. Colours, thickness, direction, arc and a value label are all settable. Drag them with the mouse button held, or scroll the mouse wheel over them.
+**Controls:** **+ Add** has controls the card draws itself, each with a **Style** menu:
+- **Slider** (Classic, Pill, Flat, Neon, Line), **Knob** (Arc, Ring, Dial, Segments, Neon) and **Stepper** (Pill, Buttons, Minimal) change a value: brightness for lights, speed for fans, position for covers, volume for media players, temperature for climate, the value for numbers. Drag them with the mouse button held, scroll the wheel over them, or tap − and +.
+- **Toggle** (Switch, iOS, Square, Label, Checkbox, Neon) turns things on and off.
+- **Button** (Round, Pill, Square, Glass, Neon, Flat) toggles, runs a scene or script, presses a button entity, or does any action; it has its own text and icon (emoji or `mdi:`), and lights up while its entity is on.
+- **Choice** (Pill, Tabs, Chips, Dropdown) picks one option: input selects, thermostat modes, fan presets, media sources, light effects.
+- **Gauge** (Bar, Ring, Speedometer, Battery) shows a value from any sensor, with a lowest and highest.
+Colours, thickness, direction, arc and a value label are settable.
 
 **Light-on photos:** take two photos of the room from the same spot, one with a light on. Put the off photo in the background and add the on photo with **+ Add › Light-on photo**: it fades in with the light's brightness.
 
@@ -152,7 +158,7 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | --- | --- | --- |
 | `card` | | Any card config, built-in or custom. A layer has a `card`, `shape`, `text`, `picture`, `adjust`, `folder` or `share`. |
 | `video` | | A video layer: `{ source: url/youtube/camera/webrtc, url, entity, loop, sound, controls, tap: toggle/none, play_when, start, end, speed, fit, position, poster, chroma: { color: green/blue/red, strength } }`. `url` can be a file, a `media-source://` address or a live value. |
-| `control` | | A control layer: `{ type: slider/knob/toggle, entity, attribute, min, max, step, vertical, color, track, thumb, thickness, start_angle, sweep, label }`. What it changes is picked from the entity's kind when `attribute` is left out. |
+| `control` | | A control layer: `{ type: slider/knob/toggle/button/stepper/select/gauge, style, entity, attribute, min, max, step, vertical, color, track, thumb, thickness, start_angle, sweep, label, text, icon, action, options }`. What it changes is picked from the entity's kind when `attribute` is left out. `style` is one of the looks listed above; `action` (buttons) is a Home Assistant action; `options` (choice) limits which options show. |
 | `clip_to_below` | `false` | Clipping mask: shows the layer only inside the shape, text or picture of the layer below it. |
 | `picture` | | A picture layer: `{ url, fit, position, fade_with }`; `fade_with` fades it in with a light's brightness (or fully when an entity is on); `url` can be a live value such as `{{ media_player.x.entity_picture }}`; `fit` is `contain` (default), `cover` or `stretch`. Transparent PNGs keep their see-through parts, so shadows, glows and strokes follow the outline. In the editor, **⤒ Upload** next to any picture field sends a picture from your device to Home Assistant and fills in its address. |
 | `text` | | A text layer: `{ content, line_height, letter_spacing }` (older `size`, `weight`, `font`, `align`, `valign` and `color` still work as defaults). `content` is plain text or a safe subset of HTML (`b`, `i`, `u`, `s`, `span` and `div` with font, size, colour and alignment styles). Google Fonts named in `font` or the content load automatically. `content` can hold live values: `{{ sensor.x }}`, `{{ light.x.brightness }}`, with filters `round(n)`, `unit`, `upper`, `lower`, `title`, `default('text')`. |
