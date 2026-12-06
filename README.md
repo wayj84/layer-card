@@ -135,7 +135,7 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | `card` | | Any card config, built-in or custom. A layer has a `card`, `shape`, `text`, `adjust`, `folder` or `share`. |
 | `text` | | A text layer: `{ content, size, weight, font, align, valign, color, line_height }`. `content` can hold live values: `{{ sensor.x }}`, `{{ light.x.brightness }}`, with filters `round(n)`, `unit`, `upper`, `lower`, `title`, `default('text')`. |
 | `adjust` | | An adjustment layer: `{ type, amount, color }`; `type` is `hue` (degrees), `colorize` (with `color`), `saturation`, `grayscale`, `invert`, `sepia`, `brightness` or `contrast` (%). |
-| `folder` | | Makes this layer a folder (give it an `id`). Layers with `parent: <id>` sit inside it. |
+| `folder` | | Makes this layer a folder (give it an `id`). Layers with `parent: <id>` sit inside it. A folder's `rotation`, `skew_x`, `skew_y` and `warp` turn, slant and add perspective to everything inside as one, around the area its layers fill (select the folder and press T). |
 | `share` | | Makes this layer a shared space (give it an `id`): `{ arrange: row/column/grid/turns, gap, interval, align }`. Members have `parent: <id>`. |
 | `id`, `parent` | | A folder's or shared space's id, and the container a layer sits in. |
 | `name` | | Label used in the editor. |

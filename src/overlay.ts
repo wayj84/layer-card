@@ -579,9 +579,13 @@ export class LayerCardOverlay extends LitElement {
         const r = this.rects[i];
         if (!r || !r.width) return nothing;
         const sel = i === this.selected;
+        // A folder only gets a box for Free Transform; otherwise its contents are moved themselves.
+        if (l.folder && !(sel && this.mode === "transform")) return nothing;
+        // While a folder is being transformed, its contents' own boxes would only get in the way.
+        if (!sel && this.mode === "transform" && this.layers[this.selected]?.folder) return nothing;
         return html`<div
           class="box ${sel ? "selected" : ""} ${this.multi.includes(i) ? "multi" : ""} ${l.locked ? "locked" : ""}"
-          style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;z-index:${i + 1};transform:rotate(${Number(l.rotation ?? 0)}deg)"
+          style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;z-index:${l.folder ? 10000 : i + 1};transform:rotate(${Number(l.rotation ?? 0)}deg)"
           title=${l.name ?? l.card?.type ?? l.shape?.type ?? (l.text ? "Text" : l.adjust ? "Adjustment" : "Layer")}
           @pointerdown=${(e: PointerEvent) => e.button !== 2 && this._start(e, i, "move")}
           @contextmenu=${(e: MouseEvent) => {

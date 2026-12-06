@@ -11,7 +11,7 @@ import { fitScale } from "./presets";
 import { gradientCss, fade, renderShape } from "./shape";
 import "./bg";
 import { backgroundOf } from "./style";
-import { containers, designFor, inLayout, layerTree, routeLayout, warpMatrix } from "./layout";
+import { containers, descendants, designFor, inLayout, layerTree, routeLayout, warpMatrix } from "./layout";
 import { templateEntities } from "./template";
 import { cameraOf } from "./camera";
 import { luminance, parseColor, pictureLuminance } from "./color";
@@ -20,7 +20,7 @@ import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.20.7";
+export const CARD_VERSION = "0.20.8";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -62,6 +62,11 @@ export function validateConfig(config: unknown): LayerCardConfig {
 }
 
 let fxCounter = 0;
+
+/** Whether a folder has its own rotation, slant or perspective. */
+function folderTransformed(s: { rotation?: unknown; skew_x?: unknown; skew_y?: unknown; warp?: unknown[] }): boolean {
+  return !!(Number(s.rotation) || Number(s.skew_x) || Number(s.skew_y) || (Array.isArray(s.warp) && s.warp.some((n) => Number(n))));
+}
 
 export class LayerCard extends LitElement {
   static properties = {
@@ -484,8 +489,11 @@ export class LayerCard extends LitElement {
     const ids = containers(layers);
     const zero = { left: 0, top: 0, width: 0, height: 0 };
     const rects = layers.map((l, i) => {
-      // Folders cover the canvas and members of a shared space are placed by it: neither gets handles.
-      if (l.folder) return zero;
+      // A folder's box is the area its contents fill (for Free Transform); members of a shared space get no handles.
+      if (l.folder) {
+        const b = this._folderBox(i);
+        return b ? { left: b.x, top: b.y, width: b.w, height: b.h } : zero;
+      }
       const p = l.parent !== undefined ? ids.get(l.parent) : undefined;
       if (p !== undefined && layers[p]?.share && !l.share) return zero;
       const el = this.renderRoot?.querySelector(`.layer[data-layer="${i}"]`) as HTMLElement | null;
@@ -753,6 +761,7 @@ export class LayerCard extends LitElement {
       for (const s of this._slots) if (s.el) s.el.preview = this._childPreview();
       this._checkEditing();
     }
+    requestAnimationFrame(() => this._measureFolders());
     if (this._editing) requestAnimationFrame(() => this._measureEdit());
     else requestAnimationFrame(() => this._layout());
   }
@@ -896,6 +905,54 @@ export class LayerCard extends LitElement {
 
   /** Layer sizes for Free Transform's perspective, which needs pixels. */
   private _sizes = new Map<number, { w: number; h: number }>();
+  /** Box (canvas px, before transforms) that each transformed folder's contents fill. */
+  private _folderBoxes = new Map<number, { x: number; y: number; w: number; h: number }>();
+  private _folderRo = new ResizeObserver(() => this._measureFolders());
+
+  /** The area a folder's contents fill, from their untransformed layout positions. */
+  private _folderBox(i: number): { x: number; y: number; w: number; h: number } | undefined {
+    const ls = this._config?.layers ?? [];
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const k of descendants(ls, i)) {
+      if (ls[k]?.folder) continue;
+      const el = this.renderRoot?.querySelector(`.layer[data-layer="${k}"]`) as HTMLElement | null;
+      if (!el || el.style.display === "none" || !el.offsetParent) continue;
+      let left = el.offsetLeft, top = el.offsetTop;
+      let op = el.offsetParent as HTMLElement | null;
+      while (op && op.classList.contains("layer")) {
+        left += op.offsetLeft;
+        top += op.offsetTop;
+        op = op.offsetParent as HTMLElement | null;
+      }
+      x0 = Math.min(x0, left); y0 = Math.min(y0, top);
+      x1 = Math.max(x1, left + el.offsetWidth); y1 = Math.max(y1, top + el.offsetHeight);
+    }
+    return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : undefined;
+  }
+
+  /** Re-measures transformed folders; re-renders when a box moved. */
+  private _measureFolders(): void {
+    const ls = this._config?.layers ?? [];
+    let changed = false;
+    const seen = new Set<number>();
+    ls.forEach((l, i) => {
+      if (!l.folder || !this._views[i] || !folderTransformed(this._views[i].settings)) return;
+      seen.add(i);
+      for (const k of descendants(ls, i)) {
+        const el = this.renderRoot?.querySelector(`.layer[data-layer="${k}"]`);
+        if (el) this._folderRo.observe(el);
+      }
+      const b = this._folderBox(i);
+      const old = this._folderBoxes.get(i);
+      if (JSON.stringify(b) !== JSON.stringify(old)) {
+        if (b) this._folderBoxes.set(i, b);
+        else this._folderBoxes.delete(i);
+        changed = true;
+      }
+    });
+    for (const k of [...this._folderBoxes.keys()]) if (!seen.has(k)) { this._folderBoxes.delete(k); changed = true; }
+    if (changed) this.requestUpdate();
+  }
   private _warpRo = new ResizeObserver((entries) => {
     let changed = false;
     for (const en of entries) {
@@ -926,14 +983,25 @@ export class LayerCard extends LitElement {
     }
     const warp = v.settings.warp;
     let warped = false;
-    if (warp?.some((n) => Number(n))) {
+    if (!l.folder && warp?.some((n) => Number(n))) {
       warped = true;
       const sz = this._sizes.get(i);
       const m = sz ? warpMatrix(sz.w, sz.h, warp) : undefined;
       if (m) style += `; transform: ${v.transform} translate(${-sz!.w / 2}px, ${-sz!.h / 2}px) ${m} translate(${sz!.w / 2}px, ${sz!.h / 2}px)`;
     }
     const kids = tree.kids.get(i) ?? [];
-    if (l.folder) return html`<div class="layer folder" data-layer=${i} style=${style}>${kids.map((k) => this._renderLayer(k, tree))}</div>`;
+    if (l.folder) {
+      // Rotation, slant and perspective turn everything in the folder as one, around the box its contents fill.
+      const b = this._folderBoxes.get(i);
+      if (b && folderTransformed(v.settings)) {
+        const cx = b.x + b.w / 2;
+        const cy = b.y + b.h / 2;
+        const m = warp?.some((n) => Number(n)) ? warpMatrix(b.w, b.h, warp) : undefined;
+        const t = `${v.transform}${m ? ` translate(${-b.w / 2}px, ${-b.h / 2}px) ${m} translate(${b.w / 2}px, ${b.h / 2}px)` : ""}`;
+        style += `; transform-origin: ${cx}px ${cy}px; transform: ${t.trim() || "none"}`;
+      } else style += "; transform: none";
+      return html`<div class="layer folder" data-layer=${i} style=${style}>${kids.map((k) => this._renderLayer(k, tree))}</div>`;
+    }
     const bg = v.bg
       ? html`<layer-card-bg class="lc-bg" .url=${v.bg.url} .fit=${v.bg.fit} .position=${v.bg.position} .under=${v.bg.under} style="opacity:${v.bg.opacity}"></layer-card-bg>`
       : nothing;

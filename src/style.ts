@@ -221,7 +221,8 @@ export function computeLayer(
   let style = layerStyle(settings, visible, index + 1, `${fxPrefix}-${index}`, clipInside);
   if (layer.folder) {
     // A folder covers the canvas; its children keep their own positions inside it.
-    style += "; left: 0; top: 0; width: 100%; height: 100%; transform: none; isolation: isolate; pointer-events: none";
+    // Its own rotation, slant and perspective are applied by the card around the box its contents fill.
+    style += "; left: 0; top: 0; width: 100%; height: 100%; isolation: isolate; pointer-events: none";
     if (!/(^|; )filter:/.test(style)) style += "; filter: opacity(1)";
   }
   const a = layer.adjust;

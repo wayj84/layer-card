@@ -2,6 +2,10 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.8
+
+- Transform whole folders: rotation, slant and perspective on a folder apply to everything inside as one piece, around the area its layers fill. Select the folder and press T (or use the folder's new Transform section) for Free Transform handles.
+
 ## 0.20.7
 
 - Effects now follow crops and masks, as in Photoshop: a stroke, shadow or glow runs along the cropped or masked edge instead of being cut off. Folders and shared spaces are unchanged.

@@ -1330,6 +1330,7 @@ export class LayerCardEditor extends LitElement {
           }}>${blends.map((b) => html`<option value=${b} ?selected=${(l.blend_mode ?? "normal") === b}>${b.replace("-", " ")}</option>`)}</select>
         </label>
       </div>
+      ${this._renderTransform(i, l, true)}
       ${this._renderEffects(i, l)}
       <details class="section" ?open=${!!l.visibility?.length}>
         <summary>Visibility conditions ${l.visibility?.length ? html`<span class="badge">${l.visibility.length}</span>` : nothing}</summary>
@@ -1878,7 +1879,7 @@ export class LayerCardEditor extends LitElement {
   }
 
   /** Free Transform and crop, also editable on the canvas (T and C). */
-  private _renderTransform(i: number, l: LayerConfig): TemplateResult {
+  private _renderTransform(i: number, l: LayerConfig, folder = false): TemplateResult {
     const c = l.crop ?? {};
     const warped = !!l.warp?.some((n) => Number(n));
     const setCrop = (k: "top" | "right" | "bottom" | "left", v: number) => {
@@ -1892,6 +1893,21 @@ export class LayerCardEditor extends LitElement {
       emit("state");
       this.requestUpdate();
     };
+    if (folder)
+      return html`<details class="section" ?open=${!!(l.rotation || l.skew_x || l.skew_y || warped)}>
+        <summary>Transform</summary>
+        <div class="muted">Turns, slants and adds perspective to everything in the folder as one, around the area its layers fill.</div>
+        <div class="row">
+          <button class=${bus().mode === "transform" ? "active-btn" : ""} @click=${() => mode("transform")}>⬚ Free Transform on canvas (T)</button>
+        </div>
+        ${this._range("Rotation", Number(l.rotation ?? 0), -180, 180, 1, "°", (n) => this._patchLayer(i, { rotation: n || undefined }))}
+        ${this._range("Slant across", Number(l.skew_x ?? 0), -70, 70, 0.5, "°", (n) => this._patchLayer(i, { skew_x: n || undefined }))}
+        ${this._range("Slant down", Number(l.skew_y ?? 0), -70, 70, 0.5, "°", (n) => this._patchLayer(i, { skew_y: n || undefined }))}
+        <div class="row">
+          <span class="muted">Perspective: ${warped ? "set (drag the corners in Free Transform)" : "drag the corners in Free Transform"}</span>
+          ${warped ? html`<button @click=${() => this._patchLayer(i, { warp: undefined })}>Reset perspective</button>` : nothing}
+        </div>
+      </details>`;
     return html`<details class="section" ?open=${!!(l.skew_x || l.skew_y || warped || l.crop)}>
       <summary>Transform and crop</summary>
       <div class="row">
@@ -2068,7 +2084,7 @@ export class LayerCardEditor extends LitElement {
               ${!l.folder && !l.share && !l.adjust ? item(l.lock_scale ? "Turn lock scale off" : "Lock scale", () => this._toggleLockScale(i)) : nothing}
               ${item(l.locked ? "Unlock" : "Lock", () => this._patchLayer(i, { locked: l.locked ? undefined : true }))}
               ${item(l.hidden ? "Show" : "Hide", () => this._patchLayer(i, { hidden: l.hidden ? undefined : true }))}
-              ${!l.folder ? item("Free Transform (T)", () => mode("transform")) : nothing}
+              ${item("Free Transform (T)", () => mode("transform"))}
               ${!l.folder ? item("Crop (C)", () => mode("crop")) : nothing}
               <hr />
               ${item("Copy layers", () => this._copyLayers())}
