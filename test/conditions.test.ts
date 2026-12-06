@@ -102,3 +102,30 @@ describe("collectEntities", () => {
     expect(collectEntities([{ condition: "location", locations: ["home"] }], new Set())).toBe(false);
   });
 });
+
+describe("device conditions", () => {
+  const hass = {
+    states: {
+      "media_player.spotifyplus_w": { entity_id: "media_player.spotifyplus_w", state: "playing", attributes: {} },
+      "binary_sensor.hall": { entity_id: "binary_sensor.hall", state: "off", attributes: {} },
+      "cover.blind": { entity_id: "cover.blind", state: "open", attributes: { current_position: 60 } },
+    },
+    entities: {
+      "media_player.spotifyplus_w": { entity_id: "media_player.spotifyplus_w", device_id: "dev1" },
+      "binary_sensor.hall": { entity_id: "binary_sensor.hall", id: "reg2", device_id: "dev2" },
+      "cover.blind": { entity_id: "cover.blind", device_id: "dev3" },
+    },
+  } as never;
+  const dev = (x: Record<string, unknown>) => ({ condition: "device", ...x }) as never;
+  it("finds the entity by device and domain and checks its state", () => {
+    expect(checkCondition(dev({ device_id: "dev1", domain: "media_player", entity_id: "abc", type: "is_playing" }), hass)).toBe(true);
+    expect(checkCondition(dev({ device_id: "dev1", domain: "media_player", entity_id: "abc", type: "is_paused" }), hass)).toBe(false);
+    expect(checkCondition(dev({ device_id: "dev1", domain: "media_player", entity_id: "abc", type: "is_not_playing" }), hass)).toBe(false);
+  });
+  it("binary sensors, registry ids and positions", () => {
+    expect(checkCondition(dev({ device_id: "dev2", domain: "binary_sensor", entity_id: "reg2", type: "is_no_motion" }), hass)).toBe(true);
+    expect(checkCondition(dev({ device_id: "dev2", domain: "binary_sensor", entity_id: "reg2", type: "is_motion" }), hass)).toBe(false);
+    expect(checkCondition(dev({ device_id: "dev3", domain: "cover", entity_id: "x", type: "is_position", above: 50 }), hass)).toBe(true);
+    expect(checkCondition(dev({ device_id: "dev3", domain: "cover", entity_id: "x", type: "is_open" }), hass)).toBe(true);
+  });
+});

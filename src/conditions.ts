@@ -55,6 +55,53 @@ function threshold(hass: Hass, v: number | string | undefined): number | undefin
   return s === undefined || Number.isNaN(sn) ? undefined : sn;
 }
 
+type Registry = Record<string, { entity_id: string; id?: string; device_id?: string }>;
+
+/**
+ * The entity a device condition is about. Home Assistant stores the entity's registry id, which the
+ * frontend may not list, so fall back to the device's entity in the condition's domain.
+ */
+export function deviceEntity(c: Condition, hass: Hass): string | undefined {
+  const id = typeof c.entity_id === "string" ? c.entity_id : undefined;
+  if (id && hass.states[id]) return id;
+  const reg = (hass.entities ?? {}) as Registry;
+  const all = Object.values(reg);
+  const byId = id ? all.find((e) => e.id === id) : undefined;
+  if (byId) return byId.entity_id;
+  const dom = c.domain ? `${c.domain}.` : "";
+  const mine = all.filter((e) => e.device_id && e.device_id === c.device_id && e.entity_id.startsWith(dom));
+  return mine.find((e) => hass.states[e.entity_id])?.entity_id ?? mine[0]?.entity_id;
+}
+
+/** Home Assistant's device conditions: is_on, is_playing, is_open, is_no_motion, is_position and the rest. */
+function checkDevice(c: Condition, hass: Hass): boolean {
+  const ent = deviceEntity(c, hass);
+  const st = ent ? hass.states[ent] : undefined;
+  if (!st) return false;
+  const t = String(c.type ?? "");
+  const num = (v: unknown) => {
+    const n = Number(v);
+    if (v === undefined || v === null || v === "" || Number.isNaN(n)) return false;
+    if (c.above !== undefined && !(n > Number(threshold(hass, c.above)))) return false;
+    if (c.below !== undefined && !(n < Number(threshold(hass, c.below)))) return false;
+    return true;
+  };
+  const domain = ent!.split(".")[0];
+  if (t === "is_position") return num(st.attributes?.current_position);
+  if (t === "is_tilt_position") return num(st.attributes?.current_tilt_position);
+  if (t === "is_hvac_mode") return st.state === c.hvac_mode;
+  if (t === "is_preset_mode") return st.attributes?.preset_mode === c.preset_mode;
+  if (t === "is_mode") return st.attributes?.mode === c.mode;
+  if (t === "selected_option") return st.state === c.option;
+  if (t === "is_value" || domain === "sensor" || domain === "number" || domain === "input_number") return num(st.state);
+  if (domain === "binary_sensor") return /^is_(no|not)_|^is_off$/.test(t) ? st.state === "off" : st.state === "on";
+  if (t === "is_not_home") return st.state === "not_home";
+  const m = /^is_(not_)?(.+)$/.exec(t);
+  if (!m) return false;
+  const want = m[2];
+  return m[1] ? st.state !== want : st.state === want;
+}
+
 /** Evaluates one condition. Unknown condition types fail closed (false). */
 export function checkCondition(
   c: Condition,
@@ -89,6 +136,8 @@ export function checkCondition(
       if (asList(c.locations).includes(person.state)) return true;
       return c.away === true && person.state === "not_home";
     }
+    case "device":
+      return checkDevice(c, hass);
     case "and":
       return c.conditions ? checkConditions(c.conditions, hass, matchMedia, clock) : true;
     case "or":
@@ -147,6 +196,8 @@ export function collectEntities(list: Condition[] | undefined, out: Set<string>)
   for (const c of list ?? []) {
     if (!c) continue;
     if (c.condition === "location") return false;
+    // Device conditions name a registry id, so the card can't tell which entity to watch.
+    if (c.condition === "device") return false;
     for (const e of [c.entity, c.entity_id]) if (typeof e === "string" && e) out.add(e);
     for (const v of [...asList(c.state), ...asList(c.state_not), c.above, c.below])
       if (typeof v === "string" && v.includes(".")) out.add(v);

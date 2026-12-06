@@ -2,6 +2,10 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.21
+
+- Fix: **Device** conditions (Home Assistant's "Device" choice, such as "SpotifyPlus is playing") now work in visibility, overrides and play-when. They were treated as failing, so layers using them stayed hidden. Covers is on/off, playing, paused, open, motion and no motion, positions, numbers, modes and the rest.
+
 ## 0.20.20
 
 - Fix: video fit (contain, cover, stretch) now works for cameras, YouTube and WebRTC pages, not only video files. Home Assistant's camera player is fitted from the inside; YouTube and stream pages are sized to cover or stretched to fill (assuming 16:9 video).
