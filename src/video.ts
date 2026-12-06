@@ -71,6 +71,9 @@ export class LayerCardVideo extends LitElement {
   private _chroma = `lc-chroma-${++chromaId}`;
   private _io?: IntersectionObserver;
   private _visible = true;
+  private _ro?: ResizeObserver;
+  private _box = { w: 0, h: 0 };
+  private _fitTimer?: number;
 
   connectedCallback(): void {
     super.connectedCallback();
@@ -79,11 +82,78 @@ export class LayerCardVideo extends LitElement {
       this._sync();
     });
     this._io.observe(this);
+    this._ro = new ResizeObserver(([e]) => {
+      const w = Math.round(e.contentRect.width);
+      const h = Math.round(e.contentRect.height);
+      if (w !== this._box.w || h !== this._box.h) {
+        this._box = { w, h };
+        const k = videoKind(this.config);
+        if (k === "youtube" || k === "webrtc") this.requestUpdate();
+      }
+    });
+    this._ro.observe(this);
+    // Home Assistant's camera players draw their video inside their own shadow roots, created later.
+    this._fitTimer = window.setInterval(() => this._fitCamera(), 1000);
   }
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this._io?.disconnect();
+    this._ro?.disconnect();
+    window.clearInterval(this._fitTimer);
+  }
+
+  private get _fit(): string {
+    const f = this.config?.fit;
+    return f === "cover" ? "cover" : f === "stretch" ? "fill" : "contain";
+  }
+
+  /** Fits the video inside Home Assistant's camera player, which ignores the layer's fit by itself. */
+  private _fitCamera(): void {
+    if (videoKind(this.config) !== "camera") return;
+    const fit = this._fit;
+    const pos = this.config.position ?? "center";
+    const walk = (root: ParentNode) => {
+      for (const el of Array.from(root.querySelectorAll("*")) as HTMLElement[]) {
+        const tag = el.tagName;
+        if (tag === "VIDEO" || tag === "IMG") {
+          const st = el.style;
+          if (st.objectFit !== fit || st.objectPosition !== pos) {
+            st.setProperty("width", "100%", "important");
+            st.setProperty("height", "100%", "important");
+            st.setProperty("max-height", "none", "important");
+            st.objectFit = fit;
+            st.objectPosition = pos;
+          }
+        } else if (tag.includes("-")) {
+          el.style.display = "block";
+          el.style.width = "100%";
+          el.style.height = "100%";
+        }
+        if (el.shadowRoot) walk(el.shadowRoot);
+      }
+    };
+    const cam = this.renderRoot?.querySelector("ha-camera-stream") as HTMLElement | null;
+    if (cam?.shadowRoot) walk(cam.shadowRoot);
+  }
+
+  /**
+   * Players in a frame (YouTube, WebRTC pages) always fit their video inside. Cover makes the frame
+   * bigger than the layer (cut off at the edges); stretch scales it to fill. Assumes 16:9 video.
+   */
+  private _frameStyle(): string {
+    const { w, h } = this._box;
+    const fit = this._fit;
+    if (!w || !h || fit === "contain") return "";
+    const r = 16 / 9;
+    if (fit === "cover") {
+      const fw = Math.max(w, h * r);
+      const fh = Math.max(h, w / r);
+      return `width:${fw}px;height:${fh}px;left:${(w - fw) / 2}px;top:${(h - fh) / 2}px;`;
+    }
+    const cw = Math.min(w, h * r);
+    const ch = cw / r;
+    return `width:${cw}px;height:${ch}px;left:${(w - cw) / 2}px;top:${(h - ch) / 2}px;transform:scale(${w / cw},${h / ch});`;
   }
 
   private get _video(): HTMLVideoElement | null {
@@ -119,6 +189,7 @@ export class LayerCardVideo extends LitElement {
   }
 
   protected updated(): void {
+    this._fitCamera();
     const v = this._video;
     if (!v) return;
     const c = this.config;
@@ -188,7 +259,7 @@ export class LayerCardVideo extends LitElement {
         ...(Number(c.end) > 0 ? { end: String(Math.floor(Number(c.end))) } : {}),
       });
       return html`<iframe class="frame" src="https://www.youtube-nocookie.com/embed/${id}?${q}" allow="autoplay; encrypted-media; picture-in-picture"
-        allowfullscreen referrerpolicy="strict-origin-when-cross-origin" style="pointer-events:${c.controls ? "auto" : "none"}"></iframe>`;
+        allowfullscreen referrerpolicy="strict-origin-when-cross-origin" style="${this._frameStyle()}pointer-events:${c.controls ? "auto" : "none"}"></iframe>`;
     }
     if (kind === "webrtc") {
       const u = this.url || c.url || "";
@@ -197,7 +268,7 @@ export class LayerCardVideo extends LitElement {
       if (!page)
         return html`<div class="msg">That address opens Home Assistant itself. Use the go2rtc stream page, such as
           http://192.168.1.10:1984/stream.html?src=front&amp;mode=webrtc</div>`;
-      return html`<iframe class="frame" src=${page} allow="autoplay; fullscreen" style="pointer-events:${c.controls ? "auto" : "none"}"></iframe>`;
+      return html`<iframe class="frame" src=${page} allow="autoplay; fullscreen" style="${this._frameStyle()}pointer-events:${c.controls ? "auto" : "none"}"></iframe>`;
     }
     if (kind === "camera") {
       const st = c.entity ? this.hass?.states?.[c.entity] : undefined;
@@ -207,7 +278,7 @@ export class LayerCardVideo extends LitElement {
         return html`${this._chromaFilter()}<img class="media" src=${pic ?? ""} alt="" style="object-fit:${fit};${filter}" />`;
       }
       return html`${this._chromaFilter()}<ha-camera-stream class="media cam" .hass=${this.hass} .stateObj=${st} muted .controls=${!!c.controls}
-        style="--video-fit:${fit};${filter}"></ha-camera-stream>`;
+        style="${filter}" @playing=${() => this._fitCamera()}></ha-camera-stream>`;
     }
     if (/^rtsps?:\/\//i.test(this._src)) return html`<div class="msg">Browsers can't play rtsp:// links. Add the camera to Home Assistant (or go2rtc) and pick it as a camera.</div>`;
     if (!this._src) return html`<div class="msg">🎬</div>`;

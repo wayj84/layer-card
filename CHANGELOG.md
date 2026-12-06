@@ -2,6 +2,10 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.20
+
+- Fix: video fit (contain, cover, stretch) now works for cameras, YouTube and WebRTC pages, not only video files. Home Assistant's camera player is fitted from the inside; YouTube and stream pages are sized to cover or stretched to fill (assuming 16:9 video).
+
 ## 0.20.19
 
 - Fix: a WebRTC / go2rtc address typed without `http://` (like `192.168.1.10:1984/stream.html?src=front`) was read as a page of Home Assistant, so Home Assistant loaded inside the layer. Such addresses now get `http://` added, and an address that would open Home Assistant itself shows a hint instead.
