@@ -13,6 +13,7 @@ import "./bg";
 import { backgroundOf } from "./style";
 import { installTransformedPointer } from "./pointer";
 import { ensureFonts, fontsIn } from "./richtext";
+import { inlineFonts, pictureMask, shapeMask, textMask } from "./clipmask";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { containers, descendants, designFor, inLayout, layerTree, routeLayout, warpMatrix } from "./layout";
 import { templateEntities } from "./template";
@@ -22,6 +23,21 @@ import type { Rect } from "./geometry";
 import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
+
+/** A text layer's own styles. */
+function textStyle(t: NonNullable<LayerConfig["text"]>): string {
+  return [
+    `font-size:${Number(t.size ?? 24)}px`,
+    `font-weight:${t.weight ?? 400}`,
+    t.font ? `font-family:${t.font}` : "",
+    t.color ? `color:${t.color}` : "",
+    `text-align:${t.align ?? "left"}`,
+    `justify-content:${t.align === "center" ? "center" : t.align === "right" ? "flex-end" : "flex-start"}`,
+    `align-items:${t.valign === "middle" ? "center" : t.valign === "bottom" ? "flex-end" : "flex-start"}`,
+    t.line_height ? `line-height:${t.line_height}` : "",
+    t.letter_spacing ? `letter-spacing:${t.letter_spacing}px` : "",
+  ].filter(Boolean).join(";");
+}
 
 export const CARD_VERSION = "0.20.14";
 
@@ -761,6 +777,7 @@ export class LayerCard extends LitElement {
   protected updated(changed: PropertyValues): void {
     this.renderRoot?.querySelectorAll(".scale-locked").forEach((el) => this._scaleRo.observe(el));
     this.renderRoot?.querySelectorAll(".warped, .gradfx").forEach((el) => this._warpRo.observe(el));
+    this._measureClips();
     this._syncPageDefs();
     if (!this._sizeRo) {
       const canvas = this.renderRoot?.querySelector(".canvas");
@@ -921,6 +938,65 @@ export class LayerCard extends LitElement {
     }, 250);
   }
 
+  private _clipping = -1;
+  /** Where each clipping mask's base layer sits, measured after rendering (in its parent's px). */
+  private _clipBoxes = new Map<number, { x: number; y: number; w: number; h: number; pw: number; ph: number }>();
+
+  /** The layer a clipped layer is clipped to: the nearest one below it in the same folder. */
+  private _clipBase(i: number): number {
+    const ls = this._config?.layers ?? [];
+    for (let k = i - 1; k >= 0; k--) if (ls[k] && ls[k].parent === ls[i].parent && !ls[k].clip_to_below) return k;
+    return -1;
+  }
+
+  /** The mask and placement for a clipped layer, or undefined when its base can't be a mask (cards) or isn't measured yet. */
+  private _clipMask(i: number) {
+    const b = this._clipBase(i);
+    const base = this._config?.layers[b];
+    const bv = this._views[b];
+    const box = this._clipBoxes.get(i);
+    if (!base || !bv || !box || !box.w || !box.h) return undefined;
+    let mask: string | undefined;
+    if (base.shape) mask = shapeMask(base.shape, box.w, box.h);
+    else if (base.picture && bv.picture) mask = pictureMask(base.picture, bv.picture);
+    else if (base.text) {
+      const fonts = inlineFonts(fontsIn(base.text.content, base.text.font), () => this.requestUpdate());
+      mask = textMask(bv.text ?? "", textStyle(base.text), fonts, box.w, box.h);
+    }
+    if (!mask) return undefined;
+    const t = bv.transform || "none";
+    let inv = "none";
+    try {
+      if (t !== "none") inv = new DOMMatrix(t).inverse().toString();
+    } catch {
+      /* a transform the browser can't invert here: the clipped layer turns with its base */
+    }
+    return { ...box, mask, t, inv };
+  }
+
+  /** Measures each clipped layer's base after rendering; renders again when one moved. */
+  private _measureClips(): void {
+    const ls = this._config?.layers ?? [];
+    let changed = false;
+    const seen = new Set<number>();
+    ls.forEach((l, i) => {
+      if (!l.clip_to_below) return;
+      const b = this._clipBase(i);
+      const el = b >= 0 ? (this.renderRoot?.querySelector(`.layer[data-layer="${b}"]`) as HTMLElement | null) : null;
+      if (!el || !el.offsetParent) return;
+      seen.add(i);
+      const p = el.offsetParent as HTMLElement;
+      const box = { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight, pw: p.clientWidth, ph: p.clientHeight };
+      if (JSON.stringify(box) !== JSON.stringify(this._clipBoxes.get(i))) {
+        this._clipBoxes.set(i, box);
+        changed = true;
+      }
+      this._warpRo.observe(el);
+    });
+    for (const k of [...this._clipBoxes.keys()]) if (!seen.has(k)) { this._clipBoxes.delete(k); changed = true; }
+    if (changed) this.requestUpdate();
+  }
+
   /** A layer's size for effects drawn to fit it (gradient overlays). */
   private _fxSize(i: number): { width: number; height: number } | undefined {
     const sz = this._sizes.get(i);
@@ -998,6 +1074,17 @@ export class LayerCard extends LitElement {
     const l = c.layers[i];
     const v = this._views[i];
     if (!l || !v) return nothing;
+    if (l.clip_to_below && this._clipping !== i && !member) {
+      const m = this._clipMask(i);
+      if (m) {
+        this._clipping = i;
+        const inner = this._renderLayer(i, tree, member);
+        this._clipping = -1;
+        return html`<div class="cm" data-clip=${i} style="left:${m.x}px;top:${m.y}px;width:${m.w}px;height:${m.h}px;z-index:${i + 1};transform:${m.t};-webkit-mask:${m.mask};mask:${m.mask}${v.visible && !v.settings.hidden ? "" : ";display:none"}">
+          <div class="cm-in" style="left:${-m.x}px;top:${-m.y}px;width:${m.pw}px;height:${m.ph}px;transform-origin:${m.x + m.w / 2}px ${m.y + m.h / 2}px;transform:${m.inv}">${inner}</div>
+        </div>`;
+      }
+    }
     let style = v.style;
     if (member) {
       style += member.arrange === "turns"
@@ -1068,17 +1155,7 @@ export class LayerCard extends LitElement {
     }
     else if (l.text) {
       const t = l.text;
-      const ts = [
-        `font-size:${Number(t.size ?? 24)}px`,
-        `font-weight:${t.weight ?? 400}`,
-        t.font ? `font-family:${t.font}` : "",
-        t.color ? `color:${t.color}` : "",
-        `text-align:${t.align ?? "left"}`,
-        `justify-content:${t.align === "center" ? "center" : t.align === "right" ? "flex-end" : "flex-start"}`,
-        `align-items:${t.valign === "middle" ? "center" : t.valign === "bottom" ? "flex-end" : "flex-start"}`,
-        t.line_height ? `line-height:${t.line_height}` : "",
-        t.letter_spacing ? `letter-spacing:${t.letter_spacing}px` : "",
-      ].filter(Boolean).join(";");
+      const ts = textStyle(t);
       ensureFonts(fontsIn(t.content, t.font));
       content = html`<div class="text" style=${ts}>${v.rich ? html`<div class="rt-body">${unsafeHTML(v.text ?? "")}</div>` : v.text}</div>`;
     } else if (l.card) {
@@ -1402,6 +1479,17 @@ export class LayerCard extends LitElement {
       min-height: 1em;
     }
     .layer.auto-height > .text,
+    .cm {
+      position: absolute;
+      transform-origin: center;
+      pointer-events: none;
+    }
+    .cm-in {
+      position: absolute;
+    }
+    .cm-in > * {
+      pointer-events: auto;
+    }
     .layer.auto-height > .clip > .text {
       position: relative;
     }
@@ -1486,6 +1574,25 @@ export class LayerCard extends LitElement {
       }
       75% {
         rotate: 6deg;
+      }
+    }
+    @keyframes lc-glow {
+      0%, 100% {
+        filter: brightness(1);
+      }
+      50% {
+        filter: brightness(1.5) drop-shadow(0 0 12px rgba(255, 255, 255, 0.9));
+      }
+    }
+    @keyframes lc-ring {
+      0%, 40%, 100% {
+        rotate: 0deg;
+      }
+      5%, 15%, 25% {
+        rotate: -12deg;
+      }
+      10%, 20%, 30% {
+        rotate: 12deg;
       }
     }
     @keyframes lc-blink {

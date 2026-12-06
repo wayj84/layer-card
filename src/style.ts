@@ -223,6 +223,15 @@ export function computeLayer(
   const visible = opts.showAll || checkConditions(layer.visibility, hass, matchMedia);
   const settings = resolveBindings(resolveSettings(layer, hass, matchMedia, opts.layout), hass) as ResolvedSettings;
   if (opts.color) settings.color = opts.color;
+  // A state animation plays only while its conditions pass.
+  const an = settings.animation as { when?: unknown[] } | undefined;
+  if (an?.when?.length && !checkConditions(an.when as never, hass, matchMedia)) settings.animation = undefined;
+  // Light-on overlays: the picture fades in with the light.
+  if (layer.picture?.fade_with) {
+    const f = fadeWith(layer.picture.fade_with, hass);
+    settings.opacity = (settings.opacity === undefined ? 1 : Number(settings.opacity)) * f;
+    if (!settings.transition) settings.transition = 600;
+  }
   // Folders and shared spaces keep crop and mask on themselves; other layers clip an inner wrapper.
   const clipInside = !layer.folder && !layer.share;
   // Shapes, text and pictures can draw outer effects as a blended copy behind themselves.
@@ -305,7 +314,20 @@ export const ANIMATIONS: Record<string, { label: string; duration: number }> = {
   shake: { label: "Shake", duration: 0.5 },
   wobble: { label: "Wobble", duration: 1.5 },
   blink: { label: "Blink", duration: 1 },
+  glow: { label: "Glow pulse", duration: 1.5 },
+  ring: { label: "Ring (like a bell)", duration: 1.6 },
 };
+
+/** How far a picture fades in with an entity (0 to 1): a light's brightness, or 1 when it is on. */
+export function fadeWith(id: string | undefined, hass: Hass): number {
+  if (!id) return 1;
+  const st = hass?.states?.[id];
+  if (!st) return 0;
+  const on = ["on", "open", "opening", "playing", "home", "heat", "cool", "heat_cool", "auto", "unlocked"].includes(String(st.state));
+  if (!on) return 0;
+  const b = Number(st.attributes?.brightness);
+  return Number.isFinite(b) && b > 0 ? Math.min(1, b / 255) : 1;
+}
 
 /** The CSS animation shorthand for a loop; the keyframes live in the card's styles as lc-<type>. */
 export function animationCss(a: { type?: string; duration?: number } | undefined): string | undefined {

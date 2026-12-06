@@ -1196,7 +1196,7 @@ export class LayerCardEditor extends LitElement {
           : nothing}
         <span class="grip" title="Drag to reorder, or onto a folder" draggable="true" @dragstart=${() => (this._dragRow = i)}>⋮⋮</span>
         ${box || l.adjust || l.text ? html`<span class="kind">${this._kindIcon(l)}</span>` : this._thumb(i, l)}
-        <span class="name ${l.hidden ? "dim" : ""}">${l.name ?? l.card?.type ?? l.shape?.type ?? (l.picture ? "Picture" : l.text ? l.text.content.slice(0, 24) : l.adjust ? ADJUST_DEFAULTS[l.adjust.type]?.label : "Layer")}</span>
+        <span class="name ${l.hidden ? "dim" : ""}">${l.clip_to_below ? html`<span class="clip-mark" title="Clipped to the layer below">↳</span>` : nothing}${l.name ?? l.card?.type ?? l.shape?.type ?? (l.picture ? "Picture" : l.text ? l.text.content.slice(0, 24) : l.adjust ? ADJUST_DEFAULTS[l.adjust.type]?.label : "Layer")}</span>
         ${l.share ? html`<button class="icon" title="Shared space options" @click=${(e: Event) => { e.stopPropagation(); this._select(i); this._openModal({ kind: "share", index: i }); }}>⚙</button>` : nothing}
         ${l.group ? html`<span class="group-tag" title="Group">${l.group}</span>` : nothing}
         <button class="icon ${l.hidden ? "off" : ""}" title=${l.hidden ? "Show" : "Hide"}
@@ -1222,6 +1222,7 @@ export class LayerCardEditor extends LitElement {
     return html`<div class="fx-menu add-menu">
       <button @click=${() => { close(); this._openModal({ kind: "add", index: -1 }); }}>🃏 Card…</button>
       <button @click=${() => { close(); this._addSpecial("picture"); }}>🖼 Picture</button>
+      <button title="A photo of the room with a light on, that fades in as the light turns on" @click=${() => { close(); this._addSpecial("lighton"); }}>💡 Light-on photo</button>
       <button @click=${() => { close(); this._addSpecial("text"); }}>T Text</button>
       ${(Object.keys(SHAPES) as ShapeConfig["type"][]).map((t) => html`<button @click=${() => { close(); this._addShape(t); }}>◆ ${SHAPES[t]}</button>`)}
       <button @click=${() => { close(); this._addShape("rectangle", true); }}>◆ Gradient</button>
@@ -1231,13 +1232,15 @@ export class LayerCardEditor extends LitElement {
   }
 
   /** Adds a text, picture or adjustment layer, or an empty folder. */
-  private _addSpecial(kind: "text" | "adjust" | "folder" | "picture", adjust?: AdjustConfig["type"]): void {
+  private _addSpecial(kind: "text" | "adjust" | "folder" | "picture" | "lighton" | "video" | "control", adjust?: AdjustConfig["type"]): void {
     if (this._multi.length) this._setMulti([]);
     const ls = this._layers;
     let layer: LayerConfig;
     if (kind === "text") layer = { name: "Text", text: { content: "Hello", size: 32, weight: 500 }, x: 10, y: 10, width: 40, height: 15 };
     else if (kind === "folder") layer = { name: `Folder ${ls.filter((l) => l.folder).length + 1}`, id: newId("folder"), folder: {} };
     else if (kind === "picture") layer = { name: "Picture", picture: { url: "", fit: "contain" }, x: 30, y: 25, width: 40, height: 50 };
+    else if (kind === "lighton")
+      layer = { name: "Light on", picture: { url: "", fit: "cover", fade_with: this._entityIds().find((id) => id.startsWith("light.")) ?? "" }, x: 0, y: 0, width: 100, height: 100, interactive: false };
     else layer = { name: ADJUST_DEFAULTS[adjust!].label, adjust: { type: adjust!, amount: ADJUST_DEFAULTS[adjust!].amount, ...(adjust === "colorize" ? { color: "#ff9800" } : {}) }, x: 0, y: 0, width: 100, height: 100 };
     const sel = ls[this._selected];
     // New layers go into the folder that is selected, or that the selected layer is in.
@@ -1578,6 +1581,12 @@ export class LayerCardEditor extends LitElement {
     return html`<div class="section">
       ${this._pictureField("Picture", pc.url, "/local/logo.png or https://…", (url) => set({ url }))}
       <div class="muted">Transparent PNGs, SVGs and GIFs keep their see-through parts, so shadows, glows and strokes follow the picture's outline.</div>
+      <label>Fade in with <input type="text" list="lc-fade-ents" .value=${pc.fade_with ?? ""} placeholder="always shown (or pick a light)"
+        @change=${(e: Event) => set({ fade_with: (e.target as HTMLInputElement).value.trim() || undefined })} /></label>
+      <datalist id="lc-fade-ents">${this._entityIds().filter((id) => /^(light|switch|fan|cover|media_player|input_boolean|binary_sensor)\./.test(id)).map((id) => html`<option value=${id}></option>`)}</datalist>
+      ${pc.fade_with
+        ? html`<div class="muted">Light-on photo: take one photo of the room with this light on and one with it off (same spot, same zoom). Use the off photo as the background and this one here. It fades in with the light's brightness.</div>`
+        : nothing}
       <div class="grid2">
         <label>Fit <select @change=${(e: Event) => set({ fit: (e.target as HTMLSelectElement).value as "contain" })}>
           ${[["contain", "Whole picture"], ["cover", "Fill (crop)"], ["stretch", "Stretch"]].map(([v, t]) => html`<option value=${v} ?selected=${(pc.fit ?? "contain") === v}>${t}</option>`)}
@@ -1729,7 +1738,13 @@ export class LayerCardEditor extends LitElement {
         ? this._range("Loop length", Number(a.duration ?? ANIMATIONS[a.type].duration), 0.1, 10, 0.1, "s", (n) =>
             this._patchLayer(i, { animation: { ...a, duration: n } }))
         : nothing}
-      <div class="muted">Tip: add the animation in a conditional override to run it only while, say, the fan is on.</div>
+      ${a && ANIMATIONS[a.type]
+        ? html`<details class="sub" ?open=${!!a.when?.length}>
+            <summary>Play only when ${a.when?.length ? html`<span class="badge">${a.when.length}</span>` : nothing}</summary>
+            <div class="muted">For alerts: shake on motion, ring when the doorbell is pressed, glow while the alarm is armed. Empty means always.</div>
+            ${this._conditionsEditor(a.when ?? [], (w) => this._patchLayer(i, { animation: { ...a, when: w.length ? w : undefined } }))}
+          </details>`
+        : nothing}
     </div>`;
   }
 
@@ -2001,6 +2016,7 @@ export class LayerCardEditor extends LitElement {
         <label>Name <input type="text" .value=${l.name ?? ""}
           @change=${(e: Event) => this._patchLayer(i, { name: (e.target as HTMLInputElement).value || undefined })} /></label>
         ${this._parentSelect(i, l)}
+        ${this._clipField(i, l)}
         ${l.group
           ? html`<label>Group <input type="text" .value=${l.group} @change=${(e: Event) => {
               const v = (e.target as HTMLInputElement).value.trim();
@@ -2118,6 +2134,19 @@ export class LayerCardEditor extends LitElement {
           @change=${(e: Event) => this._patchLayer(i, { css: (e.target as HTMLInputElement).value || undefined })} /></label>
       </details>
     `;
+  }
+
+  /** Clipping mask: show this layer only inside the layer below it. */
+  private _clipField(i: number, l: LayerConfig): TemplateResult {
+    let b = -1;
+    for (let k = i - 1; k >= 0; k--) if (this._layers[k]?.parent === l.parent && !this._layers[k].clip_to_below) { b = k; break; }
+    const base = this._layers[b];
+    if (!base && !l.clip_to_below) return html``;
+    const ok = !!(base && (base.shape || base.text || base.picture));
+    return html`<label class="check" title="Like Photoshop's clipping mask: a picture, video or gradient only inside a shape, text or picture">
+        <input type="checkbox" .checked=${!!l.clip_to_below} @change=${(e: Event) => this._patchLayer(i, { clip_to_below: (e.target as HTMLInputElement).checked || undefined })} />
+        Clip to the layer below${base ? html` (<b>${base.name ?? "layer"}</b>)` : nothing}</label>
+      ${l.clip_to_below && !ok ? html`<div class="muted">Clipping works when the layer below is a shape, text or picture.</div>` : nothing}`;
   }
 
   private _parentSelect(i: number, l: LayerConfig): TemplateResult {
@@ -2954,6 +2983,11 @@ export class LayerCardEditor extends LitElement {
     }
     .popable:hover > .pop-btn {
       opacity: 1;
+    }
+    .clip-mark {
+      margin-right: 4px;
+      color: var(--primary-color, #03a9f4);
+      font-weight: 700;
     }
     .sec-out {
       display: flex;

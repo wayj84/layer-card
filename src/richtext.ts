@@ -99,6 +99,12 @@ const SYSTEM = new Set(["system-ui", "sans-serif", "serif", "monospace", "cursiv
 
 const loaded = new Set<string>();
 
+/** Whether a font name is a Google Font to fetch (not a system or theme font). */
+export function isWebFont(raw: string): boolean {
+  const name = raw.trim().replace(/^['"]|['"]$/g, "");
+  return !!name && !name.startsWith("var(") && !SYSTEM.has(name.toLowerCase());
+}
+
 /** Loads Google Fonts by name (once each) so text in them shows. Needs internet on the device. */
 export function ensureFonts(names: Iterable<string>): void {
   if (typeof document === "undefined") return;

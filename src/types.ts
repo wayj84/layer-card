@@ -97,9 +97,11 @@ export interface LayerSettings {
 }
 
 export interface AnimationConfig {
-  type: "spin" | "spin_reverse" | "pulse" | "breathe" | "float" | "bounce" | "shake" | "blink" | "wobble" | "none";
+  type: "spin" | "spin_reverse" | "pulse" | "breathe" | "float" | "bounce" | "shake" | "blink" | "wobble" | "glow" | "ring" | "none";
   /** Seconds for one loop. */
   duration?: number;
+  /** Plays only while all of these pass (motion, doorbell, alarm…). */
+  when?: Condition[];
 }
 
 export interface MaskConfig {
@@ -201,10 +203,14 @@ export interface PictureConfig {
   /** contain (whole picture, default), cover (fill and crop) or stretch. */
   fit?: "contain" | "cover" | "stretch";
   position?: string;
+  /** Fades the picture in with an entity: a light's brightness, or fully on when the entity is on. */
+  fade_with?: string;
 }
 
 export interface LayerConfig extends LayerSettings {
   name?: string;
+  /** Clipping mask: show this layer only inside the shape, text or picture of the layer below it. */
+  clip_to_below?: boolean;
   /** The card shown in this layer. A layer has a card or a shape. */
   card?: Record<string, unknown> & { type: string };
   /** A drawn shape instead of a card. */

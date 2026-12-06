@@ -211,30 +211,66 @@ export class LayerCardRte extends LitElement {
    * The browser's editing commands skip value blocks (they can't be edited inside), so the same formatting is
    * put on a span around each selected block.
    */
-  private _formatChips(chips: HTMLElement[], name: string, value?: string): void {
+  /** Whether every selected block already has a toggle format (bold, italic, underline, strike). */
+  private _chipsOn(chips: HTMLElement[], name: string): boolean {
+    if (!chips.length) return false;
+    const test: Record<string, (cs: CSSStyleDeclaration) => boolean> = {
+      bold: (cs) => Number(cs.fontWeight) >= 600,
+      italic: (cs) => cs.fontStyle === "italic",
+    };
+    if (name === "underline" || name === "strikeThrough") {
+      const line = name === "underline" ? "underline" : "line-through";
+      return chips.every((c) => this._decoOf(c).has(line));
+    }
+    const t = test[name];
+    return !!t && chips.every((c) => t(getComputedStyle(c)));
+  }
+
+  /** Lines drawn through a block: text decoration doesn't inherit, it is drawn by the block or its parents. */
+  private _decoOf(c: HTMLElement): Set<string> {
+    const out = new Set<string>();
+    for (let el: HTMLElement | null = c; el && el !== this._root; el = el.parentElement)
+      for (const x of (getComputedStyle(el).textDecorationLine || "").split(" ")) if (x && x !== "none") out.add(x);
+    return out;
+  }
+
+  /**
+   * The browser's editing commands skip value blocks (they can't be edited inside), so the same formatting is
+   * put on a span around each selected block. `wasOn` is whether the blocks had the toggle format before.
+   */
+  private _formatChips(chips: HTMLElement[], name: string, value?: string, wasOn = false): void {
     if (!chips.length) return;
-    const all = (test: (cs: CSSStyleDeclaration) => boolean) => chips.every((c) => test(getComputedStyle(c)));
     const deco = (line: string) => {
-      const on = all((cs) => cs.textDecorationLine.includes(line));
       for (const c of chips) {
         const w = this._chipWrap(c);
-        const cur = new Set((getComputedStyle(c).textDecorationLine || "").split(" ").filter((x) => x && x !== "none"));
-        if (on) cur.delete(line);
-        else cur.add(line);
-        w.style.textDecorationLine = cur.size ? [...cur].join(" ") : "none";
+        const own = new Set((w.style.textDecorationLine || "").split(" ").filter((x) => x && x !== "none"));
+        if (wasOn) {
+          own.delete(line);
+          // A line drawn by a parent can't be cancelled inside it: lift the block out of that parent.
+          for (let p = w.parentElement; p && p !== this._root && p.tagName === "SPAN"; p = w.parentElement) {
+            if (!(getComputedStyle(p).textDecorationLine || "").includes(line)) break;
+            const after = p.cloneNode(false) as HTMLElement;
+            while (w.nextSibling) after.appendChild(w.nextSibling);
+            p.after(w);
+            if (after.childNodes.length) w.after(after);
+            if (!p.childNodes.length) p.remove();
+            // The lifted block keeps the parent's other styles.
+            for (const k of ["fontWeight", "fontStyle", "fontFamily", "fontSize", "color"] as const)
+              if (p.style[k] && !w.style[k]) w.style[k] = p.style[k];
+            const rest = (p.style.textDecorationLine || "").split(" ").filter((x) => x && x !== "none" && x !== line);
+            rest.forEach((x) => own.add(x));
+          }
+        } else own.add(line);
+        w.style.textDecorationLine = own.size ? [...own].join(" ") : "";
       }
     };
     switch (name) {
-      case "bold": {
-        const on = all((cs) => Number(cs.fontWeight) >= 600);
-        for (const c of chips) this._chipWrap(c).style.fontWeight = on ? "normal" : "bold";
+      case "bold":
+        for (const c of chips) this._chipWrap(c).style.fontWeight = wasOn ? "normal" : "bold";
         break;
-      }
-      case "italic": {
-        const on = all((cs) => cs.fontStyle === "italic");
-        for (const c of chips) this._chipWrap(c).style.fontStyle = on ? "normal" : "italic";
+      case "italic":
+        for (const c of chips) this._chipWrap(c).style.fontStyle = wasOn ? "normal" : "italic";
         break;
-      }
       case "underline":
         deco("underline");
         break;
@@ -274,9 +310,11 @@ export class LayerCardRte extends LitElement {
     this._targetAll();
     this._restoreRange();
     const chips = this._chipsInRange();
+    // Decided before the command runs: removing bold from the text also changes what the blocks inherit.
+    const wasOn = this._chipsOn(chips, name);
     document.execCommand("styleWithCSS", false, "true");
     document.execCommand(name, false, value);
-    this._formatChips(chips, name, value);
+    this._formatChips(chips, name, value, wasOn);
     this._saveRange();
     this._emit();
   }
