@@ -1,0 +1,277 @@
+{
+  "layer_card_design": 1,
+  "id": "blinds",
+  "name": "Blinds panel",
+  "description": "Three blinds with vertical sliders you drag to set the position.",
+  "config": {
+    "design": {
+      "preset": "custom",
+      "width": 480,
+      "height": 300
+    },
+    "background_gradient": {
+      "type": "linear",
+      "angle": 180,
+      "colors": [
+        "#2b2f36",
+        "#1a1c20"
+      ]
+    },
+    "layers": [
+      {
+        "name": "Title",
+        "text": {
+          "content": "Blinds",
+          "size": 22,
+          "weight": 700,
+          "align": "left",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 6,
+        "y": 4,
+        "width": 60,
+        "height": 12
+      },
+      {
+        "name": "Blind 1 panel",
+        "shape": {
+          "type": "rectangle",
+          "fill": "rgba(255,255,255,0.07)",
+          "radius": 18
+        },
+        "effects": [
+          {
+            "type": "backdrop_blur",
+            "amount": 10
+          }
+        ],
+        "x": 5,
+        "y": 19,
+        "width": 26,
+        "height": 76,
+        "tap_action": {
+          "action": "more-info",
+          "entity": "cover.blind_1"
+        }
+      },
+      {
+        "name": "Blind 1",
+        "control": {
+          "type": "slider",
+          "entity": "cover.blind_1",
+          "vertical": true,
+          "color": "#90caf9",
+          "thickness": 40,
+          "label": true
+        },
+        "x": 12,
+        "y": 23,
+        "width": 12,
+        "height": 52
+      },
+      {
+        "name": "Blind 1 name",
+        "text": {
+          "content": "{{ cover.blind_1.friendly_name }}",
+          "size": 12,
+          "weight": 500,
+          "align": "center",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 5,
+        "y": 78,
+        "width": 26,
+        "height": 8
+      },
+      {
+        "name": "Blind 1 state",
+        "text": {
+          "content": "{{ cover.blind_1.current_position | default('–') }}%",
+          "size": 12,
+          "weight": 400,
+          "align": "center",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 5,
+        "y": 86,
+        "width": 26,
+        "height": 7,
+        "opacity": 0.7
+      },
+      {
+        "name": "Blind 2 panel",
+        "shape": {
+          "type": "rectangle",
+          "fill": "rgba(255,255,255,0.07)",
+          "radius": 18
+        },
+        "effects": [
+          {
+            "type": "backdrop_blur",
+            "amount": 10
+          }
+        ],
+        "x": 35,
+        "y": 19,
+        "width": 26,
+        "height": 76,
+        "tap_action": {
+          "action": "more-info",
+          "entity": "cover.blind_2"
+        }
+      },
+      {
+        "name": "Blind 2",
+        "control": {
+          "type": "slider",
+          "entity": "cover.blind_2",
+          "vertical": true,
+          "color": "#90caf9",
+          "thickness": 40,
+          "label": true
+        },
+        "x": 42,
+        "y": 23,
+        "width": 12,
+        "height": 52
+      },
+      {
+        "name": "Blind 2 name",
+        "text": {
+          "content": "{{ cover.blind_2.friendly_name }}",
+          "size": 12,
+          "weight": 500,
+          "align": "center",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 35,
+        "y": 78,
+        "width": 26,
+        "height": 8
+      },
+      {
+        "name": "Blind 2 state",
+        "text": {
+          "content": "{{ cover.blind_2.current_position | default('–') }}%",
+          "size": 12,
+          "weight": 400,
+          "align": "center",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 35,
+        "y": 86,
+        "width": 26,
+        "height": 7,
+        "opacity": 0.7
+      },
+      {
+        "name": "Blind 3 panel",
+        "shape": {
+          "type": "rectangle",
+          "fill": "rgba(255,255,255,0.07)",
+          "radius": 18
+        },
+        "effects": [
+          {
+            "type": "backdrop_blur",
+            "amount": 10
+          }
+        ],
+        "x": 65,
+        "y": 19,
+        "width": 26,
+        "height": 76,
+        "tap_action": {
+          "action": "more-info",
+          "entity": "cover.blind_3"
+        }
+      },
+      {
+        "name": "Blind 3",
+        "control": {
+          "type": "slider",
+          "entity": "cover.blind_3",
+          "vertical": true,
+          "color": "#90caf9",
+          "thickness": 40,
+          "label": true
+        },
+        "x": 72,
+        "y": 23,
+        "width": 12,
+        "height": 52
+      },
+      {
+        "name": "Blind 3 name",
+        "text": {
+          "content": "{{ cover.blind_3.friendly_name }}",
+          "size": 12,
+          "weight": 500,
+          "align": "center",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 65,
+        "y": 78,
+        "width": 26,
+        "height": 8
+      },
+      {
+        "name": "Blind 3 state",
+        "text": {
+          "content": "{{ cover.blind_3.current_position | default('–') }}%",
+          "size": 12,
+          "weight": 400,
+          "align": "center",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 65,
+        "y": 86,
+        "width": 26,
+        "height": 7,
+        "opacity": 0.7
+      }
+    ]
+  },
+  "slots": [
+    {
+      "id": "cover.blind_1",
+      "domain": "cover",
+      "label": "Blind 1",
+      "optional": false
+    },
+    {
+      "id": "cover.blind_2",
+      "domain": "cover",
+      "label": "Blind 2",
+      "optional": true
+    },
+    {
+      "id": "cover.blind_3",
+      "domain": "cover",
+      "label": "Blind 3",
+      "optional": true
+    }
+  ],
+  "assets": {}
+}

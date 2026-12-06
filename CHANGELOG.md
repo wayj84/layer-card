@@ -2,6 +2,19 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.15
+
+- **Starter designs:** a gallery of ready-made designs (room photo with status pills, music player, weather, blinds, cameras and security) with live previews using your entities. Pick one, choose your entities (suggested for you) and photos, and it fills the card or goes on top in a folder. New designs arrive from the repository's `templates/` folder without a card update.
+- **Design files:** export a card to one file with its uploaded pictures and videos inside, and import it on any Home Assistant, choosing your own entities.
+- **Video layers and backgrounds:** files, links, uploads to Home Assistant media, YouTube, camera entities (including RTSP cameras through Home Assistant) and WebRTC/go2rtc pages. Loop or once, sound, controls, tap to play, play only when, trim, speed, fit, poster. Green screen for videos and cameras. The card and any layer can have a video background.
+- **Native controls:** slider, knob and toggle layers that change an entity directly (brightness, fan speed, cover position, volume, temperature, numbers, on/off).
+- **Light-on photos:** a photo that fades in with a light's brightness, for room pictures.
+- **Clipping masks:** show a layer only inside the shape, text or picture below it.
+- **State animations:** glow and ring animations, and any animation can play only while conditions pass.
+- **Effects:** opacity on drop shadow, inner shadow, outer and inner glow and stroke; blend modes on drop shadow, outer glow and stroke for shape, text, picture and control layers.
+- Each layer section (position, transform, motion, effects, visibility, overrides) can pop out into its own window.
+- Fix: removing bold, underline or strikethrough now removes it from value blocks too.
+
 ## 0.20.14
 
 - Text editor: with nothing selected, the toolbar's bold, italic, underline, strike, font, size and colour apply to all the text.

@@ -1,0 +1,249 @@
+{
+  "layer_card_design": 1,
+  "id": "security",
+  "name": "Cameras and security",
+  "description": "Two live cameras, the front door lock and the alarm, with a ring when motion is seen.",
+  "config": {
+    "design": {
+      "preset": "custom",
+      "width": 480,
+      "height": 320
+    },
+    "background_gradient": {
+      "type": "linear",
+      "angle": 180,
+      "colors": [
+        "#1b1e22",
+        "#0d0f11"
+      ]
+    },
+    "layers": [
+      {
+        "name": "Front camera",
+        "video": {
+          "source": "camera",
+          "entity": "camera.front",
+          "fit": "cover"
+        },
+        "x": 2,
+        "y": 3,
+        "width": 47,
+        "height": 62,
+        "radius": 12,
+        "tap_action": {
+          "action": "more-info",
+          "entity": "camera.front"
+        }
+      },
+      {
+        "name": "Back camera",
+        "video": {
+          "source": "camera",
+          "entity": "camera.back",
+          "fit": "cover"
+        },
+        "x": 51,
+        "y": 3,
+        "width": 47,
+        "height": 62,
+        "radius": 12,
+        "tap_action": {
+          "action": "more-info",
+          "entity": "camera.back"
+        }
+      },
+      {
+        "name": "Motion ring",
+        "shape": {
+          "type": "rectangle",
+          "fill": "transparent",
+          "stroke": "#ff5252",
+          "stroke_width": 4,
+          "radius": 12
+        },
+        "x": 2,
+        "y": 3,
+        "width": 47,
+        "height": 62,
+        "interactive": false,
+        "animation": {
+          "type": "pulse",
+          "duration": 1,
+          "when": [
+            {
+              "condition": "state",
+              "entity": "binary_sensor.front_motion",
+              "state": "on"
+            }
+          ]
+        },
+        "visibility": [
+          {
+            "condition": "state",
+            "entity": "binary_sensor.front_motion",
+            "state": "on"
+          }
+        ]
+      },
+      {
+        "name": "Front label",
+        "text": {
+          "content": "Front",
+          "size": 13,
+          "weight": 600,
+          "align": "left",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 4,
+        "y": 5,
+        "width": 20,
+        "height": 9
+      },
+      {
+        "name": "Back label",
+        "text": {
+          "content": "Back",
+          "size": 13,
+          "weight": 600,
+          "align": "left",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 53,
+        "y": 5,
+        "width": 20,
+        "height": 9
+      },
+      {
+        "name": "Lock pill",
+        "shape": {
+          "type": "rectangle",
+          "fill": "rgba(255,255,255,0.16)",
+          "radius": 999
+        },
+        "effects": [
+          {
+            "type": "backdrop_blur",
+            "amount": 10
+          }
+        ],
+        "x": 2,
+        "y": 71,
+        "width": 47,
+        "height": 24,
+        "tap_action": {
+          "action": "more-info",
+          "entity": "lock.front_door"
+        },
+        "overrides": [
+          {
+            "conditions": [
+              {
+                "condition": "state",
+                "entity": "lock.front_door",
+                "state": "unlocked"
+              }
+            ],
+            "set": {
+              "background": "#ff525240"
+            }
+          }
+        ]
+      },
+      {
+        "name": "Lock text",
+        "text": {
+          "content": "🔒 Front door: {{ lock.front_door }}",
+          "size": 15,
+          "weight": 600,
+          "align": "center",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 2,
+        "y": 71,
+        "width": 47,
+        "height": 24
+      },
+      {
+        "name": "Alarm pill",
+        "shape": {
+          "type": "rectangle",
+          "fill": "rgba(255,255,255,0.16)",
+          "radius": 999
+        },
+        "effects": [
+          {
+            "type": "backdrop_blur",
+            "amount": 10
+          }
+        ],
+        "x": 51,
+        "y": 71,
+        "width": 47,
+        "height": 24,
+        "tap_action": {
+          "action": "more-info",
+          "entity": "alarm_control_panel.home"
+        }
+      },
+      {
+        "name": "Alarm text",
+        "text": {
+          "content": "🛡 Alarm: {{ alarm_control_panel.home }}",
+          "size": 15,
+          "weight": 600,
+          "align": "center",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 51,
+        "y": 71,
+        "width": 47,
+        "height": 24
+      }
+    ]
+  },
+  "slots": [
+    {
+      "id": "camera.front",
+      "domain": "camera",
+      "label": "Front camera"
+    },
+    {
+      "id": "camera.back",
+      "domain": "camera",
+      "label": "Back camera",
+      "optional": true
+    },
+    {
+      "id": "binary_sensor.front_motion",
+      "domain": "binary_sensor",
+      "label": "Front motion",
+      "device_class": "motion",
+      "optional": true
+    },
+    {
+      "id": "lock.front_door",
+      "domain": "lock",
+      "label": "Front door lock",
+      "optional": true
+    },
+    {
+      "id": "alarm_control_panel.home",
+      "domain": "alarm_control_panel",
+      "label": "Alarm",
+      "optional": true
+    }
+  ],
+  "assets": {}
+}

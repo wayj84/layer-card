@@ -69,6 +69,20 @@ Photoshop-style editor that fills the window:
 
 **Text layers** have a word-processor editor: select any part of the text and make it bold, italic, underlined or struck through, or change its font, size or colour, value blocks included; with nothing selected they apply to all the text. Left, centre and right align whole paragraphs. Line height and letter spacing are set for the whole layer. **＋ Value** inserts a live value from an entity as a block: pick the entity, then the value (its state or any attribute, each shown with what it holds now), and how to show it (rounding, unit, upper or lower case, what to show when there is nothing). Click a block later to change it. The font menu offers popular Google Fonts with previews, or type any Google Font name; these load from the internet on each device. **</>** shows the source, which stays readable: a small set of HTML tags around `{{ sensor.lounge_temperature | round(1) | unit }}` values. Plain text from older versions keeps working.
 
+**Starter designs:** an empty card opens a gallery of ready-made designs (room photo with status pills, music player, weather, blinds, cameras and security), also in **+ Add › Starter design** and the Card tab. Previews use your own entities. Pick one, check which of your entities it uses (it suggests them) and add your own photos; optional entities left empty leave their layers out. On a card that has layers already, a design goes on top in its own folder, or replaces the card. New designs come from the repository's [templates](templates/) folder without a card update.
+
+**Design files:** **⤓ Export design** in the Card tab saves the whole card in one file, with the pictures and videos you uploaded to Home Assistant packed inside. **⤒ Import design** opens one on any Home Assistant: it asks which entities to use and uploads the pictures again. A plain Layer Card YAML-as-JSON config opens too.
+
+**Video:** **+ Add › Video** plays a file or link (MP4, WebM, transparent WebM too), a video you upload to Home Assistant's media, YouTube, a camera entity (Home Assistant's own stream, which is how RTSP cameras get in: browsers can't play `rtsp://`) or a WebRTC/go2rtc page. Loop or play once, sound, controls, tap to play or pause, play only while conditions pass, trim, speed, fit and a poster. **Green screen** makes green, blue or red see-through. Videos pause off screen. The card and any layer can have a video background too.
+
+**Controls:** **+ Add › Slider, Knob or Toggle** draws a control that changes an entity directly: brightness for lights, speed for fans, position for covers, volume for media players, temperature for climate, the value for numbers, on and off for the rest. Colours, thickness, direction, arc and a value label are all settable.
+
+**Light-on photos:** take two photos of the room from the same spot, one with a light on. Put the off photo in the background and add the on photo with **+ Add › Light-on photo**: it fades in with the light's brightness.
+
+**Clipping masks:** tick **Clip to the layer below** to show a layer only inside the shape, text or picture under it, such as a photo inside big letters or a gradient inside a star. Clipped layers are marked ↳ in the list.
+
+**Pop-out sections:** the Position, Transform, Motion, Effects, Visibility and Overrides sections of a layer each have **⤢** to open them in their own window, which follows the selected layer.
+
 **Pictures from entities:** any picture field (picture layers, backgrounds) has **◉ From entity**, which uses a picture an entity provides, like a media player's album art (`{{ media_player.living_room.entity_picture }}`). It changes when the song does.
 
 **Device layouts:** add a Phone or Tablet layout (or your own media query). While a layout is picked, moving, resizing, rotating and hiding change that layout only; the dashboard switches automatically.
@@ -137,7 +151,10 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | Option | Default | Description |
 | --- | --- | --- |
 | `card` | | Any card config, built-in or custom. A layer has a `card`, `shape`, `text`, `picture`, `adjust`, `folder` or `share`. |
-| `picture` | | A picture layer: `{ url, fit, position }`; `url` can be a live value such as `{{ media_player.x.entity_picture }}`; `fit` is `contain` (default), `cover` or `stretch`. Transparent PNGs keep their see-through parts, so shadows, glows and strokes follow the outline. In the editor, **⤒ Upload** next to any picture field sends a picture from your device to Home Assistant and fills in its address. |
+| `video` | | A video layer: `{ source: url/youtube/camera/webrtc, url, entity, loop, sound, controls, tap: toggle/none, play_when, start, end, speed, fit, position, poster, chroma: { color: green/blue/red, strength } }`. `url` can be a file, a `media-source://` address or a live value. |
+| `control` | | A control layer: `{ type: slider/knob/toggle, entity, attribute, min, max, step, vertical, color, track, thumb, thickness, start_angle, sweep, label }`. What it changes is picked from the entity's kind when `attribute` is left out. |
+| `clip_to_below` | `false` | Clipping mask: shows the layer only inside the shape, text or picture of the layer below it. |
+| `picture` | | A picture layer: `{ url, fit, position, fade_with }`; `fade_with` fades it in with a light's brightness (or fully when an entity is on); `url` can be a live value such as `{{ media_player.x.entity_picture }}`; `fit` is `contain` (default), `cover` or `stretch`. Transparent PNGs keep their see-through parts, so shadows, glows and strokes follow the outline. In the editor, **⤒ Upload** next to any picture field sends a picture from your device to Home Assistant and fills in its address. |
 | `text` | | A text layer: `{ content, line_height, letter_spacing }` (older `size`, `weight`, `font`, `align`, `valign` and `color` still work as defaults). `content` is plain text or a safe subset of HTML (`b`, `i`, `u`, `s`, `span` and `div` with font, size, colour and alignment styles). Google Fonts named in `font` or the content load automatically. `content` can hold live values: `{{ sensor.x }}`, `{{ light.x.brightness }}`, with filters `round(n)`, `unit`, `upper`, `lower`, `title`, `default('text')`. |
 | `adjust` | | An adjustment layer: `{ type, amount, color }`; `type` is `hue` (degrees), `colorize` (with `color`), `saturation`, `grayscale`, `invert`, `sepia`, `brightness` or `contrast` (%). |
 | `folder` | | Makes this layer a folder (give it an `id`). Layers with `parent: <id>` sit inside it. A folder's `rotation`, `skew_x`, `skew_y` and `warp` turn, slant and add perspective to everything inside as one, around the area its layers fill (select the folder and press T). |
@@ -150,7 +167,7 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | `rotation` | `0` | Degrees, around the layer's centre. Sliders and other controls in a rotated, slanted or perspective layer follow the new direction. |
 | `opacity` | `1` | 0 to 1. |
 | `background` | `default` | `transparent` removes the child card's background, border and shadow; or any CSS colour or gradient. |
-| `effects` | | Ordered list of effects, applied top to bottom. Each has a `type` and its settings, plus `enabled: false` to hide it. Types: `drop_shadow`, `inner_shadow`, `outer_glow`, `inner_glow`, `stroke`, `color_overlay`, `gradient_overlay`, `bevel_emboss`, `blur`, `backdrop_blur`, `brightness`, `contrast`, `saturation`, `hue_rotate`, `grayscale`, `invert`, `sepia`. A gradient overlay takes `gradient` (same as a shape's) and `opacity`. Colour and gradient overlays, inner shadow, inner glow and bevel also take a `blend` mode (multiply, screen, overlay and the rest). |
+| `effects` | | Ordered list of effects, applied top to bottom. Each has a `type` and its settings, plus `enabled: false` to hide it. Types: `drop_shadow`, `inner_shadow`, `outer_glow`, `inner_glow`, `stroke`, `color_overlay`, `gradient_overlay`, `bevel_emboss`, `blur`, `backdrop_blur`, `brightness`, `contrast`, `saturation`, `hue_rotate`, `grayscale`, `invert`, `sepia`. A gradient overlay takes `gradient` (same as a shape's) and `opacity`. Colour and gradient overlays, inner shadow, inner glow and bevel also take a `blend` mode (multiply, screen, overlay and the rest); so do drop shadow, outer glow and stroke on shape, text, picture and control layers. Drop shadow, inner shadow, outer and inner glow and stroke take an `opacity`. |
 | `color` | | Text and icon colour, such as `"#ffd600"`. Works with cards that use Home Assistant's theme colours. |
 | `tint` | | Recolours everything visible in the layer, keeping its transparency. Best on layers with a transparent background, such as a clock. |
 | `shadow` | | `{ x, y, blur, color }`, a CSS drop-shadow string, or `none`. Follows the card's shape. |
@@ -160,10 +177,11 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | `blend_mode` | `normal` | How the layer mixes with what is under it: `multiply`, `screen`, `overlay`, `darken`, `lighten`, `color-dodge`, `color-burn`, `hard-light`, `soft-light`, `difference`, `exclusion`, `hue`, `saturation`, `color`, `luminosity`. |
 | `mask` | | Fade or cut out part of the layer. `type`: `linear` (with `angle`), `radial`, `circle`, `ellipse` or `image` (with `url`). `start` and `end` set where the fade runs, in %. `invert: true` swaps the parts. As in Photoshop, the layer's effects and shadow follow the masked shape. |
 | `transition` | | Milliseconds for changes to ease in, such as a value from an entity or an override switching on. |
-| `animation` | | A loop: `type` is `spin`, `spin_reverse`, `pulse`, `breathe`, `float`, `bounce`, `shake`, `wobble` or `blink`; `duration` is seconds per loop. Put it in an override to run it only sometimes. |
+| `animation` | | A loop: `type` is `spin`, `spin_reverse`, `pulse`, `breathe`, `float`, `bounce`, `shake`, `wobble`, `blink`, `glow` or `ring`; `duration` is seconds per loop; `when` is a list of conditions it plays under (motion, the doorbell, an alarm). |
 | `group` | | Older form of grouping: layers with the same group name are selected and moved together in the editor. Folders replace it. |
 | `shape` | | Instead of `card`: a drawn shape. `type` is `rectangle`, `ellipse`, `line`, `triangle`, `polygon` or `star`; `fill` a colour, or `gradient: { type: linear/radial/conic, angle, colors: [...], stops: [...] }` (`stops` are each colour's position in %); `stroke`, `stroke_width`, `radius` (rectangle) and `sides` (polygon, star). |
 | `background_gradient` | | Gradient behind the layer's card: `{ type: linear/radial/conic, angle, colors: [...] }`. |
+| `background_video` | | Video behind the layer's card (or the whole card, at card level): the same options as a `video` layer. |
 | `background_image` | | Picture behind the layer's card: `{ url, fit: cover/contain/stretch/tile, position, refresh }`. `refresh` loads it again every N minutes and fades to the new one, for random or changing pictures. |
 | `background_opacity` | `1` | Fades only the background (colour, gradient or picture), not the card's content. |
 | `auto_color` | | `true` picks light or dark text from what is behind the layer (colours, gradients, and pictures whose server allows it). `difference` inverts the layer against what is behind it. |
@@ -263,20 +281,3 @@ YAML, Layer Card and Home Assistant versions, and any browser console errors. Pu
 Tested in Chrome (desktop and the Home Assistant app on Android) and in Safari and the Home Assistant app on iOS.
 The Dropper button only shows in browsers that have an eyedropper (Chrome and Edge); Safari's own colour picker has
 one built in. Please open an issue if something looks wrong in your browser.
-
-## Contributing and support
-
-Bug reports and ideas are welcome in [Issues](https://github.com/wayj84/layer-card/issues): please include your card
-YAML, Layer Card and Home Assistant versions, and any browser console errors. Pull requests are welcome too; run
-`npm run typecheck && npm test` first.
-
-## License
-
-[MIT](LICENSE)
-
-## Browser support
-
-Built and tested in Chrome (desktop and the Home Assistant app on Android). Safari and the iOS app are untested but
-covered as far as possible: SVG effects are also placed in the page (Safari can't find them inside a card), and masks
-and backdrop blur use the `-webkit-` forms too. The Dropper button only shows in browsers that have an eyedropper
-(Chrome and Edge); Safari's own colour picker has one built in. Please open an issue if something looks wrong in Safari.

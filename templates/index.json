@@ -1,0 +1,9 @@
+{
+  "templates": [
+    "room.json",
+    "music.json",
+    "weather.json",
+    "blinds.json",
+    "security.json"
+  ]
+}

@@ -13,6 +13,8 @@ import { isBinding, type Binding, type BindableKey } from "./bind";
 import type { ActionConfig, AdjustConfig, Condition, Hass, LayerCardConfig, LayerConfig, LayerSettings, ControlConfig, Override, VideoConfig } from "./types";
 import { videoKind } from "./video";
 import { controlTarget } from "./control";
+import { assetFile, designConfig, designFileName, exportDesign, parseDesign, renameIds, suggestEntities, type DesignFile } from "./design";
+import { BUILTIN_TEMPLATES, mergeTemplates, remoteTemplates } from "./templates";
 import { BLENDABLE, BLEND_MODES, OUTER_FX, EFFECTS, layerEffects, newEffect, overlayGradient, param, type Effect, type EffectType, type ParamDef } from "./effects";
 
 const fire = (el: HTMLElement, type: string, detail: unknown) =>
@@ -101,7 +103,14 @@ export class LayerCardEditor extends LitElement {
   /** Right-click menu at a screen position, for a layer (or -1 for the empty canvas). */
   private _menu?: { index: number; x: number; y: number };
   /** Pop-up: the card editor, adding a layer (or changing a layer's card), or a shared space's options. */
-  private _modal?: { kind: "card" | "add" | "change" | "share"; index: number };
+  private _modal?: { kind: "card" | "add" | "change" | "share" | "designs" | "design" | "export"; index: number };
+  /** The design being opened (starter design or file), with the entities and pictures picked for it. */
+  private _design?: { file: DesignFile; map: Record<string, string>; pics: Record<string, File>; busy?: string; error?: string };
+  private _templates: DesignFile[] = BUILTIN_TEMPLATES;
+  private _thumbs = new Map<string, HTMLElement & { hass?: unknown; setConfig?: (c: unknown) => void; _lcJson?: string }>();
+  private _picUrls = new Map<File, string>();
+  private _galleryOffered = false;
+  private _export?: { name: string; busy?: boolean; note?: string };
   private _addTab: "card" | "entity" = "card";
   private _areaQuery = "";
   /** Entities ticked in the Add by entity tab. */
@@ -946,6 +955,10 @@ export class LayerCardEditor extends LitElement {
         <div class="muted">${n} layer${n === 1 ? "" : "s"}${d ? html` · canvas ${d.width} × ${d.height} px` : " · fluid canvas"}</div>
       </div>`;
     }
+    if (!this._galleryOffered && this._config.layers.length === 0) {
+      this._galleryOffered = true;
+      queueMicrotask(() => this._openGallery());
+    } else this._galleryOffered = true;
     return html`
       <div class="editor">
         ${this._popped("canvas") ? nothing : html`<div class="canvas-unit">${this._popBtn("canvas")}${this._renderCanvasUnit()}</div>`}
@@ -1086,6 +1099,11 @@ export class LayerCardEditor extends LitElement {
     const img = c.background_image;
     return html`
       <div class="row card-settings">
+        <div class="actions design-file">
+          <button title="Save this card, with its pictures, in one file" @click=${() => this._openModal({ kind: "export", index: -1 })}>⤓ Export design</button>
+          <button title="Open a design file someone shared" @click=${() => this._pickDesignFile()}>⤒ Import design</button>
+          <button @click=${() => this._openGallery()}>✨ Starter designs</button>
+        </div>
         ${this._renderCanvasSettings()}
         <label>Card background
           <select @change=${(e: Event) => {
@@ -1229,6 +1247,7 @@ export class LayerCardEditor extends LitElement {
     const close = () => (this._addMenu = false);
     return html`<div class="fx-menu add-menu">
       <button @click=${() => { close(); this._openModal({ kind: "add", index: -1 }); }}>🃏 Card…</button>
+      <button title="Ready-made designs you point at your own entities" @click=${() => { close(); this._openGallery(); }}>✨ Starter design…</button>
       <button @click=${() => { close(); this._addSpecial("picture"); }}>🖼 Picture</button>
       <button title="A photo of the room with a light on, that fades in as the light turns on" @click=${() => { close(); this._addSpecial("lighton"); }}>💡 Light-on photo</button>
       <button title="A video: file, YouTube, a camera or a WebRTC stream" @click=${() => { close(); this._addSpecial("video"); }}>🎬 Video</button>
@@ -1284,7 +1303,7 @@ export class LayerCardEditor extends LitElement {
         <div class="panel-title">Layers <span class="muted">top first</span>${this._popped("layers") ? nothing : this._popBtn("layers")}</div>
         <div class="list">
           ${[...tree.top].reverse().map((i) => this._renderRow(i, 0, tree))}
-          ${n === 0 ? html`<div class="muted empty">No layers yet</div>` : nothing}
+          ${n === 0 ? html`<div class="muted empty">No layers yet. <button class="link" @click=${() => this._openGallery()}>✨ Start from a design</button></div>` : nothing}
         </div>
         <div class="actions">
           <button @click=${() => (this._addMenu = !this._addMenu)}>+ Add</button>
@@ -2600,14 +2619,215 @@ export class LayerCardEditor extends LitElement {
     } else if (m.kind === "share" && l?.share) {
       title = `Shared space: ${l.name ?? ""}`;
       body = this._renderShareDialog(m.index, l);
+    } else if (m.kind === "designs") {
+      title = "Starter designs";
+      body = this._renderGallery();
+    } else if (m.kind === "design" && this._design) {
+      title = this._design.file.name;
+      body = this._renderDesignForm();
+    } else if (m.kind === "export") {
+      title = "Design file";
+      body = this._renderExport();
     } else {
       queueMicrotask(close);
     }
     return html`<div class="modal-back" @pointerdown=${(e: Event) => e.target === e.currentTarget && close()}>
-      <div class="modal ${m.kind}">
+      <div class="modal ${m.kind === "export" ? "share" : m.kind}">
         <div class="modal-head"><b>${title}</b><span class="spacer"></span><button class="primary-btn" @click=${close}>Done</button></div>
         <div class="modal-body">${body}</div>
       </div>
+    </div>`;
+  }
+
+  // ---------- design files and starter designs ----------
+
+  private _openGallery(): void {
+    this._openModal({ kind: "designs", index: -1 });
+    remoteTemplates().then((r) => {
+      if (r.length) {
+        this._templates = mergeTemplates(r);
+        this.requestUpdate();
+      }
+    });
+  }
+
+  private _openDesign(file: DesignFile): void {
+    this._design = { file, map: suggestEntities(file.slots, this._hass), pics: {} };
+    this._openModal({ kind: "design", index: -1 });
+  }
+
+  private _pickDesignFile(): void {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.onchange = async () => {
+      const f = input.files?.[0];
+      if (!f) return;
+      try {
+        this._openDesign(parseDesign(await f.text(), this._hass));
+      } catch (e) {
+        this._note = (e as Error).message;
+        this.requestUpdate();
+      }
+    };
+    input.click();
+  }
+
+  /** A small live copy of a design, at the card's real layout. */
+  private _designThumb(key: string, cfg: LayerCardConfig): HTMLElement {
+    let el = this._thumbs.get(key);
+    if (!el) {
+      el = document.createElement("layer-card") as NonNullable<typeof el>;
+      (el as unknown as { preview: boolean }).preview = true;
+      this._thumbs.set(key, el);
+    }
+    const json = JSON.stringify(cfg);
+    if (el._lcJson !== json) {
+      el._lcJson = json;
+      try {
+        el.setConfig?.(JSON.parse(json));
+      } catch {
+        /* a broken design shows nothing */
+      }
+    }
+    el.hass = this._hass;
+    return el;
+  }
+
+  private _previewConfig(file: DesignFile, map: Record<string, string>, pics: Record<string, File> = {}): LayerCardConfig {
+    const urls: Record<string, string> = {};
+    for (const [k, f] of Object.entries(pics)) {
+      if (!this._picUrls.has(f)) this._picUrls.set(f, URL.createObjectURL(f));
+      urls[k] = this._picUrls.get(f)!;
+    }
+    return designConfig(file, map, urls);
+  }
+
+  private _renderGallery(): TemplateResult {
+    return html`<div class="gallery">
+      <div class="muted">Pick a design, then choose which of your entities it uses. Previews use your own entities.</div>
+      <div class="gallery-grid">
+        ${this._templates.map((t) => {
+          const key = `g:${t.id ?? t.name}`;
+          return html`<button class="design-tile" @click=${() => this._openDesign(t)}>
+            <div class="design-thumb">${this._designThumb(key, this._previewConfig(t, suggestEntities(t.slots, this._hass)))}</div>
+            <b>${t.name}</b>
+            ${t.description ? html`<span class="muted">${t.description}</span>` : nothing}
+          </button>`;
+        })}
+      </div>
+      <div class="actions">
+        <button @click=${() => this._pickDesignFile()}>⤒ Open a design file…</button>
+        <span class="muted">${this._note || "Made something nice? Export it from the Card tab and share the file."}</span>
+      </div>
+    </div>`;
+  }
+
+  private _renderDesignForm(): TemplateResult {
+    const d = this._design!;
+    const f = d.file;
+    const set = (p: Partial<NonNullable<LayerCardEditor["_design"]>>) => {
+      this._design = { ...d, ...p };
+    };
+    const asks = Object.entries(f.assets ?? {}).filter(([, a]) => a.prompt);
+    const packed = Object.values(f.assets ?? {}).filter((a) => a.data).length;
+    const empty = this._layers.length === 0;
+    return html`<div class="design-form">
+      <div class="design-fields">
+        ${f.description ? html`<div class="muted">${f.description}</div>` : nothing}
+        ${f.slots.length
+          ? html`<div class="section-title">Your entities</div>
+              ${f.slots.map((s) => {
+                const ids = this._entityIds().filter((id) => id.startsWith(`${s.domain}.`));
+                return html`<label>${s.label ?? s.id}${s.optional ? html` <span class="muted">(optional, leave empty to leave it out)</span>` : nothing}
+                  <input type="text" list="lc-slot-${s.domain}" .value=${d.map[s.id] ?? ""} placeholder=${s.id}
+                    @change=${(e: Event) => set({ map: { ...d.map, [s.id]: (e.target as HTMLInputElement).value.trim() } })} />
+                  <datalist id="lc-slot-${s.domain}">${ids.map((id) => html`<option value=${id}>${(this._hass?.states?.[id]?.attributes?.friendly_name as string) ?? ""}</option>`)}</datalist>
+                </label>`;
+              })}`
+          : nothing}
+        ${asks.length
+          ? html`<div class="section-title">Your pictures</div>
+              ${asks.map(([k, a]) => html`<label>${a.prompt}
+                <span class="row"><label class="upload-btn">${d.pics[k] ? `✓ ${d.pics[k].name}` : "⤒ Choose…"}<input type="file" accept="image/*,video/*" hidden
+                  @change=${(e: Event) => {
+                    const file = (e.target as HTMLInputElement).files?.[0];
+                    if (file) set({ pics: { ...d.pics, [k]: file } });
+                  }} /></label></span></label>`)}
+              <div class="muted">You can also add or change pictures later in each layer.</div>`
+          : nothing}
+        ${packed ? html`<div class="muted">${packed} picture${packed === 1 ? "" : "s"} or video${packed === 1 ? "" : "s"} inside the file will be uploaded to Home Assistant.</div>` : nothing}
+        ${d.error ? html`<div class="upload-error">${d.error}</div>` : nothing}
+        <div class="actions">
+          ${empty
+            ? html`<button class="primary-btn" ?disabled=${!!d.busy} @click=${() => this._applyDesign("replace")}>${d.busy ?? "Use this design"}</button>`
+            : html`<button class="primary-btn" ?disabled=${!!d.busy} title="Adds the design's layers in a new folder" @click=${() => this._applyDesign("add")}>${d.busy ?? "Add on top"}</button>
+                <button ?disabled=${!!d.busy} title="Replaces this card's layers and settings" @click=${() => this._applyDesign("replace")}>Replace this card</button>`}
+          <button ?disabled=${!!d.busy} @click=${() => this._openGallery()}>Back</button>
+        </div>
+      </div>
+      <div class="design-preview">${this._designThumb("design", this._previewConfig(f, d.map, d.pics))}</div>
+    </div>`;
+  }
+
+  /** Uploads the design's pictures, points it at the chosen entities and puts it on the card. */
+  private async _applyDesign(mode: "replace" | "add"): Promise<void> {
+    const d = this._design;
+    if (!d || !this._config) return;
+    this._design = { ...d, busy: "Uploading…", error: undefined };
+    try {
+      const urls: Record<string, string> = {};
+      for (const [k, a] of Object.entries(d.file.assets ?? {})) {
+        const f = d.pics[k] ?? (a.data ? assetFile(a, k) : undefined);
+        if (f) urls[k] = f.type.startsWith("video/") ? await this._uploadVideo(f) : await this._upload(f);
+      }
+      const cfg = designConfig(d.file, d.map, urls);
+      if (mode === "replace") {
+        this._commit(clean({ ...cfg, type: this._config.type }));
+        this._select(-1);
+      } else {
+        const taken = new Set(this._layers.map((l) => l.id).filter((x): x is string => !!x));
+        const folder: LayerConfig = { name: d.file.name, id: newId("folder"), folder: {} };
+        const added = renameIds(cfg.layers, taken).map((l) => (l.parent ? l : { ...l, parent: folder.id }));
+        this._setLayers([...this._layers, folder, ...added]);
+        this._select(this._layers.length - added.length - 1);
+      }
+      this._design = undefined;
+      this._openModal(undefined);
+    } catch (e) {
+      this._design = { ...d, busy: undefined, error: (e as Error).message };
+    }
+  }
+
+  private _renderExport(): TemplateResult {
+    const x = (this._export ??= { name: "My design" });
+    const go = async () => {
+      this._export = { ...x, busy: true, note: undefined };
+      try {
+        const { file, skipped } = await exportDesign(this._config!, this._hass, x.name);
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(file, null, 1)], { type: "application/json" }));
+        a.download = designFileName(x.name);
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        const n = Object.keys(file.assets).length;
+        this._export = {
+          name: x.name,
+          note: `Saved ${a.download} with ${n} file${n === 1 ? "" : "s"} inside and ${file.slots.length} entit${file.slots.length === 1 ? "y" : "ies"} to choose on import.` +
+            (skipped.length ? ` Couldn't pack: ${skipped.join(", ")} (kept as links).` : ""),
+        };
+      } catch (e) {
+        this._export = { name: x.name, note: (e as Error).message };
+      }
+    };
+    return html`<div class="design-fields">
+      <div class="muted">Saves the whole card in one file: layers, settings, and the pictures and videos uploaded to Home Assistant. Opening it on another home asks which entities to use.</div>
+      <label>Name <input type="text" .value=${x.name} @input=${(e: Event) => (this._export = { ...x, name: (e.target as HTMLInputElement).value })} /></label>
+      <div class="actions">
+        <button class="primary-btn" ?disabled=${!!x.busy} @click=${go}>${x.busy ? "Packing…" : "⤓ Download design file"}</button>
+        <button @click=${() => this._pickDesignFile()}>⤒ Open a design file…</button>
+      </div>
+      ${x.note ? html`<div class="muted">${x.note}</div>` : nothing}
     </div>`;
   }
 
@@ -3858,6 +4078,70 @@ export class LayerCardEditor extends LitElement {
       border-radius: 12px;
       box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
       overflow: hidden;
+    }
+    .gallery {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 14px;
+    }
+    .design-tile {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      text-align: left;
+      padding: 10px;
+      border-radius: 12px;
+      border: 1px solid var(--divider-color, #e0e0e0);
+      background: var(--secondary-background-color, #f5f5f5);
+      color: inherit;
+      cursor: pointer;
+      font: inherit;
+    }
+    .design-tile:hover {
+      border-color: var(--primary-color, #03a9f4);
+    }
+    .design-thumb {
+      pointer-events: none;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #0002;
+    }
+    .design-form {
+      display: grid;
+      grid-template-columns: minmax(260px, 1fr) minmax(300px, 1.4fr);
+      gap: 18px;
+      align-items: start;
+    }
+    .design-fields {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .design-fields label {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .design-preview {
+      pointer-events: none;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .design-file {
+      width: 100%;
+    }
+    button.link {
+      background: none;
+      border: none;
+      color: var(--primary-color, #03a9f4);
+      cursor: pointer;
+      padding: 0;
+      font: inherit;
     }
     .modal.share {
       width: min(760px, 94vw);

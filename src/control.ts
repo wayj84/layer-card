@@ -200,7 +200,7 @@ export class LayerCardControl extends LitElement {
     }
     const thick = Math.max(2, num(c.thickness, 8));
     const pct = `${Math.max(0, Math.min(1, f)) * 100}%`;
-    return html`<div class="hit slider ${c.vertical ? "v" : "h"}" style="--fill:${fill};--track:${track};--thumb:${thumb};--t:${thick}px;--f:${pct}"
+    return html`<div class="hit slider ${c.vertical ? "v" : "h"}" style="--fill:${fill};--track:${track};--thumb:${thumb};--t:${thick}px;--k:${thick > 14 ? 0.75 : 2.2};--f:${pct}"
         @pointerdown=${handlers.down} @pointermove=${handlers.move} @pointerup=${handlers.up} @pointercancel=${handlers.up}>
       <div class="track"><div class="bar"></div></div>
       <div class="thumb">${c.label ? html`<span class="tip">${label}</span>` : nothing}</div>
@@ -273,8 +273,9 @@ export class LayerCardControl extends LitElement {
     }
     .thumb {
       position: absolute;
-      width: calc(var(--t) * 2.2);
-      height: calc(var(--t) * 2.2);
+      /* Thin tracks get a bigger round handle; thick ones (pill sliders) a handle inside the track. */
+      width: calc(var(--t) * var(--k, 2.2));
+      height: calc(var(--t) * var(--k, 2.2));
       border-radius: 50%;
       background: var(--thumb);
       box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);

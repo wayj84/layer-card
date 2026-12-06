@@ -1,0 +1,218 @@
+{
+  "layer_card_design": 1,
+  "id": "weather",
+  "name": "Weather",
+  "description": "Big temperature, the condition with a floating icon, humidity and wind.",
+  "config": {
+    "design": {
+      "preset": "custom",
+      "width": 480,
+      "height": 240
+    },
+    "background_gradient": {
+      "type": "linear",
+      "angle": 160,
+      "colors": [
+        "#4a90e2",
+        "#1c3d6e"
+      ]
+    },
+    "layers": [
+      {
+        "name": "Sun",
+        "text": {
+          "content": "☀️",
+          "size": 80,
+          "weight": 500,
+          "align": "center",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 62,
+        "y": 8,
+        "width": 32,
+        "height": 50,
+        "animation": {
+          "type": "float",
+          "duration": 5
+        },
+        "visibility": [
+          {
+            "condition": "state",
+            "entity": "weather.home",
+            "state": [
+              "sunny",
+              "clear-night",
+              "exceptional"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Cloud",
+        "text": {
+          "content": "⛅",
+          "size": 80,
+          "weight": 500,
+          "align": "center",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 62,
+        "y": 8,
+        "width": 32,
+        "height": 50,
+        "animation": {
+          "type": "float",
+          "duration": 6
+        },
+        "visibility": [
+          {
+            "condition": "state",
+            "entity": "weather.home",
+            "state": [
+              "cloudy",
+              "partlycloudy",
+              "fog",
+              "windy",
+              "windy-variant"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Rain",
+        "text": {
+          "content": "🌧",
+          "size": 80,
+          "weight": 500,
+          "align": "center",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 62,
+        "y": 8,
+        "width": 32,
+        "height": 50,
+        "animation": {
+          "type": "float",
+          "duration": 4
+        },
+        "visibility": [
+          {
+            "condition": "state",
+            "entity": "weather.home",
+            "state": [
+              "rainy",
+              "pouring",
+              "lightning",
+              "lightning-rainy",
+              "hail",
+              "snowy",
+              "snowy-rainy"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Temperature",
+        "text": {
+          "content": "{{ weather.home.temperature | round(0) }}°",
+          "size": 72,
+          "weight": 700,
+          "align": "left",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 6,
+        "y": 8,
+        "width": 55,
+        "height": 45
+      },
+      {
+        "name": "Condition",
+        "text": {
+          "content": "{{ weather.home | title }}",
+          "size": 20,
+          "weight": 500,
+          "align": "left",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 6,
+        "y": 54,
+        "width": 60,
+        "height": 14
+      },
+      {
+        "name": "Humidity",
+        "text": {
+          "content": "💧 {{ weather.home.humidity }}%",
+          "size": 15,
+          "weight": 500,
+          "align": "left",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 6,
+        "y": 76,
+        "width": 30,
+        "height": 12,
+        "opacity": 0.85
+      },
+      {
+        "name": "Wind",
+        "text": {
+          "content": "💨 {{ weather.home.wind_speed | round(0) }} {{ weather.home.wind_speed_unit }}",
+          "size": 15,
+          "weight": 500,
+          "align": "left",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 38,
+        "y": 76,
+        "width": 40,
+        "height": 12,
+        "opacity": 0.85
+      },
+      {
+        "name": "Tap area",
+        "shape": {
+          "type": "rectangle",
+          "fill": "transparent"
+        },
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 100,
+        "tap_action": {
+          "action": "more-info",
+          "entity": "weather.home"
+        }
+      }
+    ]
+  },
+  "slots": [
+    {
+      "id": "weather.home",
+      "domain": "weather",
+      "label": "Weather"
+    }
+  ],
+  "assets": {}
+}

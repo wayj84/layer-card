@@ -1,0 +1,200 @@
+{
+  "layer_card_design": 1,
+  "id": "music",
+  "name": "Music player",
+  "description": "Blurred album art behind the cover, title, artist, controls and a volume slider.",
+  "config": {
+    "design": {
+      "preset": "custom",
+      "width": 480,
+      "height": 240
+    },
+    "background_gradient": {
+      "type": "linear",
+      "angle": 180,
+      "colors": [
+        "#222",
+        "#111"
+      ]
+    },
+    "layers": [
+      {
+        "name": "Blurred art",
+        "picture": {
+          "url": "{{ media_player.music.entity_picture }}",
+          "fit": "cover"
+        },
+        "x": -10,
+        "y": -20,
+        "width": 120,
+        "height": 140,
+        "interactive": false,
+        "effects": [
+          {
+            "type": "blur",
+            "amount": 28
+          },
+          {
+            "type": "brightness",
+            "amount": 60
+          }
+        ]
+      },
+      {
+        "name": "Cover",
+        "picture": {
+          "url": "{{ media_player.music.entity_picture }}",
+          "fit": "cover"
+        },
+        "x": 4,
+        "y": 10,
+        "width": 33,
+        "height": 66,
+        "radius": 14,
+        "effects": [
+          {
+            "type": "drop_shadow",
+            "color": "rgba(0,0,0,0.6)",
+            "x": 0,
+            "y": 8,
+            "blur": 24,
+            "opacity": 1
+          }
+        ],
+        "tap_action": {
+          "action": "more-info",
+          "entity": "media_player.music"
+        }
+      },
+      {
+        "name": "Title",
+        "text": {
+          "content": "{{ media_player.music.media_title | default('Nothing playing') }}",
+          "size": 22,
+          "weight": 700,
+          "align": "left",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 41,
+        "y": 10,
+        "width": 56,
+        "height": 16
+      },
+      {
+        "name": "Artist",
+        "text": {
+          "content": "{{ media_player.music.media_artist }}",
+          "size": 15,
+          "weight": 400,
+          "align": "left",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 41,
+        "y": 27,
+        "width": 56,
+        "height": 12,
+        "opacity": 0.8
+      },
+      {
+        "name": "Previous",
+        "text": {
+          "content": "⏮",
+          "size": 26,
+          "weight": 500,
+          "align": "center",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": true,
+        "x": 41,
+        "y": 44,
+        "width": 14,
+        "height": 20,
+        "tap_action": {
+          "action": "perform-action",
+          "perform_action": "media_player.media_previous_track",
+          "target": {
+            "entity_id": "media_player.music"
+          }
+        }
+      },
+      {
+        "name": "Play / pause",
+        "text": {
+          "content": "⏯",
+          "size": 34,
+          "weight": 500,
+          "align": "center",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": true,
+        "x": 56,
+        "y": 42,
+        "width": 16,
+        "height": 24,
+        "tap_action": {
+          "action": "perform-action",
+          "perform_action": "media_player.media_play_pause",
+          "target": {
+            "entity_id": "media_player.music"
+          }
+        }
+      },
+      {
+        "name": "Next",
+        "text": {
+          "content": "⏭",
+          "size": 26,
+          "weight": 500,
+          "align": "center",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": true,
+        "x": 73,
+        "y": 44,
+        "width": 14,
+        "height": 20,
+        "tap_action": {
+          "action": "perform-action",
+          "perform_action": "media_player.media_next_track",
+          "target": {
+            "entity_id": "media_player.music"
+          }
+        }
+      },
+      {
+        "name": "Volume",
+        "control": {
+          "type": "slider",
+          "entity": "media_player.music",
+          "color": "#ffffff",
+          "track": "rgba(255,255,255,0.25)",
+          "thickness": 6
+        },
+        "x": 41,
+        "y": 72,
+        "width": 54,
+        "height": "12%"
+      }
+    ]
+  },
+  "slots": [
+    {
+      "id": "media_player.music",
+      "domain": "media_player",
+      "label": "Music player"
+    }
+  ],
+  "assets": {}
+}

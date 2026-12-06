@@ -1,0 +1,249 @@
+{
+  "layer_card_design": 1,
+  "id": "room",
+  "name": "Room photo with status pills",
+  "description": "Your room photo, a light-on photo that fades in with the light, and tappable status pills.",
+  "config": {
+    "design": {
+      "preset": "custom",
+      "width": 480,
+      "height": 300
+    },
+    "background_gradient": {
+      "type": "linear",
+      "angle": 160,
+      "colors": [
+        "#3a3f4b",
+        "#16181d"
+      ]
+    },
+    "layers": [
+      {
+        "name": "Room photo",
+        "picture": {
+          "url": "lc-asset:room",
+          "fit": "cover"
+        },
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 100,
+        "interactive": false
+      },
+      {
+        "name": "Light on",
+        "picture": {
+          "url": "lc-asset:room_on",
+          "fit": "cover",
+          "fade_with": "light.room"
+        },
+        "x": 0,
+        "y": 0,
+        "width": 100,
+        "height": 100,
+        "interactive": false
+      },
+      {
+        "name": "Shade",
+        "shape": {
+          "type": "rectangle",
+          "gradient": {
+            "type": "linear",
+            "angle": 180,
+            "colors": [
+              "#00000000",
+              "#000000b0"
+            ]
+          }
+        },
+        "x": 0,
+        "y": 45,
+        "width": 100,
+        "height": 55,
+        "interactive": false
+      },
+      {
+        "name": "Room name",
+        "text": {
+          "content": "Living room",
+          "size": 26,
+          "weight": 700,
+          "align": "left",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 5,
+        "y": 62,
+        "width": 60,
+        "height": 14
+      },
+      {
+        "name": "Light pill",
+        "shape": {
+          "type": "rectangle",
+          "fill": "rgba(255,255,255,0.16)",
+          "radius": 999
+        },
+        "effects": [
+          {
+            "type": "backdrop_blur",
+            "amount": 10
+          }
+        ],
+        "x": 5,
+        "y": 80,
+        "width": 27,
+        "height": 12,
+        "tap_action": {
+          "action": "toggle",
+          "entity": "light.room"
+        }
+      },
+      {
+        "name": "Light pill on",
+        "shape": {
+          "type": "rectangle",
+          "fill": "#ffc107d9",
+          "radius": 999
+        },
+        "x": 5,
+        "y": 80,
+        "width": 27,
+        "height": 12,
+        "interactive": false,
+        "transition": 300,
+        "visibility": [
+          {
+            "condition": "state",
+            "entity": "light.room",
+            "state": "on"
+          }
+        ]
+      },
+      {
+        "name": "Light text",
+        "text": {
+          "content": "💡 {{ light.room }}",
+          "size": 14,
+          "weight": 600,
+          "align": "center",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 5,
+        "y": 80,
+        "width": 27,
+        "height": 12
+      },
+      {
+        "name": "Temp pill",
+        "shape": {
+          "type": "rectangle",
+          "fill": "rgba(255,255,255,0.16)",
+          "radius": 999
+        },
+        "effects": [
+          {
+            "type": "backdrop_blur",
+            "amount": 10
+          }
+        ],
+        "x": 35,
+        "y": 80,
+        "width": 27,
+        "height": 12,
+        "tap_action": {
+          "action": "more-info",
+          "entity": "sensor.room_temperature"
+        }
+      },
+      {
+        "name": "Temp text",
+        "text": {
+          "content": "🌡 {{ sensor.room_temperature | round(1) | unit }}",
+          "size": 14,
+          "weight": 600,
+          "align": "center",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 35,
+        "y": 80,
+        "width": 27,
+        "height": 12
+      },
+      {
+        "name": "Humidity pill",
+        "shape": {
+          "type": "rectangle",
+          "fill": "rgba(255,255,255,0.16)",
+          "radius": 999
+        },
+        "effects": [
+          {
+            "type": "backdrop_blur",
+            "amount": 10
+          }
+        ],
+        "x": 65,
+        "y": 80,
+        "width": 30,
+        "height": 12,
+        "tap_action": {
+          "action": "more-info",
+          "entity": "sensor.room_humidity"
+        }
+      },
+      {
+        "name": "Humidity text",
+        "text": {
+          "content": "💧 {{ sensor.room_humidity | round(0) | unit }}",
+          "size": 14,
+          "weight": 600,
+          "align": "center",
+          "valign": "middle",
+          "color": "#ffffff",
+          "font": "Inter"
+        },
+        "interactive": false,
+        "x": 65,
+        "y": 80,
+        "width": 30,
+        "height": 12
+      }
+    ]
+  },
+  "slots": [
+    {
+      "id": "light.room",
+      "domain": "light",
+      "label": "Room light"
+    },
+    {
+      "id": "sensor.room_temperature",
+      "domain": "sensor",
+      "label": "Room temperature",
+      "device_class": "temperature"
+    },
+    {
+      "id": "sensor.room_humidity",
+      "domain": "sensor",
+      "label": "Room humidity",
+      "device_class": "humidity"
+    }
+  ],
+  "assets": {
+    "room": {
+      "prompt": "Photo of the room (light off)"
+    },
+    "room_on": {
+      "prompt": "Same photo with the light on (optional)"
+    }
+  }
+}
