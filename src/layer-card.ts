@@ -1,5 +1,5 @@
 import { LitElement, css, html, nothing, render as litRender, svg, type PropertyValues } from "lit";
-import { effectSvg, isSvgEffect } from "./effects";
+import { effectSvg, ghostSvg, isSvgEffect } from "./effects";
 import { collectEntities, collectMediaQueries, hasTimeCondition, type MediaMatcher } from "./conditions";
 import "./editor";
 import "./overlay";
@@ -737,7 +737,10 @@ export class LayerCard extends LitElement {
     }
     litRender(
       svg`${this._views.map((v, i) =>
-        v.effects.map((e, j) => (e.enabled !== false ? effectSvg(e, `${this._fxPrefix}-${i}-${j}`, this._fxSize(i)) ?? nothing : nothing)),
+        [
+          v.effects.map((e, j) => (e.enabled !== false ? effectSvg(e, `${this._fxPrefix}-${i}-${j}`, this._fxSize(i)) ?? nothing : nothing)),
+          v.ghosts.map(({ e, j }) => ghostSvg(e, `${this._fxPrefix}-${i}-g${j}`) ?? nothing),
+        ],
       )}`,
       this._pageDefs,
     );
@@ -1093,7 +1096,18 @@ export class LayerCard extends LitElement {
       return html`<div class="${cls} fill scale-locked" data-layer=${i} data-bw=${ls.width} data-bh=${ls.height}
           style=${style.replace(/(^|; )height: auto/, "$1height: " + ls.height + "px")}
         >${clip(html`${bg}<div class="scale-box" style="width:${ls.width}px;height:${ls.height}px">${content}</div>`)}${catcher}</div>`;
-    return html`<div class="${cls} ${v.autoHeight && !member ? "auto-height" : "fill"} ${l.adjust ? "adjust" : ""}" data-layer=${i} style=${style}>${clip(html`${bg}${content}`)}${catcher}</div>`;
+    const main = html`<div class="${cls} ${v.autoHeight && !member ? "auto-height" : "fill"} ${l.adjust ? "adjust" : ""}" data-layer=${i} style=${style}>${clip(html`${bg}${content}`)}${catcher}</div>`;
+    if (!v.ghosts.length || !v.visible) return main;
+    // Blended outer effects: a copy of the layer drawn behind it, showing only the effect, mixed with what is below.
+    const base = style
+      .split(";")
+      .filter((d) => !/^\s*(filter|mix-blend-mode|backdrop-filter|-webkit-backdrop-filter)\s*:/.test(d))
+      .join(";");
+    const ghosts = v.ghosts.map(
+      ({ e, j }) => html`<div class="${cls} ghost ${v.autoHeight && !member ? "auto-height" : "fill"}" aria-hidden="true"
+        style="${base}; filter: url(#${this._fxPrefix}-${i}-g${j}); mix-blend-mode: ${String(e.blend)}; pointer-events: none">${clip(content)}</div>`,
+    );
+    return html`${ghosts}${main}`;
   }
 
   protected render() {
@@ -1137,11 +1151,12 @@ export class LayerCard extends LitElement {
       <ha-card style=${cardStyle + heightStyle} class="${this._editing ? "editing" : ""} ${this._inEditor ? "in-editor" : ""} ${ex ? "workspace" : ""}">
         <div class="scaler ${scaled ? "scaled" : ""}" style=${scalerStyle}>
         <div class="canvas" style=${canvasStyle}>
-          ${this._views.some((v) => v.effects.some((e) => e.enabled !== false && isSvgEffect(e)))
+          ${this._views.some((v) => v.ghosts.length || v.effects.some((e) => e.enabled !== false && isSvgEffect(e)))
             ? html`<svg class="defs" width="0" height="0" aria-hidden="true">
-                ${this._views.map((v, i) =>
+                ${this._views.map((v, i) => [
                   v.effects.map((e, j) => (e.enabled !== false ? effectSvg(e, `${this._fxPrefix}-${i}-${j}`, this._fxSize(i)) ?? nothing : nothing)),
-                )}
+                  v.ghosts.map(({ e, j }) => ghostSvg(e, `${this._fxPrefix}-${i}-g${j}`) ?? nothing),
+                ])}
               </svg>`
             : nothing}
           ${cpic

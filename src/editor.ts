@@ -11,7 +11,7 @@ import { valueOptions } from "./rte";
 import { cameraOf } from "./camera";
 import { isBinding, type Binding, type BindableKey } from "./bind";
 import type { ActionConfig, AdjustConfig, Condition, Hass, LayerCardConfig, LayerConfig, LayerSettings, Override } from "./types";
-import { BLENDABLE, BLEND_MODES, EFFECTS, layerEffects, newEffect, overlayGradient, param, type Effect, type EffectType, type ParamDef } from "./effects";
+import { BLENDABLE, BLEND_MODES, OUTER_FX, EFFECTS, layerEffects, newEffect, overlayGradient, param, type Effect, type EffectType, type ParamDef } from "./effects";
 
 const fire = (el: HTMLElement, type: string, detail: unknown) =>
   el.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
@@ -1352,6 +1352,58 @@ export class LayerCardEditor extends LitElement {
 
   // ---------- pop-out panels ----------
 
+  /** Layer tab sections that can pop out into their own windows. */
+  private static SECTIONS: Record<string, string> = {
+    position: "Position and size",
+    transform: "Transform",
+    motion: "Motion",
+    effects: "Effects",
+    visibility: "Visibility conditions",
+    overrides: "Conditional overrides",
+  };
+
+  private _secBody(id: string, i: number, l: LayerConfig): TemplateResult {
+    switch (id) {
+      case "position":
+        return html`<div class="section grid2">
+          ${this._lengthField(i, l, "x", "X")}
+          ${this._lengthField(i, l, "y", "Y")}
+          ${this._lengthField(i, l, "width", "Width")}
+          ${this._lengthField(i, l, "height", "Height")}
+        </div>`;
+      case "transform":
+        return l.folder ? this._renderTransform(i, l, true) : this._renderTransform(i, l);
+      case "motion":
+        return l.folder ? html`<div class="muted">Folders have no motion settings.</div>` : this._renderMotion(i, l);
+      case "effects":
+        return this._renderEffects(i, l);
+      case "visibility":
+        return html`<details class="section" ?open=${!!l.visibility?.length || this._popped("sec:visibility")}>
+          <summary>Visibility conditions ${l.visibility?.length ? html`<span class="badge">${l.visibility.length}</span>` : nothing}</summary>
+          <div class="muted">The layer shows only when all of these pass.</div>
+          ${this._conditionsEditor(l.visibility ?? [], (v) => this._patchLayer(i, { visibility: v.length ? v : undefined }))}
+        </details>`;
+      case "overrides":
+        return html`<details class="section" ?open=${!!l.overrides?.length || this._popped("sec:overrides")}>
+          <summary>Conditional overrides ${l.overrides?.length ? html`<span class="badge">${l.overrides.length}</span>` : nothing}</summary>
+          <div class="muted">When a rule's conditions pass, its settings replace the ones above. For each setting the first matching rule wins.</div>
+          ${(l.overrides ?? []).map((o, oi) => this._renderOverride(i, l, o, oi))}
+          <button @click=${() => this._patchLayer(i, { overrides: [...(l.overrides ?? []), { conditions: [], set: { opacity: 0.5 } }] })}>+ Add override</button>
+        </details>`;
+    }
+    return html``;
+  }
+
+  /** A Layer tab section with its pop-out button, or a note where it was while it is popped out. */
+  private _sec(id: string, i: number, l: LayerConfig): TemplateResult {
+    const key = `sec:${id}`;
+    if (!this.workspace) return this._secBody(id, i, l);
+    if (this._popped(key))
+      return html`<div class="sec-out">↗ ${LayerCardEditor.SECTIONS[id]} is in its own window
+        <button @click=${() => this._dock(key)}>⤡ Pop in</button></div>`;
+    return html`<div class="popable">${this._popBtn(key)}${this._secBody(id, i, l)}</div>`;
+  }
+
   private _popped(id: string): boolean {
     return this.workspace && !!this._pops[id];
   }
@@ -1425,6 +1477,15 @@ export class LayerCardEditor extends LitElement {
     const out: TemplateResult[] = [];
     if (this._pops.canvas) out.push(this._float("canvas", "Card", this._renderCanvasUnit()));
     if (this._pops.layers) out.push(this._float("layers", "Layers", this._renderLayersPanel()));
+    const sel = this._layers[this._selected];
+    for (const id of Object.keys(LayerCardEditor.SECTIONS)) {
+      const key = `sec:${id}`;
+      if (!this._pops[key]) continue;
+      const title = `${LayerCardEditor.SECTIONS[id]}${sel?.name ? `: ${sel.name}` : ""}`;
+      out.push(this._float(key, title, sel
+        ? this._secBody(id, this._selected, inLayout(sel, bus().layout || undefined))
+        : html`<div class="muted">Select a layer on the canvas or in the list.</div>`));
+    }
     const tabs = this._layerTabs();
     for (const key of ["content", "settings"] as const) {
       if (!this._pops[key]) continue;
@@ -1567,8 +1628,8 @@ export class LayerCardEditor extends LitElement {
           }}>${blends.map((b) => html`<option value=${b} ?selected=${(l.blend_mode ?? "normal") === b}>${b.replace("-", " ")}</option>`)}</select>
         </label>
       </div>
-      ${this._renderTransform(i, l, true)}
-      ${this._renderEffects(i, l)}
+      ${this._sec("transform", i, l)}
+      ${this._sec("effects", i, l)}
       <details class="section" ?open=${!!l.visibility?.length}>
         <summary>Visibility conditions ${l.visibility?.length ? html`<span class="badge">${l.visibility.length}</span>` : nothing}</summary>
         <div class="muted">The whole folder shows only when all of these pass.</div>
@@ -1875,7 +1936,7 @@ export class LayerCardEditor extends LitElement {
           ${open && def
             ? html`<div class="fx-params">${e.type === "gradient_overlay" ? this._gradientEditor(overlayGradient(e), (g) => update(j, { gradient: g })) : nothing}
                 ${def.params.map((p) => this._fxParam(e, p, (v) => update(j, { [p.key]: v })))}
-                ${BLENDABLE.has(e.type)
+                ${BLENDABLE.has(e.type) || (OUTER_FX.has(e.type) && !!(l.shape || l.text || l.picture))
                   ? html`<label>Blend mode <select @change=${(ev: Event) => {
                       const v = (ev.target as HTMLSelectElement).value;
                       update(j, { blend: v === "normal" ? undefined : v });
@@ -1951,12 +2012,7 @@ export class LayerCardEditor extends LitElement {
       ${bus().layout
         ? html`<div class="layout-note">Editing the <b>${this._config?.layouts?.find((x) => x.id === bus().layout)?.name ?? bus().layout}</b> layout: position, size, rotation and hiding apply to it only.</div>`
         : nothing}
-      <div class="section grid2">
-        ${this._lengthField(i, l, "x", "X")}
-        ${this._lengthField(i, l, "y", "Y")}
-        ${this._lengthField(i, l, "width", "Width")}
-        ${this._lengthField(i, l, "height", "Height")}
-      </div>
+      ${this._sec("position", i, l)}
       <div class="section">
         ${isBinding(l.rotation)
           ? this._bindingEditor(i, "rotation", "Rotation", l.rotation)
@@ -2035,9 +2091,9 @@ export class LayerCardEditor extends LitElement {
       </div>
       ${this._entityList()}
       ${this._renderShape(i, l)}
-      ${this._renderTransform(i, l)}
-      ${this._renderMotion(i, l)}
-      ${this._renderEffects(i, l)}
+      ${this._sec("transform", i, l)}
+      ${this._sec("motion", i, l)}
+      ${this._sec("effects", i, l)}
       ${this._renderStyles(i, l)}
       <div class="section">
         <label class="check"><input type="checkbox" .checked=${l.interactive !== false}
@@ -2054,17 +2110,8 @@ export class LayerCardEditor extends LitElement {
           : nothing}
       </div>
       ${l.adjust ? nothing : this._renderActions(i, l)}
-      <details class="section" ?open=${!!l.visibility?.length}>
-        <summary>Visibility conditions ${l.visibility?.length ? html`<span class="badge">${l.visibility.length}</span>` : nothing}</summary>
-        <div class="muted">The layer shows only when all of these pass.</div>
-        ${this._conditionsEditor(l.visibility ?? [], (v) => this._patchLayer(i, { visibility: v.length ? v : undefined }))}
-      </details>
-      <details class="section" ?open=${!!l.overrides?.length}>
-        <summary>Conditional overrides ${l.overrides?.length ? html`<span class="badge">${l.overrides.length}</span>` : nothing}</summary>
-        <div class="muted">When a rule's conditions pass, its settings replace the ones above. For each setting the first matching rule wins.</div>
-        ${(l.overrides ?? []).map((o, oi) => this._renderOverride(i, l, o, oi))}
-        <button @click=${() => this._patchLayer(i, { overrides: [...(l.overrides ?? []), { conditions: [], set: { opacity: 0.5 } }] })}>+ Add override</button>
-      </details>
+      ${this._sec("visibility", i, l)}
+      ${this._sec("overrides", i, l)}
       <details class="section">
         <summary>Advanced</summary>
         <label>Extra CSS <input type="text" placeholder="e.g. mix-blend-mode: screen" .value=${l.css ?? ""}
@@ -2893,6 +2940,34 @@ export class LayerCardEditor extends LitElement {
   }
 
   static styles = css`
+    .popable {
+      position: relative;
+    }
+    .popable > .pop-btn {
+      position: absolute;
+      top: -9px;
+      right: 2px;
+      z-index: 2;
+      padding: 0 5px;
+      font-size: 12px;
+      opacity: 0.55;
+    }
+    .popable:hover > .pop-btn {
+      opacity: 1;
+    }
+    .sec-out {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border: 1px dashed var(--divider-color, #ccc);
+      border-radius: 6px;
+      font-size: 12px;
+      color: var(--secondary-text-color, #777);
+    }
+    .sec-out button {
+      margin-left: auto;
+    }
     .canvas-unit {
       position: relative;
       display: flex;

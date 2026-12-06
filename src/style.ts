@@ -1,7 +1,7 @@
 import { checkConditions, type MediaMatcher } from "./conditions";
 import type { Hass, LayerConfig, LayerSettings, MaskConfig, ResolvedSettings, ShadowConfig } from "./types";
 import { toCssLength } from "./units";
-import { effectFilter, layerEffects, param } from "./effects";
+import { effectFilter, isGhostFx, layerEffects, param } from "./effects";
 import { resolveBindings } from "./bind";
 import { fade, gradientCss } from "./shape";
 import { renderTemplate } from "./template";
@@ -36,7 +36,7 @@ export function resolveSettings(layer: LayerConfig, hass: Hass, matchMedia?: Med
 }
 
 /** Converts resolved settings into an inline CSS declaration string for the layer wrapper. */
-export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number, tintId?: string, clipInside = false): string {
+export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number, tintId?: string, clipInside = false, ghostable = false): string {
   // tintId is the prefix for this layer's SVG filter ids.
   const decl: string[] = [];
   const push = (k: string, v: string | undefined) => {
@@ -56,7 +56,7 @@ export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number
   const filters: string[] = [];
   const backdrops: string[] = [];
   layerEffects(s).forEach((e, j) => {
-    if (e.enabled === false) return;
+    if (e.enabled === false || isGhostFx(e, ghostable)) return;
     if (e.type === "backdrop_blur") {
       backdrops.push(`blur(${Number(param(e, "amount")) || 0}px)`);
       return;
@@ -225,7 +225,9 @@ export function computeLayer(
   if (opts.color) settings.color = opts.color;
   // Folders and shared spaces keep crop and mask on themselves; other layers clip an inner wrapper.
   const clipInside = !layer.folder && !layer.share;
-  let style = layerStyle(settings, visible, index + 1, `${fxPrefix}-${index}`, clipInside);
+  // Shapes, text and pictures can draw outer effects as a blended copy behind themselves.
+  const ghostable = !!(layer.shape || layer.text || layer.picture);
+  let style = layerStyle(settings, visible, index + 1, `${fxPrefix}-${index}`, clipInside, ghostable);
   if (layer.folder) {
     // A folder covers the canvas; its children keep their own positions inside it.
     // Its own rotation, slant and perspective are applied by the card around the box its contents fill.
@@ -244,6 +246,7 @@ export function computeLayer(
     visible,
     settings,
     effects: layerEffects(settings),
+    ghosts: layerEffects(settings).map((e, j) => ({ e, j })).filter(({ e }) => isGhostFx(e, ghostable)),
     style,
     clip: clipInside ? clipCss(settings) : "",
     transform: transformCss(settings),

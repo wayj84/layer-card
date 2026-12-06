@@ -52,11 +52,11 @@ const opacity = (d = 1): ParamDef => ({ key: "opacity", label: "Opacity", kind: 
 const pct = (key: string, label: string, d: number, max = 200): ParamDef => ({ key, label, kind: "percent", default: d, min: 0, max, step: 1 });
 
 export const EFFECTS: Record<EffectType, EffectDef> = {
-  drop_shadow: { label: "Drop shadow", params: [color("color", "Colour", "rgba(0,0,0,0.5)"), px("x", "X", 0, -50, 50), px("y", "Y", 4, -50, 50), px("blur", "Blur", 10, 0, 60)] },
-  inner_shadow: { label: "Inner shadow", params: [color("color", "Colour", "rgba(0,0,0,0.6)"), px("x", "X", 2, -30, 30), px("y", "Y", 2, -30, 30), px("blur", "Blur", 4, 0, 30)] },
-  outer_glow: { label: "Outer glow", params: [color("color", "Colour", "rgba(255,255,200,0.9)"), px("size", "Size", 10, 0, 60)] },
-  inner_glow: { label: "Inner glow", params: [color("color", "Colour", "rgba(255,255,255,0.8)"), px("size", "Size", 6, 0, 30)] },
-  stroke: { label: "Stroke", params: [color("color", "Colour", "#ffffff"), px("size", "Size", 2, 1, 20)] },
+  drop_shadow: { label: "Drop shadow", params: [color("color", "Colour", "rgba(0,0,0,0.5)"), px("x", "X", 0, -50, 50), px("y", "Y", 4, -50, 50), px("blur", "Blur", 10, 0, 60), opacity(1)] },
+  inner_shadow: { label: "Inner shadow", params: [color("color", "Colour", "rgba(0,0,0,0.6)"), px("x", "X", 2, -30, 30), px("y", "Y", 2, -30, 30), px("blur", "Blur", 4, 0, 30), opacity(1)] },
+  outer_glow: { label: "Outer glow", params: [color("color", "Colour", "rgba(255,255,200,0.9)"), px("size", "Size", 10, 0, 60), opacity(1)] },
+  inner_glow: { label: "Inner glow", params: [color("color", "Colour", "rgba(255,255,255,0.8)"), px("size", "Size", 6, 0, 30), opacity(1)] },
+  stroke: { label: "Stroke", params: [color("color", "Colour", "#ffffff"), px("size", "Size", 2, 1, 20), opacity(1)] },
   color_overlay: { label: "Colour overlay", params: [color("color", "Colour", "#ffd600"), opacity(1)] },
   gradient_overlay: {
     label: "Gradient overlay",
@@ -108,6 +108,45 @@ export function param(e: Effect, key: string): number | string {
 /** Effects that can mix with the layer's own pixels using a blend mode. */
 export const BLENDABLE = new Set<EffectType>(["inner_shadow", "inner_glow", "color_overlay", "gradient_overlay", "bevel_emboss"]);
 
+/** Effects drawn outside the layer's shape. They can blend only when drawn as their own copy behind the layer. */
+export const OUTER_FX = new Set<EffectType>(["drop_shadow", "outer_glow", "stroke"]);
+
+/** Whether an effect is drawn as a separate, blended copy behind the layer (shapes, text and pictures only). */
+export function isGhostFx(e: Effect, ghostable: boolean): boolean {
+  return ghostable && e.enabled !== false && OUTER_FX.has(e.type) && !!e.blend && e.blend !== "normal";
+}
+
+/** A colour at an opacity (0 to 1). */
+function faded(c: string, o: number): string {
+  return o >= 1 ? c : `color-mix(in srgb, ${c} ${Math.round(Math.max(0, o) * 1000) / 10}%, transparent)`;
+}
+
+/** The SVG filter for an outer effect drawn on its own (no layer pixels), for its blended copy. */
+export function ghostSvg(e: Effect, id: string): SVGTemplateResult | undefined {
+  const n = (k: string) => num(param(e, k));
+  const c = (k: string) => String(param(e, k));
+  const head = (inner: SVGTemplateResult) =>
+    svg`<filter id=${id} x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB">${inner}</filter>`;
+  switch (e.type) {
+    case "drop_shadow":
+      return head(svg`<feGaussianBlur in="SourceAlpha" stdDeviation=${n("blur") / 2} result="b" />
+        <feOffset in="b" dx=${n("x")} dy=${n("y")} result="o" />
+        <feFlood flood-color=${c("color")} flood-opacity=${n("opacity")} result="c" />
+        <feComposite in="c" in2="o" operator="in" />`);
+    case "outer_glow":
+      return head(svg`<feGaussianBlur in="SourceAlpha" stdDeviation=${n("size") / 2} result="b" />
+        <feFlood flood-color=${c("color")} flood-opacity=${n("opacity")} result="c" />
+        <feComposite in="c" in2="b" operator="in" />`);
+    case "stroke":
+      return head(svg`<feMorphology in="SourceAlpha" operator="dilate" radius=${n("size")} result="d" />
+        <feFlood flood-color=${c("color")} flood-opacity=${n("opacity")} result="c" />
+        <feComposite in="c" in2="d" operator="in" result="s" />
+        <feComposite in="s" in2="SourceAlpha" operator="out" />`);
+    default:
+      return undefined;
+  }
+}
+
 export const BLEND_MODES = ["normal", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light",
   "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity"];
 
@@ -130,9 +169,9 @@ export function effectFilter(e: Effect, id: string): string | undefined {
   switch (e.type) {
     case "drop_shadow":
       if (typeof e.css === "string") return `drop-shadow(${e.css})`;
-      return `drop-shadow(${n("x")}px ${n("y")}px ${n("blur")}px ${param(e, "color")})`;
+      return `drop-shadow(${n("x")}px ${n("y")}px ${n("blur")}px ${faded(String(param(e, "color")), n("opacity"))})`;
     case "outer_glow":
-      return `drop-shadow(0 0 ${n("size")}px ${param(e, "color")})`;
+      return `drop-shadow(0 0 ${n("size")}px ${faded(String(param(e, "color")), n("opacity"))})`;
     case "blur":
       return `blur(${n("amount")}px)`;
     case "brightness":
@@ -227,7 +266,7 @@ export function effectSvg(e: Effect, id: string, size?: { width: number; height:
         <feComponentTransfer in="SourceAlpha" result="inv"><feFuncA type="table" tableValues="1 0" /></feComponentTransfer>
         <feOffset in="inv" dx=${dx} dy=${dy} result="off" />
         <feGaussianBlur in="off" stdDeviation=${blur / 2} result="b" />
-        <feFlood flood-color=${c("color")} result="c" />
+        <feFlood flood-color=${c("color")} flood-opacity=${n("opacity")} result="c" />
         <feComposite in="c" in2="b" operator="in" result="sh" />
         <feComposite in="sh" in2="SourceAlpha" operator="in" result="inner" />
         ${over("inner", e.blend)}
@@ -236,7 +275,7 @@ export function effectSvg(e: Effect, id: string, size?: { width: number; height:
     case "stroke":
       return svg`<filter id=${id} x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
         <feMorphology in="SourceAlpha" operator="dilate" radius=${n("size")} result="d" />
-        <feFlood flood-color=${c("color")} result="c" />
+        <feFlood flood-color=${c("color")} flood-opacity=${n("opacity")} result="c" />
         <feComposite in="c" in2="d" operator="in" result="s" />
         <feMerge><feMergeNode in="s" /><feMergeNode in="SourceGraphic" /></feMerge>
       </filter>`;
