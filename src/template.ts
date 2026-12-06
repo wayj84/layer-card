@@ -1,6 +1,14 @@
 import type { Hass } from "./types";
 
 const RE = /\{\{\s*(.+?)\s*\}\}/g;
+
+/** Splits "{{ sensor.x.attr | round(1) | unit }}" style expressions into parts, for the editor's value blocks. */
+export function parseExpr(expr: string): { entity: string; attribute?: string; filters: string[] } | undefined {
+  const [e, ...filters] = expr.split("|").map((s) => s.trim());
+  const m = ENTITY.exec(e);
+  if (!m) return undefined;
+  return { entity: m[1] ?? m[2], attribute: m[3], filters };
+}
 const ENTITY = /^(?:states\(\s*['"]([a-z_]+\.[\w]+)['"]\s*\)|([a-z_]+\.[\w]+)(?:\.([\w]+))?)$/;
 
 /** Entity ids a text template reads. */
@@ -17,7 +25,11 @@ export function templateEntities(t: string | undefined, out: Set<string>): void 
  * Fills {{ sensor.x }} (state), {{ sensor.x.attribute }} and {{ states('sensor.x') }} with live values.
  * Filters: | round(n), | unit (adds the unit), | upper, | lower, | title, | default('text').
  */
-export function renderTemplate(t: string, hass: Hass | undefined): string {
+export function renderTemplate(t: string, hass: Hass | undefined, escape = false): string {
+  const out = (v: unknown) => {
+    const s = v === undefined || v === null ? "" : String(v);
+    return escape ? s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") : s;
+  };
   return t.replace(RE, (_all, body: string) => {
     const [expr, ...filters] = body.split("|").map((s) => s.trim());
     const e = ENTITY.exec(expr);
@@ -40,6 +52,6 @@ export function renderTemplate(t: string, hass: Hass | undefined): string {
       else if (m[1] === "title") v = String(v ?? "").replace(/\b\w/g, (c) => c.toUpperCase());
       else if (m[1] === "default" && (v === undefined || v === "unavailable" || v === "unknown")) v = arg;
     }
-    return v === undefined || v === null ? "" : String(v);
+    return out(v);
   });
 }

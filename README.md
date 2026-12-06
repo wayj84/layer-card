@@ -67,7 +67,9 @@ Photoshop-style editor that fills the window:
 
 **Adjustment layers** change the colours of everything under them, inside their box: hue shift, colorize, saturation, black and white, invert, sepia, brightness and contrast.
 
-**Text layers** show your own text with live values: `Lounge {{ sensor.lounge_temperature | round(1) | unit }}`.
+**Text layers** have a word-processor editor: select any part of the text and make it bold, italic, underlined or struck through, or change its font, size or colour. Alignment works per line. **＋ Value** inserts a live value from an entity as a block: pick the entity, then the value (its state or any attribute, each shown with what it holds now), and how to show it (rounding, unit, upper or lower case, what to show when there is nothing). Click a block later to change it. The font menu offers popular Google Fonts with previews, or type any Google Font name; these load from the internet on each device. **</>** shows the source, which stays readable: a small set of HTML tags around `{{ sensor.lounge_temperature | round(1) | unit }}` values. Plain text from older versions keeps working.
+
+**Pictures from entities:** any picture field (picture layers, backgrounds) has **◉ From entity**, which uses a picture an entity provides, like a media player's album art (`{{ media_player.living_room.entity_picture }}`). It changes when the song does.
 
 **Device layouts:** add a Phone or Tablet layout (or your own media query). While a layout is picked, moving, resizing, rotating and hiding change that layout only; the dashboard switches automatically.
 
@@ -135,8 +137,8 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | Option | Default | Description |
 | --- | --- | --- |
 | `card` | | Any card config, built-in or custom. A layer has a `card`, `shape`, `text`, `picture`, `adjust`, `folder` or `share`. |
-| `picture` | | A picture layer: `{ url, fit, position }`; `fit` is `contain` (default), `cover` or `stretch`. Transparent PNGs keep their see-through parts, so shadows, glows and strokes follow the outline. In the editor, **⤒ Upload** next to any picture field sends a picture from your device to Home Assistant and fills in its address. |
-| `text` | | A text layer: `{ content, size, weight, font, align, valign, color, line_height }`. `content` can hold live values: `{{ sensor.x }}`, `{{ light.x.brightness }}`, with filters `round(n)`, `unit`, `upper`, `lower`, `title`, `default('text')`. |
+| `picture` | | A picture layer: `{ url, fit, position }`; `url` can be a live value such as `{{ media_player.x.entity_picture }}`; `fit` is `contain` (default), `cover` or `stretch`. Transparent PNGs keep their see-through parts, so shadows, glows and strokes follow the outline. In the editor, **⤒ Upload** next to any picture field sends a picture from your device to Home Assistant and fills in its address. |
+| `text` | | A text layer: `{ content, size, weight, font, align, valign, color, line_height }`. `content` is plain text or a safe subset of HTML (`b`, `i`, `u`, `s`, `span` and `div` with font, size, colour and alignment styles). Google Fonts named in `font` or the content load automatically. `content` can hold live values: `{{ sensor.x }}`, `{{ light.x.brightness }}`, with filters `round(n)`, `unit`, `upper`, `lower`, `title`, `default('text')`. |
 | `adjust` | | An adjustment layer: `{ type, amount, color }`; `type` is `hue` (degrees), `colorize` (with `color`), `saturation`, `grayscale`, `invert`, `sepia`, `brightness` or `contrast` (%). |
 | `folder` | | Makes this layer a folder (give it an `id`). Layers with `parent: <id>` sit inside it. A folder's `rotation`, `skew_x`, `skew_y` and `warp` turn, slant and add perspective to everything inside as one, around the area its layers fill (select the folder and press T). |
 | `share` | | Makes this layer a shared space (give it an `id`): `{ arrange: row/column/grid/turns, gap, interval, align }`. Members have `parent: <id>`. |

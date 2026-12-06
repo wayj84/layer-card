@@ -12,6 +12,8 @@ import { gradientCss, fade, renderShape } from "./shape";
 import "./bg";
 import { backgroundOf } from "./style";
 import { installTransformedPointer } from "./pointer";
+import { ensureFonts, fontsIn } from "./richtext";
+import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { containers, descendants, designFor, inLayout, layerTree, routeLayout, warpMatrix } from "./layout";
 import { templateEntities } from "./template";
 import { cameraOf } from "./camera";
@@ -21,7 +23,7 @@ import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.20.9";
+export const CARD_VERSION = "0.20.10";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -192,7 +194,10 @@ export class LayerCard extends LitElement {
         if (isBinding(v)) out.add(v.entity);
       }
       templateEntities(l.text?.content, out);
+      templateEntities(l.picture?.url, out);
+      templateEntities(l.background_image?.url, out);
     }
+    templateEntities(c.background_image?.url, out);
     return [...out];
   }
 
@@ -587,7 +592,7 @@ export class LayerCard extends LitElement {
       return;
     }
     this._error = undefined;
-    const key = JSON.stringify(views.map((v) => [v.visible, v.style, v.clip, v.effects, v.bg, v.text]));
+    const key = JSON.stringify(views.map((v) => [v.visible, v.style, v.clip, v.effects, v.bg, v.text, v.picture]));
     if (force || key !== this._viewKey) {
       this._viewKey = key;
       // Layers that just became visible get the hass they missed while hidden.
@@ -1038,8 +1043,8 @@ export class LayerCard extends LitElement {
     else if (l.picture) {
       const pc = l.picture;
       const fit = pc.fit === "cover" ? "cover" : pc.fit === "stretch" ? "fill" : "contain";
-      content = pc.url
-        ? html`<img class="picture" src=${pc.url} alt=${l.name ?? ""} draggable="false" style="object-fit:${fit};object-position:${pc.position ?? "center"}" />`
+      content = v.picture
+        ? html`<img class="picture" src=${v.picture} alt=${l.name ?? ""} draggable="false" style="object-fit:${fit};object-position:${pc.position ?? "center"}" />`
         : html`<div class="picture empty">🖼</div>`;
     }
     else if (l.text) {
@@ -1054,7 +1059,8 @@ export class LayerCard extends LitElement {
         `align-items:${t.valign === "middle" ? "center" : t.valign === "bottom" ? "flex-end" : "flex-start"}`,
         t.line_height ? `line-height:${t.line_height}` : "",
       ].filter(Boolean).join(";");
-      content = html`<div class="text" style=${ts}>${v.text}</div>`;
+      ensureFonts(fontsIn(t.content, t.font));
+      content = html`<div class="text" style=${ts}>${v.rich ? html`<div class="rt-body">${unsafeHTML(v.text ?? "")}</div>` : v.text}</div>`;
     } else if (l.card) {
       const cam = cameraOf(l);
       if (cam && this._camerasPaused()) {
@@ -1087,7 +1093,7 @@ export class LayerCard extends LitElement {
         : `aspect-ratio: ${ratio ?? "16 / 9"}`;
     const bg = c.background;
     const cop = typeof c.background_opacity === "number" && c.background_opacity < 1 ? c.background_opacity : undefined;
-    const cpic = backgroundOf(c);
+    const cpic = backgroundOf(c, undefined, this._hass);
     const cgrad = gradientCss(c.background_gradient, cop);
     // Pictures, gradients and faded backgrounds are set on the card itself, so the layers' cards keep their own.
     const cardStyle = cpic
@@ -1355,6 +1361,12 @@ export class LayerCard extends LitElement {
       font: 11px var(--ha-font-family-body, sans-serif);
       background: rgba(0, 0, 0, 0.6);
       color: #fff;
+    }
+    .rt-body {
+      width: 100%;
+    }
+    .rt-body > div {
+      min-height: 1em;
     }
     .layer.auto-height > .text,
     .layer.auto-height > .clip > .text {

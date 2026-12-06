@@ -7,6 +7,8 @@ import { SHAPES, type GradientConfig, type ShapeConfig } from "./shape";
 import { ADJUST_DEFAULTS, ANIMATIONS } from "./style";
 import { containers, descendants, inLayout, layerTree, newId, routeLayout } from "./layout";
 import { renderTemplate } from "./template";
+import { GOOGLE_FONTS, ensureFonts } from "./richtext";
+import { valueOptions } from "./rte";
 import { cameraOf } from "./camera";
 import { isBinding, type Binding, type BindableKey } from "./bind";
 import type { ActionConfig, AdjustConfig, Condition, Hass, LayerCardConfig, LayerConfig, LayerSettings, Override } from "./types";
@@ -32,6 +34,7 @@ export class LayerCardEditor extends LitElement {
     hass: { attribute: false },
     lovelace: { attribute: false },
     workspace: { type: Boolean, reflect: true },
+    _picEntity: { state: true },
     _config: { state: true },
     _selected: { state: true },
     _multi: { state: true },
@@ -1316,6 +1319,7 @@ export class LayerCardEditor extends LitElement {
 
   private _uploading = "";
   private _uploadError?: { key: string; text: string };
+  private _picEntity?: { key: string; entity: string };
 
   /** A picture address with an Upload button next to it. */
   private _pictureField(label: string, url: string, placeholder: string, set: (url: string) => void): TemplateResult {
@@ -1343,7 +1347,37 @@ export class LayerCardEditor extends LitElement {
         ${this._uploading === key ? "Uploading…" : "⤒ Upload"}
         <input type="file" accept="image/*" hidden @change=${pick} />
       </label>
-    </div>${this._uploadError?.key === key ? html`<div class="upload-error">${this._uploadError.text}</div>` : nothing}`;
+      <button class="upload-btn" title="Use a picture from an entity, like album art" @click=${() => {
+        this._picEntity = this._picEntity?.key === key ? undefined : { key, entity: /\{\{\s*([\w]+\.[\w]+)/.exec(url)?.[1] ?? "" };
+      }}>◉ From entity</button>
+    </div>${this._uploadError?.key === key ? html`<div class="upload-error">${this._uploadError.text}</div>` : nothing}
+    ${this._picEntity?.key === key ? this._picEntityPicker(url, set) : nothing}
+    ${url.includes("{{") ? html`<div class="muted">Now: ${renderTemplate(url, this._hass) || "(no picture right now)"}</div>` : nothing}`;
+  }
+
+  /** Entity + value picker that sets a picture URL to a live value, such as a media player's entity_picture. */
+  private _picEntityPicker(url: string, set: (url: string) => void): TemplateResult {
+    const pe = this._picEntity!;
+    const attr = /\{\{\s*[\w]+\.[\w]+\.(\w+)/.exec(url)?.[1] ?? "";
+    const opts = valueOptions(this._hass, pe.entity);
+    return html`<div class="pic-entity">
+      <label>Entity <input type="text" list="lc-pic-ents" .value=${pe.entity} placeholder="media_player.living_room"
+        @change=${(e: Event) => {
+          const id = (e.target as HTMLInputElement).value.trim();
+          this._picEntity = { ...pe, entity: id };
+          const st = this._hass?.states?.[id];
+          if (st && "entity_picture" in (st.attributes ?? {})) set(`{{ ${id}.entity_picture }}`);
+        }} /></label>
+      <datalist id="lc-pic-ents">${this._entityIds().map((id) => html`<option value=${id}></option>`)}</datalist>
+      <label>Value <select ?disabled=${!pe.entity} @change=${(e: Event) => {
+        const a = (e.target as HTMLSelectElement).value;
+        set(`{{ ${pe.entity}${a ? `.${a}` : ""} }}`);
+      }}>
+        <option value="" disabled ?selected=${!url.includes("{{")}>Pick the value that holds the picture…</option>
+        ${opts.map(([k, t]) => html`<option value=${k} ?selected=${url.includes("{{") && attr === k && k !== ""}>${t}</option>`)}
+      </select></label>
+      <div class="muted">Album art is usually <b>entity_picture</b>. The picture changes when the value does.</div>
+    </div>`;
   }
 
   private _renderPictureEditor(i: number, l: LayerConfig): TemplateResult {
@@ -1415,28 +1449,17 @@ export class LayerCardEditor extends LitElement {
       this._patchLayer(i, { text: next as unknown as LayerConfig["text"] });
     };
     return html`<div class="section">
-      <label>Text
-        <textarea rows="3" .value=${t.content ?? ""} @input=${(e: Event) => set({ content: (e.target as HTMLTextAreaElement).value })}></textarea>
-      </label>
-      <div class="muted">Live values: {{ sensor.lounge_temperature }}, {{ sensor.x | round(1) }}, {{ sensor.x | unit }}, {{ light.kitchen.brightness }}</div>
-      <div class="muted">Now shows: <b>${renderTemplate(t.content ?? "", this._hass)}</b></div>
-      <div class="row">
-        <select @change=${(e: Event) => {
-          const id = (e.target as HTMLSelectElement).value;
-          if (id) set({ content: `${t.content ?? ""}{{ ${id} | unit }}` });
-          (e.target as HTMLSelectElement).value = "";
-        }}>
-          <option value="">+ Insert an entity's value…</option>
-          ${this._entityIds().map((id) => html`<option value=${id}>${id}</option>`)}
-        </select>
-      </div>
+      <layer-card-rte .content=${t.content ?? ""} .hass=${this._hass} .entityIds=${this._entityIds()}
+        .baseFont=${t.font} .baseColor=${t.color}
+        @content-changed=${(e: CustomEvent<string>) => set({ content: e.detail })}></layer-card-rte>
+      <div class="muted">Select text to format it. ＋ Value inserts a live value from an entity; click a value block to change it. The settings below are the defaults for the whole layer.</div>
       ${this._range("Size", Number(t.size ?? 24), 6, 400, 1, "px", (n) => set({ size: n }))}
       <div class="grid2">
         <label>Weight <select @change=${(e: Event) => set({ weight: Number((e.target as HTMLSelectElement).value) })}>
           ${[[300, "Light"], [400, "Regular"], [500, "Medium"], [700, "Bold"], [900, "Black"]].map(([v, n]) => html`<option value=${v} ?selected=${Number(t.weight ?? 400) === v}>${n}</option>`)}
         </select></label>
-        <label>Font <input type="text" list="lc-fonts" placeholder="theme font" .value=${t.font ?? ""} @change=${(e: Event) => set({ font: (e.target as HTMLInputElement).value || undefined })} /></label>
-        <datalist id="lc-fonts">${["system-ui", "Roboto", "Arial", "Georgia", "Courier New", "monospace", "serif", "Impact"].map((f) => html`<option value=${f}></option>`)}</datalist>
+        <label>Font <input type="text" list="lc-fonts" placeholder="theme font" .value=${t.font ?? ""} @focus=${() => ensureFonts(GOOGLE_FONTS)} @change=${(e: Event) => set({ font: (e.target as HTMLInputElement).value || undefined })} /></label>
+        <datalist id="lc-fonts">${["system-ui", "Arial", "Georgia", "Courier New", "monospace", "serif", ...GOOGLE_FONTS].map((f) => html`<option value=${f}></option>`)}</datalist>
         <label>Across <select @change=${(e: Event) => set({ align: (e.target as HTMLSelectElement).value as "left" })}>
           ${["left", "center", "right"].map((v) => html`<option value=${v} ?selected=${(t.align ?? "left") === v}>${v}</option>`)}
         </select></label>
@@ -2756,6 +2779,17 @@ export class LayerCardEditor extends LitElement {
     .pic-field > label:first-child {
       flex: 1;
       min-width: 0;
+    }
+    .pic-field {
+      flex-wrap: wrap;
+    }
+    .pic-entity {
+      display: grid;
+      gap: 6px;
+      padding: 8px;
+      margin-top: 4px;
+      border-radius: 6px;
+      background: var(--secondary-background-color, #f3f3f3);
     }
     .upload-error {
       color: var(--error-color, #db4437);

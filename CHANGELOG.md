@@ -2,6 +2,14 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.10
+
+- Text layers get a word-processor editor: bold, italic, underline, strikethrough, font, size and colour for any selected text, and alignment per line.
+- Live values show as blocks in the text. **＋ Value** picks an entity, then its state or any attribute (each shown with its current value), with rounding, unit, case and a fallback. Click a block to change it.
+- Font menu with popular Google Fonts, previewed in their own font, or type any Google Font name. They load from the internet.
+- **</>** shows the text's source: a small, safe set of HTML tags around `{{ }}` values. Older plain text keeps working.
+- Pictures can come from an entity, like album art: **◉ From entity** on every picture field. Picture and background addresses accept `{{ }}` values.
+
 ## 0.20.9
 
 - Sliders and other controls in rotated, slanted or perspective layers (and transformed folders) now follow the new direction: drag along the slider as you see it.

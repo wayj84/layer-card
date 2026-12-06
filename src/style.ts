@@ -5,6 +5,7 @@ import { effectFilter, layerEffects, param } from "./effects";
 import { resolveBindings } from "./bind";
 import { fade, gradientCss } from "./shape";
 import { renderTemplate } from "./template";
+import { isRich, sanitizeRich } from "./richtext";
 import { luminance, parseColor } from "./color";
 
 const SETTING_KEYS: (keyof LayerSettings)[] = [
@@ -175,10 +176,12 @@ export interface BgInfo {
 }
 
 /** The picture background drawn behind a layer (or the whole card), with a refresh stamp when it reloads. */
-export function backgroundOf(s: { background?: unknown; background_gradient?: LayerSettings["background_gradient"]; background_image?: LayerSettings["background_image"]; background_opacity?: unknown }, now = Date.now()): BgInfo | undefined {
+export function backgroundOf(s: { background?: unknown; background_gradient?: LayerSettings["background_gradient"]; background_image?: LayerSettings["background_image"]; background_opacity?: unknown }, now = Date.now(), hass?: Hass): BgInfo | undefined {
   const img = s.background_image;
   if (!img?.url) return undefined;
-  let url = img.url;
+  // The address can come from an entity, such as {{ media_player.x.entity_picture }} for album art.
+  let url = img.url.includes("{{") ? renderTemplate(img.url, hass) : img.url;
+  if (!url) return undefined;
   const mins = Number(img.refresh);
   if (mins > 0) url += `${url.includes("?") ? "&" : "?"}_lc=${Math.floor(now / (mins * 60000))}`;
   const size = img.fit === "contain" ? "contain" : img.fit === "stretch" ? "100% 100%" : img.fit === "tile" ? "auto" : "cover";
@@ -244,8 +247,14 @@ export function computeLayer(
     style,
     clip: clipInside ? clipCss(settings) : "",
     transform: transformCss(settings),
-    bg: backgroundOf(settings, opts.now),
-    text: layer.text ? renderTemplate(String(layer.text.content ?? ""), hass) : undefined,
+    bg: backgroundOf(settings, opts.now, hass),
+    text: layer.text
+      ? isRich(layer.text.content)
+        ? renderTemplate(sanitizeRich(String(layer.text.content)), hass, true)
+        : renderTemplate(String(layer.text.content ?? ""), hass)
+      : undefined,
+    rich: !!layer.text && isRich(layer.text.content),
+    picture: layer.picture?.url ? renderTemplate(layer.picture.url, hass) : undefined,
     autoHeight: !layer.folder && toCssLength(settings.height, "auto") === "auto",
   };
 }

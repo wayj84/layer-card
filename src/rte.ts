@@ -1,0 +1,530 @@
+import { LitElement, css, html, nothing, type PropertyValues } from "lit";
+import { GOOGLE_FONTS, ensureFonts, escapeHtml, isRich, sanitizeRich } from "./richtext";
+import { parseExpr, renderTemplate } from "./template";
+import { luminance, parseColor } from "./color";
+import type { Hass } from "./types";
+
+/** "State — on", then each attribute with its current value, for a value picker. */
+export function valueOptions(hass: Hass | undefined, id: string): [string, string][] {
+  const st = hass?.states?.[id];
+  if (!st) return [["", "State"]];
+  const short = (v: unknown) => {
+    const s = typeof v === "object" ? JSON.stringify(v) : String(v);
+    return s.length > 40 ? `${s.slice(0, 40)}…` : s;
+  };
+  return [["", `State — ${short(st.state)}`], ...Object.entries(st.attributes ?? {}).map(([k, v]) => [k, `${k} — ${short(v)}`] as [string, string])];
+}
+
+interface Block {
+  entity: string;
+  attribute: string;
+  round: string; // "" or digits
+  unit: boolean;
+  textCase: "" | "upper" | "lower" | "title";
+  fallback: string;
+}
+
+function toExpr(b: Block): string {
+  const f: string[] = [];
+  if (b.round !== "") f.push(`round(${b.round})`);
+  if (b.unit) f.push("unit");
+  if (b.textCase) f.push(b.textCase);
+  if (b.fallback) f.push(`default('${b.fallback.replace(/'/g, "’")}')`);
+  return [`${b.entity}${b.attribute ? `.${b.attribute}` : ""}`, ...f].join(" | ");
+}
+
+function fromExpr(expr: string): Block {
+  const p = parseExpr(expr);
+  const b: Block = { entity: p?.entity ?? "", attribute: p?.attribute ?? "", round: "", unit: false, textCase: "", fallback: "" };
+  for (const f of p?.filters ?? []) {
+    const m = /^(\w+)(?:\((.*)\))?$/.exec(f);
+    if (!m) continue;
+    const arg = (m[2] ?? "").trim().replace(/^['"]|['"]$/g, "");
+    if (m[1] === "round") b.round = arg || "0";
+    else if (m[1] === "unit") b.unit = true;
+    else if (m[1] === "upper" || m[1] === "lower" || m[1] === "title") b.textCase = m[1];
+    else if (m[1] === "default") b.fallback = arg;
+  }
+  return b;
+}
+
+/** Editor HTML for stored content: lines as divs, values as blocks. */
+function toEditorHtml(content: string): string {
+  const body = isRich(content)
+    ? sanitizeRich(content)
+    : content.split("\n").map((line) => `<div>${escapeHtml(line) || "<br>"}</div>`).join("");
+  return body.replace(/\{\{\s*(.+?)\s*\}\}/g, (_m, expr: string) => {
+    const e = expr.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+    return `<span class="chip" contenteditable="false" data-expr="${escapeHtml(e)}"></span>`;
+  });
+}
+
+/** Stored content from the editor: plain text when nothing is formatted, otherwise the safe rich subset. */
+function fromEditor(root: HTMLElement): string {
+  const rich = sanitizeRich(root.innerHTML);
+  if (/<(b|strong|i|em|u|s|strike|span)\b|style=/i.test(rich)) return rich;
+  // Nothing formatted: keep it as plain lines.
+  const box = document.createElement("div");
+  box.innerHTML = rich;
+  const lines: string[] = [];
+  let cur = "";
+  for (const n of [...box.childNodes]) {
+    if (n.nodeName === "DIV") {
+      if (cur) lines.push(cur);
+      cur = "";
+      lines.push((n as HTMLElement).innerHTML.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/&nbsp;/g, " "));
+    } else if (n.nodeName === "BR") {
+      lines.push(cur);
+      cur = "";
+    } else cur += n.textContent ?? "";
+  }
+  if (cur) lines.push(cur);
+  const plain = lines.join("\n").replace(/\u00a0/g, " ");
+  // Typed text that looks like tags must stay escaped, so keep the rich form then.
+  return isRich(plain) ? rich : plain;
+}
+
+const SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96, 128, 160, 200];
+
+/**
+ * Word-processor style text editor: select text and format it, values from entities show as blocks that can be
+ * clicked to change. Fires "content-changed" with the stored text.
+ */
+export class LayerCardRte extends LitElement {
+  static properties = {
+    content: { attribute: false },
+    hass: { attribute: false },
+    entityIds: { attribute: false },
+    baseFont: { attribute: false },
+    baseColor: { attribute: false },
+    _source: { state: true },
+    _block: { state: true },
+    _fonts: { state: true },
+    _fontQuery: { state: true },
+  };
+
+  content = "";
+  hass?: Hass;
+  entityIds: string[] = [];
+  baseFont?: string;
+  baseColor?: string;
+  private _source = false;
+  /** The value block being edited (or inserted, when el is undefined). */
+  private _block?: { el?: HTMLElement; b: Block; top: number; at?: Range };
+  private _fonts = false;
+  private _fontQuery = "";
+  private _last?: string;
+  private _range?: Range;
+  private _timer?: number;
+
+  private get _root(): HTMLElement | null {
+    return this.renderRoot?.querySelector(".rt") ?? null;
+  }
+
+  private _selection(): Selection | null {
+    const sr = this.shadowRoot as unknown as { getSelection?: () => Selection | null };
+    return sr?.getSelection?.() ?? document.getSelection();
+  }
+
+  private _saveRange = (): void => {
+    const sel = this._selection();
+    const root = this._root;
+    if (!sel || !sel.rangeCount || !root) return;
+    const r = sel.getRangeAt(0);
+    if (root.contains(r.commonAncestorContainer)) this._range = r.cloneRange();
+  };
+
+  private _restoreRange(): void {
+    const root = this._root;
+    if (!root) return;
+    root.focus();
+    const sel = this._selection();
+    if (sel && this._range) {
+      sel.removeAllRanges();
+      sel.addRange(this._range);
+    }
+  }
+
+  protected updated(changed: PropertyValues): void {
+    const root = this._root;
+    if (root && !this._source && this.content !== this._last) {
+      this._last = this.content;
+      root.innerHTML = toEditorHtml(this.content ?? "");
+    }
+    if (root && (changed.has("hass") || changed.has("content"))) this._labelBlocks();
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    document.addEventListener("selectionchange", this._saveRange);
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    document.removeEventListener("selectionchange", this._saveRange);
+  }
+
+  /** Shows each block's entity, value name and live value. */
+  private _labelBlocks(): void {
+    for (const el of this._root?.querySelectorAll<HTMLElement>(".chip") ?? []) {
+      const expr = el.dataset.expr ?? "";
+      const b = fromExpr(expr);
+      const name = (this.hass?.states?.[b.entity]?.attributes?.friendly_name as string | undefined) ?? b.entity;
+      const val = renderTemplate(`{{ ${expr} }}`, this.hass) || "—";
+      const label = `${name} · ${b.attribute || "state"} → ${val}`;
+      if (el.textContent !== label) el.textContent = label;
+      el.title = `{{ ${expr} }} — click to change`;
+    }
+  }
+
+  private _emit(): void {
+    const root = this._root;
+    if (!root) return;
+    const out = fromEditor(root);
+    this._last = out;
+    this.dispatchEvent(new CustomEvent("content-changed", { detail: out }));
+  }
+
+  private _changed = (): void => {
+    clearTimeout(this._timer);
+    this._timer = window.setTimeout(() => this._emit(), 250);
+  };
+
+  private _cmd(name: string, value?: string): void {
+    this._restoreRange();
+    document.execCommand("styleWithCSS", false, "true");
+    document.execCommand(name, false, value);
+    this._saveRange();
+    this._emit();
+  }
+
+  private _fontSize(px: number): void {
+    this._restoreRange();
+    document.execCommand("styleWithCSS", false, "true");
+    document.execCommand("fontSize", false, "7");
+    const root = this._root;
+    root?.querySelectorAll<HTMLElement>('[style*="xxx-large"]').forEach((el) => (el.style.fontSize = `${px}px`));
+    root?.querySelectorAll<HTMLElement>('font[size="7"]').forEach((el) => {
+      const s = document.createElement("span");
+      s.style.fontSize = `${px}px`;
+      while (el.firstChild) s.appendChild(el.firstChild);
+      el.replaceWith(s);
+    });
+    this._emit();
+  }
+
+  private _font(name: string): void {
+    this._fonts = false;
+    if (name) ensureFonts([name]);
+    if (!name) this._cmd("fontName", "inherit");
+    else this._cmd("fontName", /\s/.test(name) ? `'${name}'` : name);
+  }
+
+  private _openBlock(el?: HTMLElement): void {
+    const top = el ? el.offsetTop + el.offsetHeight + 46 : 46;
+    this._block = { el, at: this._range?.cloneRange(), b: el ? fromExpr(el.dataset.expr ?? "") : { entity: "", attribute: "", round: "", unit: false, textCase: "", fallback: "" }, top };
+  }
+
+  private _applyBlock(): void {
+    const blk = this._block;
+    if (!blk || !blk.b.entity) return;
+    const expr = toExpr(blk.b);
+    if (blk.el) blk.el.dataset.expr = expr;
+    else {
+      const chip = document.createElement("span");
+      chip.className = "chip";
+      chip.contentEditable = "false";
+      chip.dataset.expr = expr;
+      const root = this._root!;
+      root.focus();
+      let r = blk.at;
+      if (!r || !root.contains(r.commonAncestorContainer)) {
+        r = document.createRange();
+        r.selectNodeContents(root.lastElementChild ?? root);
+        r.collapse(false);
+      }
+      r.deleteContents();
+      const space = document.createTextNode(" ");
+      r.insertNode(space);
+      r.insertNode(chip);
+      const before = chip.previousSibling;
+      if (before && (before.nodeType !== 3 || /\S$/.test(before.textContent ?? ""))) chip.before(document.createTextNode(" "));
+      r.setStartAfter(space);
+      r.collapse(true);
+      const sel = this._selection();
+      sel?.removeAllRanges();
+      sel?.addRange(r);
+    }
+    this._block = undefined;
+    this._labelBlocks();
+    this._emit();
+  }
+
+  private _removeBlock(): void {
+    this._block?.el?.remove();
+    this._block = undefined;
+    this._emit();
+  }
+
+  private _renderBlockMenu() {
+    const blk = this._block!;
+    const b = blk.b;
+    const set = (p: Partial<Block>) => (this._block = { ...blk, b: { ...b, ...p } });
+    const preview = b.entity ? renderTemplate(`{{ ${toExpr(b)} }}`, this.hass) : "";
+    return html`<div class="pop" @mousedown=${(e: Event) => e.stopPropagation()}>
+      <label>Entity <input list="rte-ents" .value=${b.entity} placeholder="Search entities…"
+        @change=${(e: Event) => set({ entity: (e.target as HTMLInputElement).value.trim(), attribute: "" })} /></label>
+      <datalist id="rte-ents">${this.entityIds.map((id) => html`<option value=${id}>${(this.hass?.states?.[id]?.attributes?.friendly_name as string) ?? ""}</option>`)}</datalist>
+      <label>Value <select @change=${(e: Event) => set({ attribute: (e.target as HTMLSelectElement).value })}>
+        ${valueOptions(this.hass, b.entity).map(([k, t]) => html`<option value=${k} ?selected=${b.attribute === k}>${t}</option>`)}
+      </select></label>
+      <div class="grid2">
+        <label>Round <select @change=${(e: Event) => set({ round: (e.target as HTMLSelectElement).value })}>
+          ${[["", "As is"], ["0", "Whole number"], ["1", "1 decimal"], ["2", "2 decimals"]].map(([v, t]) => html`<option value=${v} ?selected=${b.round === v}>${t}</option>`)}
+        </select></label>
+        <label>Case <select @change=${(e: Event) => set({ textCase: (e.target as HTMLSelectElement).value as Block["textCase"] })}>
+          ${[["", "As is"], ["upper", "UPPER"], ["lower", "lower"], ["title", "Title Case"]].map(([v, t]) => html`<option value=${v} ?selected=${b.textCase === v}>${t}</option>`)}
+        </select></label>
+      </div>
+      <label class="check"><input type="checkbox" .checked=${b.unit} @change=${(e: Event) => set({ unit: (e.target as HTMLInputElement).checked })} /> Add the unit (°C, W, %…)</label>
+      <label>When it has no value, show <input type="text" .value=${b.fallback} placeholder="nothing"
+        @change=${(e: Event) => set({ fallback: (e.target as HTMLInputElement).value })} /></label>
+      <div class="muted">Shows: <b>${preview || "—"}</b></div>
+      <div class="row">
+        <button class="primary" ?disabled=${!b.entity} @click=${() => this._applyBlock()}>${blk.el ? "Done" : "Insert"}</button>
+        ${blk.el ? html`<button @click=${() => this._removeBlock()}>Remove</button>` : nothing}
+        <button @click=${() => (this._block = undefined)}>Cancel</button>
+      </div>
+    </div>`;
+  }
+
+  private _renderFonts() {
+    const q = this._fontQuery.toLowerCase();
+    const list = GOOGLE_FONTS.filter((f) => !q || f.toLowerCase().includes(q));
+    return html`<div class="pop fonts" @mousedown=${(e: Event) => e.stopPropagation()}>
+      <input type="text" placeholder="Search, or type any Google Font name" .value=${this._fontQuery}
+        @input=${(e: Event) => (this._fontQuery = (e.target as HTMLInputElement).value)}
+        @keydown=${(e: KeyboardEvent) => e.key === "Enter" && this._fontQuery.trim() && this._font(this._fontQuery.trim())} />
+      <div class="font-list">
+        <button class="font-item" @click=${() => this._font("")}>Default font</button>
+        ${list.map((f) => html`<button class="font-item" style="font-family:'${f}'" @click=${() => this._font(f)}>${f}</button>`)}
+        ${this._fontQuery.trim() && !list.some((f) => f.toLowerCase() === q)
+          ? html`<button class="font-item" style="font-family:'${this._fontQuery.trim()}'" @click=${() => this._font(this._fontQuery.trim())}>Use “${this._fontQuery.trim()}”</button>`
+          : nothing}
+      </div>
+      <div class="muted">Google Fonts load from the internet on each device.</div>
+    </div>`;
+  }
+
+  protected render() {
+    const keep = (e: Event) => e.preventDefault(); // toolbar buttons keep the text selection
+    const btn = (label: string, title: string, fn: () => void, cls = "") =>
+      html`<button class="tb ${cls}" title=${title} @mousedown=${keep} @click=${fn}>${label}</button>`;
+    const light = this.baseColor ? luminance(parseColor(this.baseColor) ?? [0, 0, 0, 1]) > 0.6 : false;
+    return html`
+      <div class="toolbar">
+        ${btn("B", "Bold", () => this._cmd("bold"), "b")}
+        ${btn("I", "Italic", () => this._cmd("italic"), "i")}
+        ${btn("U", "Underline", () => this._cmd("underline"), "u")}
+        ${btn("S", "Strikethrough", () => this._cmd("strikeThrough"), "s")}
+        <span class="sep"></span>
+        <button class="tb font-btn" title="Font" @mousedown=${keep} @click=${() => {
+          this._fonts = !this._fonts;
+          if (this._fonts) ensureFonts(GOOGLE_FONTS);
+        }}>Font ▾</button>
+        <select class="tb" title="Size" @change=${(e: Event) => {
+          const v = Number((e.target as HTMLSelectElement).value);
+          (e.target as HTMLSelectElement).value = "";
+          if (v) this._fontSize(v);
+        }}><option value="">Size</option>${SIZES.map((n) => html`<option value=${n}>${n}px</option>`)}</select>
+        <label class="tb colour" title="Colour" @mousedown=${() => this._saveRange()}>A<input type="color"
+          @input=${(e: Event) => this._cmd("foreColor", (e.target as HTMLInputElement).value)} /></label>
+        <span class="sep"></span>
+        ${btn("⟸", "Align left", () => this._cmd("justifyLeft"))}
+        ${btn("≡", "Centre", () => this._cmd("justifyCenter"))}
+        ${btn("⟹", "Align right", () => this._cmd("justifyRight"))}
+        <span class="sep"></span>
+        ${btn("＋ Value", "Insert a value from an entity", () => this._openBlock(), "value")}
+        ${btn("⌫", "Clear formatting", () => this._cmd("removeFormat"))}
+        <button class="tb src ${this._source ? "on" : ""}" title="Edit the source" @click=${() => {
+          this._source = !this._source;
+          this._last = undefined;
+        }}>&lt;/&gt;</button>
+      </div>
+      ${this._source
+        ? html`<textarea class="source" rows="5" .value=${this.content ?? ""}
+            @input=${(e: Event) => this.dispatchEvent(new CustomEvent("content-changed", { detail: (e.target as HTMLTextAreaElement).value }))}></textarea>`
+        : html`<div class="rt ${light ? "dark" : ""}" contenteditable="true" spellcheck="false"
+            style=${this.baseFont ? `font-family:${this.baseFont}` : ""}
+            @input=${this._changed} @blur=${() => this._emit()} @keyup=${this._saveRange} @mouseup=${this._saveRange}
+            @click=${(e: Event) => {
+              const chip = (e.target as HTMLElement).closest?.(".chip") as HTMLElement | null;
+              if (chip) this._openBlock(chip);
+            }}></div>`}
+      ${this._fonts ? this._renderFonts() : nothing}
+      ${this._block ? this._renderBlockMenu() : nothing}
+    `;
+  }
+
+  static styles = css`
+    :host {
+      display: block;
+      position: relative;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+    .tb {
+      min-width: 28px;
+      height: 28px;
+      padding: 0 6px;
+      border: 1px solid var(--divider-color, #ccc);
+      border-radius: 5px;
+      background: var(--card-background-color, #fff);
+      color: var(--primary-text-color, #222);
+      cursor: pointer;
+      font: inherit;
+      font-size: 13px;
+      box-sizing: border-box;
+    }
+    .tb.b { font-weight: 700; }
+    .tb.i { font-style: italic; }
+    .tb.u { text-decoration: underline; }
+    .tb.s { text-decoration: line-through; }
+    .tb.value { background: #e3f2fd; border-color: #90caf9; }
+    .tb.on { background: #e3f2fd; }
+    .colour {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      font-weight: 700;
+    }
+    .colour input {
+      width: 18px;
+      height: 18px;
+      padding: 0;
+      border: none;
+      background: none;
+    }
+    .sep {
+      width: 1px;
+      height: 20px;
+      background: var(--divider-color, #ccc);
+      margin: 0 2px;
+    }
+    .rt {
+      min-height: 80px;
+      max-height: 320px;
+      overflow: auto;
+      padding: 8px 10px;
+      border: 1px solid var(--divider-color, #ccc);
+      border-radius: 6px;
+      background: #fff;
+      color: #222;
+      font-size: 16px;
+      line-height: 1.35;
+      outline: none;
+      white-space: pre-wrap;
+    }
+    .rt.dark {
+      background: #2b2b2b;
+      color: #f5f5f5;
+    }
+    .rt:focus {
+      border-color: var(--primary-color, #03a9f4);
+    }
+    .chip {
+      display: inline-block;
+      padding: 0 6px;
+      margin: 0 1px;
+      border-radius: 10px;
+      background: #1e88e5;
+      color: #fff !important;
+      font-size: 0.8em;
+      line-height: 1.6;
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+      vertical-align: baseline;
+    }
+    .source {
+      width: 100%;
+      box-sizing: border-box;
+      font-family: monospace;
+      font-size: 12px;
+    }
+    .pop {
+      margin-top: 6px;
+      border: 1px solid var(--divider-color, #ccc);
+      display: grid;
+      gap: 6px;
+      padding: 10px;
+      border-radius: 8px;
+      background: var(--card-background-color, #fff);
+      color: var(--primary-text-color, #222);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.3);
+    }
+    .pop label {
+      display: grid;
+      gap: 2px;
+      font-size: 12px;
+    }
+    .pop label.check {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .pop input[type="text"],
+    .pop input:not([type]),
+    .pop select {
+      padding: 5px;
+      font: inherit;
+    }
+    .grid2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .row {
+      display: flex;
+      gap: 6px;
+    }
+    .row button {
+      padding: 5px 12px;
+      cursor: pointer;
+    }
+    .row .primary {
+      background: var(--primary-color, #03a9f4);
+      color: #fff;
+      border: none;
+      border-radius: 5px;
+    }
+    .muted {
+      font-size: 12px;
+      opacity: 0.7;
+    }
+    .fonts .font-list {
+      max-height: 260px;
+      overflow: auto;
+      display: grid;
+    }
+    .font-item {
+      text-align: left;
+      padding: 6px 8px;
+      font-size: 18px;
+      border: none;
+      background: none;
+      cursor: pointer;
+      color: inherit;
+    }
+    .font-item:hover {
+      background: rgba(127, 127, 127, 0.15);
+    }
+  `;
+}
+
+if (!customElements.get("layer-card-rte")) customElements.define("layer-card-rte", LayerCardRte);
