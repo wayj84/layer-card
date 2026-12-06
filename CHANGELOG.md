@@ -2,6 +2,10 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.19
+
+- Fix: a WebRTC / go2rtc address typed without `http://` (like `192.168.1.10:1984/stream.html?src=front`) was read as a page of Home Assistant, so Home Assistant loaded inside the layer. Such addresses now get `http://` added, and an address that would open Home Assistant itself shows a hint instead.
+
 ## 0.20.18
 
 - The mouse wheel nudges sliders and knobs while the pointer is over them (2% a notch, or the entity's step).

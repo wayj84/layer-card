@@ -3,6 +3,24 @@ import type { Hass } from "./types";
 import type { VideoConfig } from "./types";
 
 /** The YouTube video id in a link (watch, youtu.be, shorts, embed or live), or the link itself when it is an id. */
+/**
+ * The address of a WebRTC / go2rtc stream page. Adds http:// to a bare "host:port/…" address (otherwise the
+ * browser reads it as a path on Home Assistant and shows Home Assistant inside the layer), and refuses
+ * addresses that would load Home Assistant's own pages.
+ */
+export function streamPage(u: string): string | undefined {
+  let s = u.trim();
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s) && !s.startsWith("/") && /^[\w.-]+(:\d+)?(\/|$)/.test(s)) s = `http://${s}`;
+  let url: URL;
+  try {
+    url = new URL(s, typeof location === "undefined" ? "http://homeassistant.local:8123/" : location.href);
+  } catch {
+    return undefined;
+  }
+  if (url.origin === (typeof location === "undefined" ? "http://homeassistant.local:8123" : location.origin) && !/^\/(local|api|hacsfiles|media)\//.test(url.pathname)) return undefined;
+  return url.href;
+}
+
 export function youtubeId(link: string): string | undefined {
   const s = link.trim();
   if (/^[\w-]{11}$/.test(s)) return s;
@@ -175,7 +193,11 @@ export class LayerCardVideo extends LitElement {
     if (kind === "webrtc") {
       const u = this.url || c.url || "";
       if (!u) return html`<div class="msg">Paste a WebRTC or go2rtc stream page address</div>`;
-      return html`<iframe class="frame" src=${u} allow="autoplay; fullscreen" style="pointer-events:${c.controls ? "auto" : "none"}"></iframe>`;
+      const page = streamPage(u);
+      if (!page)
+        return html`<div class="msg">That address opens Home Assistant itself. Use the go2rtc stream page, such as
+          http://192.168.1.10:1984/stream.html?src=front&amp;mode=webrtc</div>`;
+      return html`<iframe class="frame" src=${page} allow="autoplay; fullscreen" style="pointer-events:${c.controls ? "auto" : "none"}"></iframe>`;
     }
     if (kind === "camera") {
       const st = c.entity ? this.hass?.states?.[c.entity] : undefined;

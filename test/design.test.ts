@@ -46,3 +46,13 @@ describe("design files", () => {
     expect(out).toEqual([{ id: "f-2", folder: {} }, { parent: "f-2" }]);
   });
 });
+
+import { streamPage } from "../src/video";
+describe("stream pages", () => {
+  it("adds http to bare addresses and refuses Home Assistant's own pages", () => {
+    expect(streamPage("192.168.10.124:1984/stream.html?src=front")).toBe("http://192.168.10.124:1984/stream.html?src=front");
+    expect(streamPage("go2rtc:1984/stream.html")).toBe("http://go2rtc:1984/stream.html");
+    expect(streamPage("https://cam.example.com/x")).toBe("https://cam.example.com/x");
+    expect(streamPage("/lovelace/0")).toBeUndefined();
+  });
+});
