@@ -259,7 +259,19 @@ export class LayerCardRte extends LitElement {
     }
   }
 
+  /** With nothing selected, formatting applies to all the text. */
+  private _targetAll(): void {
+    const root = this._root;
+    if (!root) return;
+    const r = this._range;
+    if (r && !r.collapsed && root.contains(r.commonAncestorContainer)) return;
+    const all = document.createRange();
+    all.selectNodeContents(root);
+    this._range = all;
+  }
+
   private _cmd(name: string, value?: string): void {
+    this._targetAll();
     this._restoreRange();
     const chips = this._chipsInRange();
     document.execCommand("styleWithCSS", false, "true");
@@ -270,6 +282,7 @@ export class LayerCardRte extends LitElement {
   }
 
   private _fontSize(px: number): void {
+    this._targetAll();
     this._restoreRange();
     const chips = this._chipsInRange();
     document.execCommand("styleWithCSS", false, "true");

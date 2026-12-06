@@ -2,6 +2,10 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.14
+
+- Text editor: with nothing selected, the toolbar's bold, italic, underline, strike, font, size and colour apply to all the text.
+
 ## 0.20.13
 
 - Gradient overlay effects use the full gradient editor: linear, radial or angle, any number of colours and stops (older from/to overlays still work).
