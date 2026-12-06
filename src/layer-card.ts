@@ -14,6 +14,10 @@ import { backgroundOf } from "./style";
 import { installTransformedPointer } from "./pointer";
 import { ensureFonts, fontsIn } from "./richtext";
 import { inlineFonts, pictureMask, shapeMask, textMask } from "./clipmask";
+import "./video";
+import "./control";
+import { renderTemplate } from "./template";
+import { checkConditions } from "./conditions";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { containers, descendants, designFor, inLayout, layerTree, routeLayout, warpMatrix } from "./layout";
 import { templateEntities } from "./template";
@@ -68,7 +72,7 @@ export function validateConfig(config: unknown): LayerCardConfig {
     if (!l || typeof l !== "object") throw new Error(`Layer ${i + 1} is not an object`);
     if (l.shape) {
       if (typeof l.shape !== "object" || !l.shape.type) throw new Error(`Layer ${i + 1}: \`shape\` needs a \`type\``);
-    } else if (l.folder || l.share || l.adjust || l.text || l.picture) {
+    } else if (l.folder || l.share || l.adjust || l.text || l.picture || l.video || l.control) {
       /* layers without a card */
     } else if (!l.card || typeof l.card !== "object" || !l.card.type)
       throw new Error(`Layer ${i + 1}${l.name ? ` (${l.name})` : ""} needs a \`card\` with a \`type\`, or a \`shape\``);
@@ -212,8 +216,15 @@ export class LayerCard extends LitElement {
       templateEntities(l.text?.content, out);
       templateEntities(l.picture?.url, out);
       templateEntities(l.background_image?.url, out);
+      templateEntities(l.video?.url, out);
+      templateEntities(l.background_video?.url, out);
+      for (const id of [l.picture?.fade_with, l.video?.entity, l.background_video?.entity, l.control?.entity]) if (id) out.add(id);
+      for (const cond of [...(l.video?.play_when ?? []), ...(l.background_video?.play_when ?? []), ...(l.animation?.when ?? [])])
+        for (const id of [cond.entity, cond.entity_id]) if (typeof id === "string") out.add(id);
     }
     templateEntities(c.background_image?.url, out);
+    templateEntities(c.background_video?.url, out);
+    if (c.background_video?.entity) out.add(c.background_video.entity);
     return [...out];
   }
 
@@ -617,7 +628,7 @@ export class LayerCard extends LitElement {
       return;
     }
     this._error = undefined;
-    const key = JSON.stringify(views.map((v) => [v.visible, v.style, v.clip, v.effects, v.bg, v.text, v.picture]));
+    const key = JSON.stringify(views.map((v) => [v.visible, v.style, v.clip, v.effects, v.bg, v.text, v.picture, v.video, v.videoPlaying, v.bgVideo]));
     if (force || key !== this._viewKey) {
       this._viewKey = key;
       // Layers that just became visible get the hass they missed while hidden.
@@ -1114,9 +1125,12 @@ export class LayerCard extends LitElement {
       const tf = !!b && folderTransformed(v.settings);
       return html`<div class="layer folder ${tf ? "tf" : ""}" data-layer=${i} style=${style}>${kids.map((k) => this._renderLayer(k, tree))}</div>`;
     }
-    const bg = v.bg
-      ? html`<layer-card-bg class="lc-bg" .url=${v.bg.url} .fit=${v.bg.fit} .position=${v.bg.position} .under=${v.bg.under} style="opacity:${v.bg.opacity}"></layer-card-bg>`
-      : nothing;
+    const bg = v.bgVideo
+      ? html`<layer-card-video class="lc-bg" .config=${v.bgVideo.config} .hass=${this._hass} url=${v.bgVideo.url} .playing=${v.bgVideo.playing}
+          .still=${this._camerasPaused()} style="opacity:${v.settings.background_opacity ?? 1}"></layer-card-video>`
+      : v.bg
+        ? html`<layer-card-bg class="lc-bg" .url=${v.bg.url} .fit=${v.bg.fit} .position=${v.bg.position} .under=${v.bg.under} style="opacity:${v.bg.opacity}"></layer-card-bg>`
+        : nothing;
     const actions = !this._editing && [l.tap_action, l.hold_action, l.double_tap_action].some((a) => a && a.action !== "none");
     const catcher = actions
       ? html`<div class="tap" @pointerdown=${(e: PointerEvent) => this._tapDown(e, i)} @pointerup=${(e: PointerEvent) => this._tapUp(e, i)}
@@ -1153,7 +1167,12 @@ export class LayerCard extends LitElement {
         ? html`<img class="picture" src=${v.picture} alt=${l.name ?? ""} draggable="false" style="object-fit:${fit};object-position:${pc.position ?? "center"}" />`
         : html`<div class="picture empty">🖼</div>`;
     }
-    else if (l.text) {
+    else if (l.control) {
+      content = html`<layer-card-control .config=${l.control} .hass=${this._hass} .editing=${this._editing}></layer-card-control>`;
+    } else if (l.video) {
+      content = html`<layer-card-video class="video" .config=${l.video} .hass=${this._hass} url=${v.video ?? ""} .playing=${v.videoPlaying}
+        .still=${l.video.source === "camera" && this._camerasPaused() && l.live_in_editor !== true}></layer-card-video>`;
+    } else if (l.text) {
       const t = l.text;
       const ts = textStyle(t);
       ensureFonts(fontsIn(t.content, t.font));
@@ -1204,7 +1223,7 @@ export class LayerCard extends LitElement {
     const cpic = backgroundOf(c, undefined, this._hass);
     const cgrad = gradientCss(c.background_gradient, cop);
     // Pictures, gradients and faded backgrounds are set on the card itself, so the layers' cards keep their own.
-    const cardStyle = cpic
+    const cardStyle = cpic || c.background_video?.url || c.background_video?.entity
       ? "background: transparent"
       : cgrad
         ? `background: ${cgrad}`
@@ -1235,6 +1254,12 @@ export class LayerCard extends LitElement {
                   v.ghosts.map(({ e, j }) => ghostSvg(e, `${this._fxPrefix}-${i}-g${j}`) ?? nothing),
                 ])}
               </svg>`
+            : nothing}
+          ${c.background_video && (c.background_video.url || c.background_video.entity)
+            ? html`<layer-card-video class="card-bg" .config=${c.background_video} .hass=${this._hass}
+                url=${renderTemplate(String(c.background_video.url ?? ""), this._hass)}
+                .playing=${checkConditions(c.background_video.play_when, this._hass as Hass, this._matcher)} .still=${this._camerasPaused()}
+                style="opacity:${typeof c.background_opacity === "number" ? c.background_opacity : 1}"></layer-card-video>`
             : nothing}
           ${cpic
             ? html`<layer-card-bg class="card-bg" .url=${cpic.url} .fit=${cpic.fit} .position=${cpic.position} .under=${cpic.under} style="opacity:${cpic.opacity}"></layer-card-bg>`
@@ -1416,6 +1441,25 @@ export class LayerCard extends LitElement {
     }
     .card-bg {
       z-index: 0;
+    }
+    layer-card-video.card-bg,
+    layer-card-video.lc-bg {
+      position: absolute;
+      inset: 0;
+      width: auto;
+      height: auto;
+      pointer-events: none;
+      border-radius: inherit;
+    }
+    layer-card-video.lc-bg {
+      z-index: -1;
+    }
+    .layer > layer-card-video.video,
+    .layer > .clip > layer-card-video.video {
+      position: absolute;
+      inset: 0;
+      width: auto;
+      height: auto;
     }
     .layer > .tap {
       position: absolute;

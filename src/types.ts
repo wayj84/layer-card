@@ -57,6 +57,8 @@ export interface LayerSettings {
   background_gradient?: GradientConfig;
   /** A picture behind the layer's card, from a URL such as /local/photo.jpg. */
   background_image?: BackgroundImage;
+  /** A video behind the layer's card. */
+  background_video?: VideoConfig;
   /** Fades only the background (colour, gradient or picture), not the card's content. 0 to 1. */
   background_opacity?: number;
   /** Picks light or dark text from what is behind the layer. "difference" inverts against it instead. */
@@ -207,10 +209,66 @@ export interface PictureConfig {
   fade_with?: string;
 }
 
+/** A video: file, link, Home Assistant media, YouTube, a camera, or a WebRTC / go2rtc page. */
+export interface VideoConfig {
+  source?: "url" | "youtube" | "camera" | "webrtc";
+  /** File or page address; media-source:// for Home Assistant media; can hold {{ }} values. */
+  url?: string;
+  /** The camera, for source camera. */
+  entity?: string;
+  /** Loops (default) or plays once. */
+  loop?: boolean;
+  sound?: boolean;
+  controls?: boolean;
+  /** toggle: tapping plays or pauses. */
+  tap?: "toggle" | "none";
+  /** Plays only while all of these pass. */
+  play_when?: Condition[];
+  /** Seconds to start from and stop (or loop back) at. */
+  start?: number;
+  end?: number;
+  speed?: number;
+  fit?: "contain" | "cover" | "stretch";
+  position?: string;
+  poster?: string;
+  /** Green screen: makes one colour see-through. */
+  chroma?: { color?: "green" | "blue" | "red" | "none"; strength?: number };
+}
+
+/** A control drawn by the card that changes an entity directly: a slider, a round knob or a toggle. */
+export interface ControlConfig {
+  type: "slider" | "knob" | "toggle";
+  entity: string;
+  /** What it changes; picked from the entity's kind when left out. */
+  attribute?: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  /** Slider direction. */
+  vertical?: boolean;
+  /** Colour of the filled part (and the toggle when on). */
+  color?: string;
+  /** Colour of the empty track. */
+  track?: string;
+  /** Colour of the handle. */
+  thumb?: string;
+  /** Thickness of the track, px. */
+  thickness?: number;
+  /** Knob: where the arc starts (degrees, 0 = up, clockwise) and how far it goes round. */
+  start_angle?: number;
+  sweep?: number;
+  /** Shows the value in the middle (knob) or beside the handle (slider). */
+  label?: boolean;
+}
+
 export interface LayerConfig extends LayerSettings {
   name?: string;
   /** Clipping mask: show this layer only inside the shape, text or picture of the layer below it. */
   clip_to_below?: boolean;
+  /** A video layer. */
+  video?: VideoConfig;
+  /** A native control layer. */
+  control?: ControlConfig;
   /** The card shown in this layer. A layer has a card or a shape. */
   card?: Record<string, unknown> & { type: string };
   /** A drawn shape instead of a card. */
@@ -265,6 +323,7 @@ export interface LayerCardConfig {
   background?: string;
   background_gradient?: GradientConfig;
   background_image?: BackgroundImage;
+  background_video?: VideoConfig;
   background_opacity?: number;
   /** Extra layouts, such as phone and tablet; the first whose media query matches is used. */
   layouts?: LayoutDef[];

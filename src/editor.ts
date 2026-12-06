@@ -10,7 +10,9 @@ import { renderTemplate } from "./template";
 import { valueOptions } from "./rte";
 import { cameraOf } from "./camera";
 import { isBinding, type Binding, type BindableKey } from "./bind";
-import type { ActionConfig, AdjustConfig, Condition, Hass, LayerCardConfig, LayerConfig, LayerSettings, Override } from "./types";
+import type { ActionConfig, AdjustConfig, Condition, Hass, LayerCardConfig, LayerConfig, LayerSettings, ControlConfig, Override, VideoConfig } from "./types";
+import { videoKind } from "./video";
+import { controlTarget } from "./control";
 import { BLENDABLE, BLEND_MODES, OUTER_FX, EFFECTS, layerEffects, newEffect, overlayGradient, param, type Effect, type EffectType, type ParamDef } from "./effects";
 
 const fire = (el: HTMLElement, type: string, detail: unknown) =>
@@ -454,7 +456,7 @@ export class LayerCardEditor extends LitElement {
     } catch {
       data = undefined;
     }
-    const add = (data?.layers ?? []).filter((l) => l && ((l.card && l.card.type) || l.shape || l.text || l.picture || l.adjust || l.folder || l.share));
+    const add = (data?.layers ?? []).filter((l) => l && ((l.card && l.card.type) || l.shape || l.text || l.picture || l.video || l.control || l.adjust || l.folder || l.share));
     if (!add.length) {
       this._note = "Nothing to paste yet: copy a layer first";
       return;
@@ -1080,7 +1082,7 @@ export class LayerCardEditor extends LitElement {
   private _renderCardSettings(): TemplateResult {
     const c = this._config!;
     const bg = c.background ?? "default";
-    const kind = c.background_image ? "picture" : c.background_gradient ? "gradient" : bg === "default" || bg === "transparent" ? bg : "custom";
+    const kind = c.background_video ? "video" : c.background_image ? "picture" : c.background_gradient ? "gradient" : bg === "default" || bg === "transparent" ? bg : "custom";
     const img = c.background_image;
     return html`
       <div class="row card-settings">
@@ -1088,12 +1090,13 @@ export class LayerCardEditor extends LitElement {
         <label>Card background
           <select @change=${(e: Event) => {
             const v = (e.target as HTMLSelectElement).value;
-            const off = { background_gradient: undefined, background_image: undefined };
-            if (v === "gradient") this._patchCard({ ...off, background: undefined, background_gradient: { type: "linear", angle: 180, colors: ["#3b6ee8", "#141e30"] } });
+            const off = { background_gradient: undefined, background_image: undefined, background_video: undefined };
+            if (v === "video") this._patchCard({ ...off, background: undefined, background_video: { source: "url", url: "", fit: "cover" } });
+            else if (v === "gradient") this._patchCard({ ...off, background: undefined, background_gradient: { type: "linear", angle: 180, colors: ["#3b6ee8", "#141e30"] } });
             else if (v === "picture") this._patchCard({ ...off, background: undefined, background_image: { url: "", fit: "cover" } });
             else this._patchCard({ ...off, background: v === "custom" ? "#00000080" : v === "default" ? undefined : v });
           }}>
-            ${[["default", "Default"], ["transparent", "Transparent"], ["custom", "Colour"], ["gradient", "Gradient"], ["picture", "Picture"]].map(
+            ${[["default", "Default"], ["transparent", "Transparent"], ["custom", "Colour"], ["gradient", "Gradient"], ["picture", "Picture"], ["video", "Video"]].map(
               ([v, t]) => html`<option value=${v} ?selected=${kind === v}>${t}</option>`,
             )}
           </select>
@@ -1107,6 +1110,9 @@ export class LayerCardEditor extends LitElement {
           ? html`<div class="card-bg-opacity">${this._range("Background opacity", Number(c.background_opacity ?? 1), 0, 1, 0.01, "", (n) => this._patchCard({ background_opacity: n >= 1 ? undefined : n }))}</div>`
           : nothing}
       </div>
+      ${kind === "video" && c.background_video
+        ? html`<div class="card-bg-extra">${this._videoFields(c.background_video, (v) => this._patchCard({ background_video: v }), "cardbg")}</div>`
+        : nothing}
       ${kind === "gradient" && c.background_gradient
         ? html`<div class="card-bg-extra">${this._gradientEditor(c.background_gradient, (g) => this._patchCard({ background_gradient: g }))}
             <div class="muted">The card's gradient handles show on the canvas while no layer is selected (click the empty area around the canvas).</div></div>`
@@ -1135,6 +1141,8 @@ export class LayerCardEditor extends LitElement {
     if (l.text) return "T";
     if (l.shape) return "◆";
     if (l.picture) return "🖼";
+    if (l.video) return "🎬";
+    if (l.control) return "🎚";
     return "";
   }
 
@@ -1223,6 +1231,10 @@ export class LayerCardEditor extends LitElement {
       <button @click=${() => { close(); this._openModal({ kind: "add", index: -1 }); }}>🃏 Card…</button>
       <button @click=${() => { close(); this._addSpecial("picture"); }}>🖼 Picture</button>
       <button title="A photo of the room with a light on, that fades in as the light turns on" @click=${() => { close(); this._addSpecial("lighton"); }}>💡 Light-on photo</button>
+      <button title="A video: file, YouTube, a camera or a WebRTC stream" @click=${() => { close(); this._addSpecial("video"); }}>🎬 Video</button>
+      <button title="A slider drawn by the card that changes an entity: brightness, volume, position…" @click=${() => { close(); this._addSpecial("control", undefined, "slider"); }}>🎚 Slider</button>
+      <button title="A round knob (arc) that changes an entity" @click=${() => { close(); this._addSpecial("control", undefined, "knob"); }}>◔ Knob</button>
+      <button title="An on/off switch drawn by the card" @click=${() => { close(); this._addSpecial("control", undefined, "toggle"); }}>⏻ Toggle</button>
       <button @click=${() => { close(); this._addSpecial("text"); }}>T Text</button>
       ${(Object.keys(SHAPES) as ShapeConfig["type"][]).map((t) => html`<button @click=${() => { close(); this._addShape(t); }}>◆ ${SHAPES[t]}</button>`)}
       <button @click=${() => { close(); this._addShape("rectangle", true); }}>◆ Gradient</button>
@@ -1232,13 +1244,24 @@ export class LayerCardEditor extends LitElement {
   }
 
   /** Adds a text, picture or adjustment layer, or an empty folder. */
-  private _addSpecial(kind: "text" | "adjust" | "folder" | "picture" | "lighton" | "video" | "control", adjust?: AdjustConfig["type"]): void {
+  private _addSpecial(kind: "text" | "adjust" | "folder" | "picture" | "lighton" | "video" | "control", adjust?: AdjustConfig["type"], control?: ControlConfig["type"]): void {
     if (this._multi.length) this._setMulti([]);
     const ls = this._layers;
     let layer: LayerConfig;
     if (kind === "text") layer = { name: "Text", text: { content: "Hello", size: 32, weight: 500 }, x: 10, y: 10, width: 40, height: 15 };
     else if (kind === "folder") layer = { name: `Folder ${ls.filter((l) => l.folder).length + 1}`, id: newId("folder"), folder: {} };
     else if (kind === "picture") layer = { name: "Picture", picture: { url: "", fit: "contain" }, x: 30, y: 25, width: 40, height: 50 };
+    else if (kind === "control") {
+      const ent = this._entityIds().find((id) => id.startsWith("light.")) ?? this._entityIds().find((id) => /^(fan|cover|media_player|input_number|switch)\./.test(id)) ?? "";
+      const t = control ?? "slider";
+      layer = {
+        name: t === "knob" ? "Knob" : t === "toggle" ? "Toggle" : "Slider",
+        control: { type: t, entity: ent },
+        x: 30, y: 40,
+        width: t === "knob" ? 18 : t === "toggle" ? 10 : 40,
+        height: t === "knob" ? "30%" : t === "toggle" ? "9%" : "8%",
+      };
+    } else if (kind === "video") layer = { name: "Video", video: { source: "url", url: "", fit: "cover" }, x: 25, y: 20, width: 50, height: 50 };
     else if (kind === "lighton")
       layer = { name: "Light on", picture: { url: "", fit: "cover", fade_with: this._entityIds().find((id) => id.startsWith("light.")) ?? "" }, x: 0, y: 0, width: 100, height: 100, interactive: false };
     else layer = { name: ADJUST_DEFAULTS[adjust!].label, adjust: { type: adjust!, amount: ADJUST_DEFAULTS[adjust!].amount, ...(adjust === "colorize" ? { color: "#ff9800" } : {}) }, x: 0, y: 0, width: 100, height: 100 };
@@ -1319,7 +1342,11 @@ export class LayerCardEditor extends LitElement {
           ${this._renderSettings(i, l)}`,
       }];
     const settings = { key: "settings" as const, label: "Layer", body: () => this._renderSettings(i, l) };
-    const content = l.picture
+    const content = l.control
+      ? { label: "Control", body: () => this._renderControlEditor(i, l) }
+      : l.video
+      ? { label: "Video", body: () => html`<div class="section">${this._videoFields(l.video!, (v) => this._patchLayer(i, { video: v }), `v${i}`)}</div>` }
+      : l.picture
       ? { label: "Picture", body: () => this._renderPictureEditor(i, l) }
       : l.text
         ? { label: "Text", body: () => this._renderTextEditor(i, l) }
@@ -1329,7 +1356,7 @@ export class LayerCardEditor extends LitElement {
             ? { label: "Shape", body: () => this._renderShapeEditor(i, l) }
             : { label: "Card", body: () => this._renderCardTab(i, l) };
     const c = { key: "content" as const, ...content };
-    return l.shape || !(l.picture || l.text || l.adjust) ? [settings, c] : [c, settings];
+    return l.shape || !(l.picture || l.text || l.adjust || l.video || l.control) ? [settings, c] : [c, settings];
   }
 
   /** The selected layer's panel on the right: its tabs that aren't popped out. */
@@ -1573,6 +1600,158 @@ export class LayerCardEditor extends LitElement {
       </select></label>
       <div class="muted">Album art is usually <b>entity_picture</b>. The picture changes when the value does.</div>
     </div>`;
+  }
+
+  private _renderControlEditor(i: number, l: LayerConfig): TemplateResult {
+    const c = l.control!;
+    const set = (p: Partial<ControlConfig>) => {
+      const next: Record<string, unknown> = { ...c, ...p };
+      for (const k of Object.keys(next)) if (next[k] === undefined || next[k] === "") delete next[k];
+      this._patchLayer(i, { control: next as unknown as ControlConfig });
+    };
+    const st = this._hass?.states?.[c.entity];
+    const t = controlTarget(c, st, () => undefined);
+    const ok = /^(light|fan|cover|media_player|climate|water_heater|input_number|number|switch|input_boolean|lock|automation|script|siren|humidifier)\./;
+    return html`<div class="section">
+      <label>Kind <select @change=${(e: Event) => set({ type: (e.target as HTMLSelectElement).value as ControlConfig["type"] })}>
+        ${[["slider", "Slider"], ["knob", "Knob (arc)"], ["toggle", "Toggle"]].map(([k, n]) => html`<option value=${k} ?selected=${c.type === k}>${n}</option>`)}
+      </select></label>
+      <label>Entity <input type="text" list="lc-ctl-ents" .value=${c.entity ?? ""} placeholder="light.lounge"
+        @change=${(e: Event) => set({ entity: (e.target as HTMLInputElement).value.trim() })} /></label>
+      <datalist id="lc-ctl-ents">${this._entityIds().filter((id) => ok.test(id)).map((id) => html`<option value=${id}>${(this._hass?.states?.[id]?.attributes?.friendly_name as string) ?? ""}</option>`)}</datalist>
+      ${t && c.type !== "toggle"
+        ? html`<div class="muted">Changes ${{ light: "brightness", fan: "speed", cover: "position", media_player: "volume", climate: "target temperature", water_heater: "temperature", input_number: "the number", number: "the number" }[c.entity.split(".")[0]] ?? "on and off"} · now ${Math.round(t.value * 10) / 10}${t.unit} (${t.min} to ${t.max})</div>`
+        : nothing}
+      ${c.type === "slider"
+        ? html`<label class="check"><input type="checkbox" .checked=${!!c.vertical} @change=${(e: Event) => set({ vertical: (e.target as HTMLInputElement).checked || undefined })} /> Up and down</label>`
+        : nothing}
+      ${c.type === "knob"
+        ? html`${this._range("Arc starts at", Number(c.start_angle ?? 225), 0, 360, 1, "°", (n) => set({ start_angle: n === 225 ? undefined : n }))}
+            ${this._range("Arc length", Number(c.sweep ?? 270), 30, 360, 1, "°", (n) => set({ sweep: n === 270 ? undefined : n }))}`
+        : nothing}
+      ${c.type !== "toggle" ? this._range("Thickness", Number(c.thickness ?? (c.type === "knob" ? 10 : 8)), 2, 40, 1, "px", (n) => set({ thickness: n })) : nothing}
+      ${c.type !== "toggle"
+        ? html`<label class="check"><input type="checkbox" .checked=${c.type === "knob" ? c.label !== false : !!c.label}
+            @change=${(e: Event) => set({ label: c.type === "knob" ? ((e.target as HTMLInputElement).checked ? undefined : false) : (e.target as HTMLInputElement).checked || undefined })} /> Show the value</label>`
+        : nothing}
+      ${this._colorField(c.type === "toggle" ? "On colour" : "Fill colour", c.color, (v) => set({ color: v }))}
+      ${this._colorField(c.type === "toggle" ? "Off colour" : "Track colour", c.track, (v) => set({ track: v }))}
+      ${this._colorField("Handle colour", c.thumb, (v) => set({ thumb: v }))}
+      ${st && /^(input_number|number|climate)\./.test(c.entity)
+        ? html`<div class="grid2">
+            <label>Lowest <input type="number" .value=${c.min === undefined ? "" : String(c.min)} placeholder=${String(t?.min ?? "")}
+              @change=${(e: Event) => set({ min: (e.target as HTMLInputElement).value === "" ? undefined : Number((e.target as HTMLInputElement).value) })} /></label>
+            <label>Highest <input type="number" .value=${c.max === undefined ? "" : String(c.max)} placeholder=${String(t?.max ?? "")}
+              @change=${(e: Event) => set({ max: (e.target as HTMLInputElement).value === "" ? undefined : Number((e.target as HTMLInputElement).value) })} /></label>
+          </div>`
+        : nothing}
+      <div class="muted">Drawn by the card, so it matches your design: give it effects, rotate it, or clip a picture to it. Wrap it round a lamp in a photo for a brightness ring. It works on the dashboard; while editing, dragging moves the layer.</div>
+    </div>`;
+  }
+
+  /** Uploads a video into Home Assistant's media (Media → My media) and returns its media-source address. */
+  private async _uploadVideo(file: File): Promise<string> {
+    const h = this._hass as unknown as { fetchWithAuth?: (path: string, init?: RequestInit) => Promise<Response> } | undefined;
+    if (!h?.fetchWithAuth) throw new Error("Uploading needs Home Assistant");
+    const body = new FormData();
+    body.append("media_content_id", "media-source://media_source/local/.");
+    body.append("file", file);
+    const r = await h.fetchWithAuth("/api/media_source/local_source/upload", { method: "POST", body });
+    if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "Only admins can upload media" : r.status === 413 ? "That video is too big" : `Upload failed (${r.status})`);
+    const { media_content_id } = (await r.json()) as { media_content_id: string };
+    return media_content_id;
+  }
+
+  /** Settings for a video: the video layer's and video backgrounds'. */
+  private _videoFields(v: VideoConfig, set: (v: VideoConfig) => void, key: string): TemplateResult {
+    const kind = videoKind(v);
+    const put = (p: Partial<VideoConfig>) => {
+      const next: Record<string, unknown> = { ...v, ...p };
+      for (const k of Object.keys(next)) if (next[k] === undefined || next[k] === "") delete next[k];
+      set(next as VideoConfig);
+    };
+    const pick = (e: Event) => {
+      const input = e.target as HTMLInputElement;
+      const file = input.files?.[0];
+      input.value = "";
+      if (!file) return;
+      this._uploading = key;
+      this._uploadError = undefined;
+      this.requestUpdate();
+      this._uploadVideo(file)
+        .then((id) => put({ source: "url", url: id }))
+        .catch((err: Error) => (this._uploadError = { key, text: err.message }))
+        .finally(() => {
+          this._uploading = "";
+          this.requestUpdate();
+        });
+    };
+    const cams = this._entityIds().filter((id) => id.startsWith("camera."));
+    return html`
+      <label>Video from <select @change=${(e: Event) => put({ source: (e.target as HTMLSelectElement).value as VideoConfig["source"], url: undefined, entity: undefined })}>
+        ${[["url", "A file or link (mp4, webm)"], ["youtube", "YouTube"], ["camera", "A camera in Home Assistant (RTSP too)"], ["webrtc", "A WebRTC / go2rtc stream page"]].map(
+          ([k, t]) => html`<option value=${k} ?selected=${kind === k}>${t}</option>`,
+        )}
+      </select></label>
+      ${kind === "camera"
+        ? html`<label>Camera <select @change=${(e: Event) => put({ entity: (e.target as HTMLSelectElement).value })}>
+              <option value="" ?selected=${!v.entity}>Pick a camera…</option>
+              ${cams.map((id) => html`<option value=${id} ?selected=${v.entity === id}>${(this._hass?.states?.[id]?.attributes?.friendly_name as string) ?? id}</option>`)}
+            </select></label>
+            <div class="muted">Uses Home Assistant's own live stream for the camera. RTSP cameras work this way: add them to Home Assistant (or go2rtc) first, since browsers can't play rtsp:// links.</div>`
+        : html`<div class="pic-field">
+            <label>${kind === "youtube" ? "YouTube link" : kind === "webrtc" ? "Stream page address" : "Video address"}
+              <input type="text" .value=${v.url ?? ""} placeholder=${kind === "youtube" ? "https://youtu.be/…" : kind === "webrtc" ? "http://go2rtc:1984/stream.html?src=front&mode=webrtc" : "/local/clip.mp4, https://… or {{ sensor.x.url }}"}
+                @change=${(e: Event) => put({ url: (e.target as HTMLInputElement).value.trim() })} /></label>
+            ${kind === "url"
+              ? html`<label class="upload-btn" title="Upload a video into Home Assistant's media (Media → My media)">
+                  ${this._uploading === key ? "Uploading…" : "⤒ Upload"}<input type="file" accept="video/*" hidden @change=${pick} /></label>`
+              : nothing}
+          </div>
+          ${this._uploadError?.key === key ? html`<div class="upload-error">${this._uploadError.text}</div>` : nothing}
+          ${kind === "url" ? html`<div class="muted">Transparent webm videos keep their see-through parts. {{ }} values work, like a picture's address.</div>` : nothing}
+          ${kind === "youtube" ? html`<div class="muted">Plays muted unless Sound is on (browsers only autoplay muted video). YouTube plays in a frame, so effects that need the video's own pixels (green screen) don't apply.</div>` : nothing}`}
+      <div class="grid2">
+        <label class="check"><input type="checkbox" .checked=${v.loop !== false} @change=${(e: Event) => put({ loop: (e.target as HTMLInputElement).checked ? undefined : false })} /> Loop</label>
+        <label class="check"><input type="checkbox" .checked=${!!v.sound} @change=${(e: Event) => put({ sound: (e.target as HTMLInputElement).checked || undefined })} /> Sound</label>
+        <label class="check"><input type="checkbox" .checked=${!!v.controls} @change=${(e: Event) => put({ controls: (e.target as HTMLInputElement).checked || undefined })} /> Show controls</label>
+        <label class="check"><input type="checkbox" .checked=${v.tap === "toggle"} @change=${(e: Event) => put({ tap: (e.target as HTMLInputElement).checked ? "toggle" : undefined })} /> Tap to play or pause</label>
+      </div>
+      <div class="grid2">
+        <label>Fit <select @change=${(e: Event) => put({ fit: (e.target as HTMLSelectElement).value as "cover" })}>
+          ${[["cover", "Fill (crop)"], ["contain", "Whole video"], ["stretch", "Stretch"]].map(([k, t]) => html`<option value=${k} ?selected=${(v.fit ?? "cover") === k}>${t}</option>`)}
+        </select></label>
+        ${kind !== "camera" && kind !== "webrtc"
+          ? html`<label>Speed <select @change=${(e: Event) => put({ speed: Number((e.target as HTMLSelectElement).value) === 1 ? undefined : Number((e.target as HTMLSelectElement).value) })}>
+              ${[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2].map((n) => html`<option value=${n} ?selected=${(v.speed ?? 1) === n}>${n}×</option>`)}
+            </select></label>`
+          : nothing}
+      </div>
+      ${kind === "url" || kind === "youtube"
+        ? html`<div class="grid2">
+            <label>Start at (s) <input type="number" min="0" step="0.1" .value=${v.start ? String(v.start) : ""} placeholder="0"
+              @change=${(e: Event) => put({ start: Number((e.target as HTMLInputElement).value) || undefined })} /></label>
+            <label>Stop at (s) <input type="number" min="0" step="0.1" .value=${v.end ? String(v.end) : ""} placeholder="the end"
+              @change=${(e: Event) => put({ end: Number((e.target as HTMLInputElement).value) || undefined })} /></label>
+          </div>`
+        : nothing}
+      ${kind === "url" ? this._pictureField("Poster (shows before it plays)", v.poster ?? "", "optional", (u) => put({ poster: u || undefined })) : nothing}
+      ${kind === "url" || kind === "camera"
+        ? html`<div class="grid2">
+            <label>Green screen <select @change=${(e: Event) => {
+              const c = (e.target as HTMLSelectElement).value as "green" | "none";
+              put({ chroma: c === "none" ? undefined : { ...(v.chroma ?? {}), color: c } });
+            }}>
+              ${[["none", "Off"], ["green", "Remove green"], ["blue", "Remove blue"], ["red", "Remove red"]].map(([k, t]) => html`<option value=${k} ?selected=${(v.chroma?.color ?? "none") === k}>${t}</option>`)}
+            </select></label>
+            ${v.chroma?.color ? this._range("Strength", Number(v.chroma.strength ?? 4), 1, 12, 0.5, "", (n) => put({ chroma: { ...v.chroma, strength: n } })) : html`<span></span>`}
+          </div>`
+        : nothing}
+      <details class="sub" ?open=${!!v.play_when?.length}>
+        <summary>Play only when ${v.play_when?.length ? html`<span class="badge">${v.play_when.length}</span>` : nothing}</summary>
+        <div class="muted">For example only while the TV is on, or when motion is seen. Otherwise it pauses. Videos also pause while off screen.</div>
+        ${this._conditionsEditor(v.play_when ?? [], (w) => put({ play_when: w.length ? w : undefined }))}
+      </details>`;
   }
 
   private _renderPictureEditor(i: number, l: LayerConfig): TemplateResult {
@@ -1951,7 +2130,7 @@ export class LayerCardEditor extends LitElement {
           ${open && def
             ? html`<div class="fx-params">${e.type === "gradient_overlay" ? this._gradientEditor(overlayGradient(e), (g) => update(j, { gradient: g })) : nothing}
                 ${def.params.map((p) => this._fxParam(e, p, (v) => update(j, { [p.key]: v })))}
-                ${BLENDABLE.has(e.type) || (OUTER_FX.has(e.type) && !!(l.shape || l.text || l.picture))
+                ${BLENDABLE.has(e.type) || (OUTER_FX.has(e.type) && !!(l.shape || l.text || l.picture || l.control))
                   ? html`<label>Blend mode <select @change=${(ev: Event) => {
                       const v = (ev.target as HTMLSelectElement).value;
                       update(j, { blend: v === "normal" ? undefined : v });
@@ -2009,7 +2188,7 @@ export class LayerCardEditor extends LitElement {
 
   private _renderSettings(i: number, l: LayerConfig): TemplateResult {
     const bg = typeof l.background === "string" ? l.background : "default";
-    const bgKind = l.background_image ? "picture" : l.background_gradient ? "gradient" : bg === "default" || bg === "transparent" ? bg : "custom";
+    const bgKind = l.background_video ? "video" : l.background_image ? "picture" : l.background_gradient ? "gradient" : bg === "default" || bg === "transparent" ? bg : "custom";
     const bgMode = bg === "default" || bg === "transparent" ? bg : "custom";
     return html`
       <div class="section">
@@ -2042,17 +2221,19 @@ export class LayerCardEditor extends LitElement {
         <div class="with-link"><div><label>Background
           <select @change=${(e: Event) => {
             const v = (e.target as HTMLSelectElement).value;
-            const off = { background_gradient: undefined, background_image: undefined };
-            if (v === "gradient")
+            const off = { background_gradient: undefined, background_image: undefined, background_video: undefined };
+            if (v === "video") this._patchLayer(i, { ...off, background: undefined, background_video: { source: "url", url: "", fit: "cover" } });
+            else if (v === "gradient")
               this._patchLayer(i, { ...off, background: undefined, background_gradient: { type: "linear", angle: 180, colors: ["#3b6ee8", "#141e30"] } });
             else if (v === "picture") this._patchLayer(i, { ...off, background: undefined, background_image: { url: "", fit: "cover" } });
             else this._patchLayer(i, { ...off, background: v === "custom" ? "rgba(0,0,0,0.3)" : v === "default" ? undefined : v });
           }}>
-            ${[["default", "Card default"], ["transparent", "Transparent"], ["custom", "Colour"], ["gradient", "Gradient"], ["picture", "Picture"]].map(
+            ${[["default", "Card default"], ["transparent", "Transparent"], ["custom", "Colour"], ["gradient", "Gradient"], ["picture", "Picture"], ["video", "Video"]].map(
               ([v, t]) => html`<option value=${v} ?selected=${bgKind === v}>${t}</option>`,
             )}
           </select>
         </label>
+        ${bgKind === "video" && l.background_video ? this._videoFields(l.background_video, (v) => this._patchLayer(i, { background_video: v }), `bg${i}`) : nothing}
         ${bgKind === "gradient" && l.background_gradient
           ? this._gradientEditor(l.background_gradient, (g) => this._patchLayer(i, { background_gradient: g }))
           : nothing}

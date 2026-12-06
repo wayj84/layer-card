@@ -1,0 +1,245 @@
+import { LitElement, css, html, nothing, type PropertyValues } from "lit";
+import type { Hass } from "./types";
+import type { VideoConfig } from "./types";
+
+/** The YouTube video id in a link (watch, youtu.be, shorts, embed or live), or the link itself when it is an id. */
+export function youtubeId(link: string): string | undefined {
+  const s = link.trim();
+  if (/^[\w-]{11}$/.test(s)) return s;
+  const m = /(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/.exec(s);
+  return m?.[1];
+}
+
+/** Which kind of source an address is, when the config doesn't say. */
+export function videoKind(v: VideoConfig): NonNullable<VideoConfig["source"]> {
+  if (v.source) return v.source;
+  const u = v.url ?? "";
+  if (youtubeId(u) && /youtu/.test(u)) return "youtube";
+  if (v.entity?.startsWith("camera.")) return "camera";
+  return "url";
+}
+
+let chromaId = 0;
+
+/**
+ * A video: a file or link, a file in Home Assistant's media, YouTube, a camera's live stream through
+ * Home Assistant, or a WebRTC / go2rtc page. Muted autoplay (browsers only autoplay muted video), loops,
+ * trims, speed, tap to play or pause, green screen, and it pauses while off screen or when told to.
+ */
+export class LayerCardVideo extends LitElement {
+  static properties = {
+    config: { attribute: false },
+    hass: { attribute: false },
+    url: {},
+    playing: { type: Boolean },
+    still: { type: Boolean },
+    _src: { state: true },
+    _paused: { state: true },
+    _error: { state: true },
+  };
+
+  config: VideoConfig = {};
+  hass?: Hass;
+  /** The resolved address ({{ }} values already filled in). */
+  url = "";
+  /** False pauses it (conditions, off screen). */
+  playing = true;
+  /** Shows a still picture instead of a live camera (while editing). */
+  still = false;
+  private _src = "";
+  private _paused = false;
+  private _error = "";
+  private _resolved = "";
+  private _chroma = `lc-chroma-${++chromaId}`;
+  private _io?: IntersectionObserver;
+  private _visible = true;
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    this._io = new IntersectionObserver(([e]) => {
+      this._visible = e.isIntersecting;
+      this._sync();
+    });
+    this._io.observe(this);
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this._io?.disconnect();
+  }
+
+  private get _video(): HTMLVideoElement | null {
+    return this.renderRoot?.querySelector("video") ?? null;
+  }
+
+  protected willUpdate(changed: PropertyValues): void {
+    if (changed.has("url") || changed.has("config")) {
+      const u = this.url || this.config.url || "";
+      // Files in Home Assistant's media need a signed address, asked for when the video loads.
+      if (u.startsWith("media-source://")) {
+        if (u !== this._resolved) {
+          this._resolved = u;
+          this._resolve(u);
+        }
+      } else this._src = u;
+    }
+  }
+
+  private async _resolve(id: string): Promise<void> {
+    const h = this.hass as unknown as { callWS?: (m: unknown) => Promise<{ url: string }> } | undefined;
+    if (!h?.callWS) {
+      this._error = "Home Assistant media needs Home Assistant";
+      return;
+    }
+    try {
+      const r = await h.callWS({ type: "media_source/resolve_media", media_content_id: id, expires: 60 * 60 * 24 });
+      this._src = r.url;
+      this._error = "";
+    } catch (e) {
+      this._error = `Can't open ${id.replace("media-source://media_source/", "")}: ${(e as Error).message ?? e}`;
+    }
+  }
+
+  protected updated(): void {
+    const v = this._video;
+    if (!v) return;
+    const c = this.config;
+    v.playbackRate = Number(c.speed) > 0 ? Number(c.speed) : 1;
+    v.muted = c.sound !== true;
+    this._sync();
+  }
+
+  /** Plays or pauses to match the conditions, the screen and the tap toggle. */
+  private _sync(): void {
+    const v = this._video;
+    if (!v) return;
+    const want = this.playing && this._visible && !this._paused;
+    if (want && v.paused) v.play().catch(() => undefined);
+    else if (!want && !v.paused) v.pause();
+  }
+
+  private _time = (): void => {
+    const v = this._video;
+    if (!v) return;
+    const start = Number(this.config.start) || 0;
+    const end = Number(this.config.end) || 0;
+    if (end > start && v.currentTime >= end) {
+      if (this.config.loop === false) v.pause();
+      else v.currentTime = start;
+    }
+  };
+
+  private _tap = (e: Event): void => {
+    if (this.config.tap !== "toggle") return;
+    e.stopPropagation();
+    this._paused = !this._paused;
+  };
+
+  private _chromaFilter() {
+    const k = this.config.chroma;
+    if (!k?.color || k.color === "none") return nothing;
+    // Alpha falls as the key colour's channel rises above the other two.
+    const s = Math.max(1, Number(k.strength ?? 4));
+    const row =
+      k.color === "blue" ? `${-s / 2} ${-s / 2} ${s} 0` : k.color === "red" ? `${s} ${-s / 2} ${-s / 2} 0` : `${-s / 2} ${s} ${-s / 2} 0`;
+    // The alpha row turns "how much of the key colour" into see-through; 1 + … keeps everything else solid.
+    const alpha = row.split(" ").map((n) => String(-Number(n))).join(" ");
+    return html`<svg class="defs" width="0" height="0" aria-hidden="true"><filter id=${this._chroma} color-interpolation-filters="sRGB">
+      <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  ${alpha} 1" />
+    </filter></svg>`;
+  }
+
+  protected render() {
+    const c = this.config;
+    const fit = c.fit === "cover" ? "cover" : c.fit === "stretch" ? "fill" : "contain";
+    const kind = videoKind(c);
+    const filter = c.chroma?.color && c.chroma.color !== "none" ? `filter:url(#${this._chroma});` : "";
+    if (this._error) return html`<div class="msg">${this._error}</div>`;
+    if (kind === "youtube") {
+      const id = youtubeId(this.url || c.url || "");
+      if (!id) return html`<div class="msg">Paste a YouTube link</div>`;
+      const q = new URLSearchParams({
+        autoplay: this.playing ? "1" : "0",
+        mute: c.sound ? "0" : "1",
+        controls: c.controls ? "1" : "0",
+        playsinline: "1",
+        rel: "0",
+        modestbranding: "1",
+        ...(c.loop !== false ? { loop: "1", playlist: id } : {}),
+        ...(Number(c.start) > 0 ? { start: String(Math.floor(Number(c.start))) } : {}),
+        ...(Number(c.end) > 0 ? { end: String(Math.floor(Number(c.end))) } : {}),
+      });
+      return html`<iframe class="frame" src="https://www.youtube-nocookie.com/embed/${id}?${q}" allow="autoplay; encrypted-media; picture-in-picture"
+        allowfullscreen referrerpolicy="strict-origin-when-cross-origin" style="pointer-events:${c.controls ? "auto" : "none"}"></iframe>`;
+    }
+    if (kind === "webrtc") {
+      const u = this.url || c.url || "";
+      if (!u) return html`<div class="msg">Paste a WebRTC or go2rtc stream page address</div>`;
+      return html`<iframe class="frame" src=${u} allow="autoplay; fullscreen" style="pointer-events:${c.controls ? "auto" : "none"}"></iframe>`;
+    }
+    if (kind === "camera") {
+      const st = c.entity ? this.hass?.states?.[c.entity] : undefined;
+      if (!st) return html`<div class="msg">Pick a camera</div>`;
+      if (this.still || !this.playing || !customElements.get("ha-camera-stream")) {
+        const pic = st.attributes?.entity_picture as string | undefined;
+        return html`${this._chromaFilter()}<img class="media" src=${pic ?? ""} alt="" style="object-fit:${fit};${filter}" />`;
+      }
+      return html`${this._chromaFilter()}<ha-camera-stream class="media cam" .hass=${this.hass} .stateObj=${st} muted .controls=${!!c.controls}
+        style="--video-fit:${fit};${filter}"></ha-camera-stream>`;
+    }
+    if (/^rtsps?:\/\//i.test(this._src)) return html`<div class="msg">Browsers can't play rtsp:// links. Add the camera to Home Assistant (or go2rtc) and pick it as a camera.</div>`;
+    if (!this._src) return html`<div class="msg">🎬</div>`;
+    return html`${this._chromaFilter()}<video class="media" src=${this._src} poster=${c.poster ?? ""} playsinline muted
+      ?loop=${c.loop !== false && !(Number(c.end) > 0)} ?controls=${!!c.controls} preload="auto"
+      style="object-fit:${fit};object-position:${c.position ?? "center"};${filter}"
+      @loadedmetadata=${(e: Event) => {
+        const v = e.target as HTMLVideoElement;
+        if (Number(c.start) > 0) v.currentTime = Number(c.start);
+        this._sync();
+      }}
+      @timeupdate=${this._time} @ended=${() => this.config.loop !== false && this._video && ((this._video.currentTime = Number(c.start) || 0), this._sync())}
+      @error=${() => this._src.includes("authSig") && this._resolved && this._resolve(this._resolved)}
+      @click=${this._tap}></video>`;
+  }
+
+  static styles = css`
+    :host {
+      display: block;
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+    .media,
+    .frame {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+    }
+    .cam {
+      --video-max-height: 100%;
+    }
+    .msg {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 8px;
+      font-size: 13px;
+      color: #fff;
+      background: rgba(0, 0, 0, 0.45);
+    }
+    .defs {
+      position: absolute;
+      width: 0;
+      height: 0;
+    }
+  `;
+}
+
+if (!customElements.get("layer-card-video")) customElements.define("layer-card-video", LayerCardVideo);

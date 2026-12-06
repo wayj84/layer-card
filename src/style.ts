@@ -11,7 +11,7 @@ import { luminance, parseColor } from "./color";
 const SETTING_KEYS: (keyof LayerSettings)[] = [
   "x", "y", "width", "height", "rotation", "opacity", "background", "color", "tint", "effects",
   "shadow", "blur", "backdrop_blur", "blend_mode", "radius", "mask", "background_gradient", "background_image", "background_opacity",
-  "auto_color", "text_shadow", "skew_x", "skew_y", "warp", "crop", "transition", "animation", "interactive", "overflow", "hidden", "css",
+  "background_video", "auto_color", "text_shadow", "skew_x", "skew_y", "warp", "crop", "transition", "animation", "interactive", "overflow", "hidden", "css",
 ];
 
 /** Base settings, then overrides: for each setting the first matching rule wins. */
@@ -80,7 +80,7 @@ export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number
   const img = s.background_image;
   const op = typeof s.background_opacity === "number" && s.background_opacity < 1 ? Math.max(0, s.background_opacity) : undefined;
   const grad = gradientCss(s.background_gradient, img?.url ? undefined : op);
-  if (img?.url) {
+  if (img?.url || s.background_video?.url || s.background_video?.entity) {
     // The picture is drawn by a separate element behind the card (see backgroundOf), so it can fade and refresh.
     bg = "transparent-fill";
   } else if (grad) bg = grad;
@@ -235,7 +235,7 @@ export function computeLayer(
   // Folders and shared spaces keep crop and mask on themselves; other layers clip an inner wrapper.
   const clipInside = !layer.folder && !layer.share;
   // Shapes, text and pictures can draw outer effects as a blended copy behind themselves.
-  const ghostable = !!(layer.shape || layer.text || layer.picture);
+  const ghostable = !!(layer.shape || layer.text || layer.picture || layer.control);
   let style = layerStyle(settings, visible, index + 1, `${fxPrefix}-${index}`, clipInside, ghostable);
   if (layer.folder) {
     // A folder covers the canvas; its children keep their own positions inside it.
@@ -255,6 +255,15 @@ export function computeLayer(
     visible,
     settings,
     effects: layerEffects(settings),
+    video: layer.video ? renderTemplate(String(layer.video.url ?? ""), hass) : undefined,
+    videoPlaying: layer.video ? checkConditions(layer.video.play_when, hass, matchMedia) : true,
+    bgVideo: settings.background_video?.url || settings.background_video?.entity
+      ? {
+          config: settings.background_video,
+          url: renderTemplate(String(settings.background_video.url ?? ""), hass),
+          playing: checkConditions(settings.background_video.play_when, hass, matchMedia),
+        }
+      : undefined,
     ghosts: layerEffects(settings).map((e, j) => ({ e, j })).filter(({ e }) => isGhostFx(e, ghostable)),
     style,
     clip: clipInside ? clipCss(settings) : "",
