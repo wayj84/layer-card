@@ -7,7 +7,6 @@ import { SHAPES, type GradientConfig, type ShapeConfig } from "./shape";
 import { ADJUST_DEFAULTS, ANIMATIONS } from "./style";
 import { containers, descendants, inLayout, layerTree, newId, routeLayout } from "./layout";
 import { renderTemplate } from "./template";
-import { GOOGLE_FONTS, ensureFonts } from "./richtext";
 import { valueOptions } from "./rte";
 import { cameraOf } from "./camera";
 import { isBinding, type Binding, type BindableKey } from "./bind";
@@ -1577,23 +1576,9 @@ export class LayerCardEditor extends LitElement {
       <layer-card-rte .content=${t.content ?? ""} .hass=${this._hass} .entityIds=${this._entityIds()}
         .baseFont=${t.font} .baseColor=${t.color}
         @content-changed=${(e: CustomEvent<string>) => set({ content: e.detail })}></layer-card-rte>
-      <div class="muted">Select text to format it. ＋ Value inserts a live value from an entity; click a value block to change it. The settings below are the defaults for the whole layer.</div>
-      ${this._range("Size", Number(t.size ?? 24), 6, 400, 1, "px", (n) => set({ size: n }))}
-      <div class="grid2">
-        <label>Weight <select @change=${(e: Event) => set({ weight: Number((e.target as HTMLSelectElement).value) })}>
-          ${[[300, "Light"], [400, "Regular"], [500, "Medium"], [700, "Bold"], [900, "Black"]].map(([v, n]) => html`<option value=${v} ?selected=${Number(t.weight ?? 400) === v}>${n}</option>`)}
-        </select></label>
-        <label>Font <input type="text" list="lc-fonts" placeholder="theme font" .value=${t.font ?? ""} @focus=${() => ensureFonts(GOOGLE_FONTS)} @change=${(e: Event) => set({ font: (e.target as HTMLInputElement).value || undefined })} /></label>
-        <datalist id="lc-fonts">${["system-ui", "Arial", "Georgia", "Courier New", "monospace", "serif", ...GOOGLE_FONTS].map((f) => html`<option value=${f}></option>`)}</datalist>
-        <label>Across <select @change=${(e: Event) => set({ align: (e.target as HTMLSelectElement).value as "left" })}>
-          ${["left", "center", "right"].map((v) => html`<option value=${v} ?selected=${(t.align ?? "left") === v}>${v}</option>`)}
-        </select></label>
-        <label>Down <select @change=${(e: Event) => set({ valign: (e.target as HTMLSelectElement).value as "top" })}>
-          ${["top", "middle", "bottom"].map((v) => html`<option value=${v} ?selected=${(t.valign ?? "top") === v}>${v}</option>`)}
-        </select></label>
-      </div>
-      ${this._colorField("Text colour", t.color, (v) => set({ color: v }))}
+      <div class="muted">Select text to format it. ＋ Value inserts a live value from an entity; click a value block to change it. Line height and letter spacing below apply to the whole layer.</div>
       ${this._range("Line height", Number(t.line_height ?? 1.2), 0.6, 3, 0.05, "", (n) => set({ line_height: n }))}
+      ${this._range("Letter spacing", Number(t.letter_spacing ?? 0), -5, 40, 0.5, "px", (n) => set({ letter_spacing: n || undefined }))}
     </div>`;
   }
 

@@ -160,6 +160,8 @@ export interface TextConfig {
   valign?: "top" | "middle" | "bottom";
   color?: string;
   line_height?: number;
+  /** px between letters (kerning). */
+  letter_spacing?: number;
 }
 
 export interface AdjustConfig {

@@ -2,6 +2,13 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.12
+
+- Text formatting lives in the editor's toolbar only: the separate size, weight, font, colour, across and down settings are gone (older layers keep their look). Line height stays, and letter spacing is new.
+- Bold, italic, underline, strikethrough, font, size and colour now apply to value blocks in the selection too.
+- Alignment applies to the whole paragraph, value blocks included.
+- Value blocks are compact and show the live value, so they sit on the same line as the text around them; hover for the entity.
+
 ## 0.20.11
 
 - Pop-out panels: **⤢** on the card settings, the layers panel or either of a layer's tabs opens it in its own window that you can drag and resize. **⤡ Pop in** puts it back. Windows follow the selected layer and remember where they were.

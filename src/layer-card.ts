@@ -23,7 +23,7 @@ import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.20.11";
+export const CARD_VERSION = "0.20.12";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -1058,6 +1058,7 @@ export class LayerCard extends LitElement {
         `justify-content:${t.align === "center" ? "center" : t.align === "right" ? "flex-end" : "flex-start"}`,
         `align-items:${t.valign === "middle" ? "center" : t.valign === "bottom" ? "flex-end" : "flex-start"}`,
         t.line_height ? `line-height:${t.line_height}` : "",
+        t.letter_spacing ? `letter-spacing:${t.letter_spacing}px` : "",
       ].filter(Boolean).join(";");
       ensureFonts(fontsIn(t.content, t.font));
       content = html`<div class="text" style=${ts}>${v.rich ? html`<div class="rt-body">${unsafeHTML(v.text ?? "")}</div>` : v.text}</div>`;

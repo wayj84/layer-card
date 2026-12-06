@@ -171,9 +171,8 @@ export class LayerCardRte extends LitElement {
       const b = fromExpr(expr);
       const name = (this.hass?.states?.[b.entity]?.attributes?.friendly_name as string | undefined) ?? b.entity;
       const val = renderTemplate(`{{ ${expr} }}`, this.hass) || "—";
-      const label = `${name} · ${b.attribute || "state"} → ${val}`;
-      if (el.textContent !== label) el.textContent = label;
-      el.title = `{{ ${expr} }} — click to change`;
+      if (el.textContent !== val) el.textContent = val;
+      el.title = `${name} · ${b.attribute || "state"}\n{{ ${expr} }}\nClick to change`;
     }
   }
 
@@ -190,16 +189,89 @@ export class LayerCardRte extends LitElement {
     this._timer = window.setTimeout(() => this._emit(), 250);
   };
 
+  /** Value blocks inside the saved selection. */
+  private _chipsInRange(): HTMLElement[] {
+    const r = this._range;
+    const root = this._root;
+    if (!r || !root) return [];
+    return [...root.querySelectorAll<HTMLElement>(".chip")].filter((c) => r.intersectsNode(c));
+  }
+
+  /** The span that carries a value block's own formatting (made when needed). */
+  private _chipWrap(c: HTMLElement): HTMLElement {
+    const p = c.parentElement;
+    if (p && p.tagName === "SPAN" && p !== this._root && p.childNodes.length === 1) return p;
+    const w = document.createElement("span");
+    c.replaceWith(w);
+    w.appendChild(c);
+    return w;
+  }
+
+  /**
+   * The browser's editing commands skip value blocks (they can't be edited inside), so the same formatting is
+   * put on a span around each selected block.
+   */
+  private _formatChips(chips: HTMLElement[], name: string, value?: string): void {
+    if (!chips.length) return;
+    const all = (test: (cs: CSSStyleDeclaration) => boolean) => chips.every((c) => test(getComputedStyle(c)));
+    const deco = (line: string) => {
+      const on = all((cs) => cs.textDecorationLine.includes(line));
+      for (const c of chips) {
+        const w = this._chipWrap(c);
+        const cur = new Set((getComputedStyle(c).textDecorationLine || "").split(" ").filter((x) => x && x !== "none"));
+        if (on) cur.delete(line);
+        else cur.add(line);
+        w.style.textDecorationLine = cur.size ? [...cur].join(" ") : "none";
+      }
+    };
+    switch (name) {
+      case "bold": {
+        const on = all((cs) => Number(cs.fontWeight) >= 600);
+        for (const c of chips) this._chipWrap(c).style.fontWeight = on ? "normal" : "bold";
+        break;
+      }
+      case "italic": {
+        const on = all((cs) => cs.fontStyle === "italic");
+        for (const c of chips) this._chipWrap(c).style.fontStyle = on ? "normal" : "italic";
+        break;
+      }
+      case "underline":
+        deco("underline");
+        break;
+      case "strikeThrough":
+        deco("line-through");
+        break;
+      case "foreColor":
+        for (const c of chips) this._chipWrap(c).style.color = value ?? "";
+        break;
+      case "fontName":
+        for (const c of chips) this._chipWrap(c).style.fontFamily = value === "inherit" ? "" : value ?? "";
+        break;
+      case "fontSize":
+        for (const c of chips) this._chipWrap(c).style.fontSize = value ?? "";
+        break;
+      case "removeFormat":
+        for (const c of chips) {
+          const p = c.parentElement;
+          if (p && p.tagName === "SPAN" && p !== this._root && p.childNodes.length === 1) p.replaceWith(c);
+        }
+        break;
+    }
+  }
+
   private _cmd(name: string, value?: string): void {
     this._restoreRange();
+    const chips = this._chipsInRange();
     document.execCommand("styleWithCSS", false, "true");
     document.execCommand(name, false, value);
+    this._formatChips(chips, name, value);
     this._saveRange();
     this._emit();
   }
 
   private _fontSize(px: number): void {
     this._restoreRange();
+    const chips = this._chipsInRange();
     document.execCommand("styleWithCSS", false, "true");
     document.execCommand("fontSize", false, "7");
     const root = this._root;
@@ -210,6 +282,45 @@ export class LayerCardRte extends LitElement {
       while (el.firstChild) s.appendChild(el.firstChild);
       el.replaceWith(s);
     });
+    this._formatChips(chips, "fontSize", `${px}px`);
+    this._emit();
+  }
+
+  /** Aligns whole paragraphs (each line you started with Enter), value blocks included. */
+  private _align(a: "left" | "center" | "right"): void {
+    const root = this._root;
+    if (!root) return;
+    this._restoreRange();
+    const r = this._range;
+    const hit = [...root.childNodes].filter((n) => (r ? r.intersectsNode(n) : false));
+    // Loose text and blocks at the top become paragraphs first, split where there are line breaks.
+    let run: HTMLElement | undefined;
+    for (const n of [...root.childNodes]) {
+      if (n.nodeName === "DIV") {
+        run = undefined;
+        continue;
+      }
+      if (n.nodeName === "BR") {
+        if (!run) {
+          run = document.createElement("div");
+          n.before(run);
+        }
+        n.remove();
+        run = undefined;
+        continue;
+      }
+      if (!run) {
+        run = document.createElement("div");
+        n.before(run);
+      }
+      run.appendChild(n);
+    }
+    let blocks = [...new Set(hit.map((n) => (n.parentNode === root ? n : n.parentNode)).filter((n): n is HTMLElement => !!n && n.nodeName === "DIV"))];
+    if (!blocks.length && root.lastElementChild) blocks = [root.lastElementChild as HTMLElement];
+    for (const b of blocks) {
+      b.style.textAlign = a;
+      b.querySelectorAll<HTMLElement>("[style]").forEach((el) => el.style.removeProperty("text-align"));
+    }
     this._emit();
   }
 
@@ -340,9 +451,9 @@ export class LayerCardRte extends LitElement {
         <label class="tb colour" title="Colour" @mousedown=${() => this._saveRange()}>A<input type="color"
           @input=${(e: Event) => this._cmd("foreColor", (e.target as HTMLInputElement).value)} /></label>
         <span class="sep"></span>
-        ${btn("⟸", "Align left", () => this._cmd("justifyLeft"))}
-        ${btn("≡", "Centre", () => this._cmd("justifyCenter"))}
-        ${btn("⟹", "Align right", () => this._cmd("justifyRight"))}
+        ${btn("⟸", "Align the paragraph left", () => this._align("left"))}
+        ${btn("≡", "Centre the paragraph", () => this._align("center"))}
+        ${btn("⟹", "Align the paragraph right", () => this._align("right"))}
         <span class="sep"></span>
         ${btn("＋ Value", "Insert a value from an entity", () => this._openBlock(), "value")}
         ${btn("⌫", "Clear formatting", () => this._cmd("removeFormat"))}
@@ -438,18 +549,20 @@ export class LayerCardRte extends LitElement {
       border-color: var(--primary-color, #03a9f4);
     }
     .chip {
-      display: inline-block;
-      padding: 0 6px;
-      margin: 0 1px;
-      border-radius: 10px;
-      background: #1e88e5;
-      color: #fff !important;
-      font-size: 0.8em;
-      line-height: 1.6;
+      display: inline;
+      padding: 0 3px;
+      border-radius: 4px;
+      background: rgba(30, 136, 229, 0.18);
+      box-shadow: inset 0 0 0 1px rgba(30, 136, 229, 0.7);
       cursor: pointer;
       user-select: none;
       white-space: nowrap;
-      vertical-align: baseline;
+    }
+    .chip::before {
+      content: "⚡";
+      font-size: 0.7em;
+      margin-right: 1px;
+      opacity: 0.7;
     }
     .source {
       width: 100%;
