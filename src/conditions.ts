@@ -55,7 +55,113 @@ function threshold(hass: Hass, v: number | string | undefined): number | undefin
   return s === undefined || Number.isNaN(sn) ? undefined : sn;
 }
 
-type Registry = Record<string, { entity_id: string; id?: string; device_id?: string }>;
+
+// ---------- zones, the sun and templates ----------
+
+function asIds(v: unknown): string[] {
+  return asList(v).flatMap((x) => x.split(",")).map((x) => x.trim()).filter(Boolean);
+}
+
+/** True when a person or tracker is in a zone: by the zone it reports, or by its position. */
+export function inZone(hass: Hass, entity: string, zone: string): boolean {
+  const st = hass.states[entity];
+  const z = hass.states[zone];
+  if (!st) return false;
+  if (zone === "zone.home" && st.state === "home") return true;
+  if (z && st.state === z.attributes?.friendly_name) return true;
+  if (st.state === zone.replace(/^zone\./, "")) return true;
+  const lat = Number(st.attributes?.latitude);
+  const lon = Number(st.attributes?.longitude);
+  const zl = Number(z?.attributes?.latitude);
+  const zo = Number(z?.attributes?.longitude);
+  const r = Number(z?.attributes?.radius ?? 100);
+  if (![lat, lon, zl, zo].every(Number.isFinite)) return false;
+  const rad = Math.PI / 180;
+  const a = Math.sin(((zl - lat) * rad) / 2) ** 2 + Math.cos(lat * rad) * Math.cos(zl * rad) * Math.sin(((zo - lon) * rad) / 2) ** 2;
+  const d = 2 * 6371000 * Math.asin(Math.sqrt(a));
+  return d <= r + Number(st.attributes?.gps_accuracy ?? 0);
+}
+
+type Registry = Record<string, { entity_id: string; id?: string; device_id?: string; area_id?: string; labels?: string[] }>;
+
+/** Zones a location condition's target names: zones directly, or every zone in an area, floor or with a label. */
+function targetZones(hass: Hass, t: Record<string, unknown>): string[] {
+  const out = new Set(asIds(t.entity_id).filter((z) => z.startsWith("zone.")));
+  const reg = Object.values((hass.entities ?? {}) as Registry).filter((e) => e.entity_id.startsWith("zone."));
+  const areas = (hass.areas ?? {}) as Record<string, { floor_id?: string }>;
+  const areaIds = new Set(asIds(t.area_id));
+  for (const f of asIds(t.floor_id)) for (const [id, a] of Object.entries(areas)) if (a.floor_id === f) areaIds.add(id);
+  const labels = new Set(asIds(t.label_id));
+  for (const e of reg) if ((e.area_id && areaIds.has(e.area_id)) || e.labels?.some((l) => labels.has(l))) out.add(e.entity_id);
+  return [...out];
+}
+
+function offsetMs(v: unknown): number {
+  if (v === undefined || v === null || v === "") return 0;
+  if (typeof v === "number") return v * 1000;
+  if (typeof v === "object") {
+    const o = v as Record<string, number>;
+    return (((o.hours ?? 0) * 60 + (o.minutes ?? 0)) * 60 + (o.seconds ?? 0)) * 1000;
+  }
+  const m = /^(-)?(\d+):(\d{2})(?::(\d{2}))?$/.exec(String(v).trim());
+  if (!m) return Number(v) * 1000 || 0;
+  return (m[1] ? -1 : 1) * ((Number(m[2]) * 60 + Number(m[3])) * 60 + Number(m[4] ?? 0)) * 1000;
+}
+
+/** Today's sunrise or sunset, from sun.sun's next one (a day earlier if it has already happened today). */
+function sunTime(hass: Hass, event: string, now: Date): number | undefined {
+  const sun = hass.states["sun.sun"];
+  const next = Date.parse(String(sun?.attributes?.[event === "sunrise" ? "next_rising" : "next_setting"] ?? ""));
+  if (Number.isNaN(next)) return undefined;
+  const d = new Date(next);
+  return d.toDateString() === now.toDateString() ? next : next - 86400000;
+}
+
+function checkSun(c: Condition, hass: Hass, now: Date): boolean {
+  const t = now.getTime();
+  if (c.after) {
+    const s = sunTime(hass, String(c.after), now);
+    if (s === undefined || t < s + offsetMs(c.after_offset)) return false;
+  }
+  if (c.before) {
+    const s = sunTime(hass, String(c.before), now);
+    if (s === undefined || t >= s + offsetMs(c.before_offset)) return false;
+  }
+  return true;
+}
+
+/** Template conditions are worked out by Home Assistant; the answers arrive here and cards redraw. */
+const templates = new Map<string, boolean | undefined>();
+export const TEMPLATE_EVENT = "layer-card-template";
+
+function truthy(v: unknown): boolean {
+  if (typeof v === "boolean") return v;
+  if (typeof v === "number") return v !== 0;
+  const s = String(v ?? "").trim().toLowerCase();
+  if (["true", "yes", "on", "enable"].includes(s)) return true;
+  const n = Number(s);
+  return s !== "" && !Number.isNaN(n) && n !== 0;
+}
+
+function checkTemplate(c: Condition, hass: Hass): boolean {
+  const tpl = String(c.value_template ?? "");
+  if (!tpl) return false;
+  if (!templates.has(tpl)) {
+    templates.set(tpl, undefined);
+    const conn = (hass as { connection?: { subscribeMessage?: (cb: (m: { result?: unknown }) => void, msg: unknown) => Promise<unknown> } }).connection;
+    conn
+      ?.subscribeMessage?.((m) => {
+        if (!m || !("result" in m)) return;
+        const v = truthy(m.result);
+        if (templates.get(tpl) !== v) {
+          templates.set(tpl, v);
+          if (typeof window !== "undefined") window.dispatchEvent(new Event(TEMPLATE_EVENT));
+        }
+      }, { type: "render_template", template: tpl })
+      ?.catch(() => undefined);
+  }
+  return templates.get(tpl) === true;
+}
 
 /**
  * The entity a device condition is about. Home Assistant stores the entity's registry id, which the
@@ -133,11 +239,29 @@ export function checkCondition(
         ? Object.values(hass.states).find((s) => s.entity_id.startsWith("person.") && s.attributes?.user_id === uid)
         : undefined;
       if (!person) return false;
+      if (c.target && typeof c.target === "object") {
+        const zones = targetZones(hass, c.target as Record<string, unknown>);
+        // active_zone: the zone the person is reported in; any_zone: inside any of them (zones overlap).
+        const hit = c.match_mode === "active_zone"
+          ? zones.some((z) => person.state === hass.states[z]?.attributes?.friendly_name || (z === "zone.home" && person.state === "home"))
+          : zones.some((z) => inZone(hass, person.entity_id, z));
+        if (hit) return true;
+        return c.away === true && person.state === "not_home";
+      }
       if (asList(c.locations).includes(person.state)) return true;
       return c.away === true && person.state === "not_home";
     }
     case "device":
       return checkDevice(c, hass);
+    case "sun":
+      return checkSun(c, hass, clock());
+    case "zone": {
+      const ents = asIds(c.entity_id ?? c.entity);
+      const zones = asIds(c.zone);
+      return ents.length > 0 && zones.length > 0 && ents.every((e) => zones.some((z) => inZone(hass, e, z)));
+    }
+    case "template":
+      return checkTemplate(c, hass);
     case "and":
       return c.conditions ? checkConditions(c.conditions, hass, matchMedia, clock) : true;
     case "or":
@@ -185,7 +309,7 @@ export function collectMediaQueries(list: Condition[] | undefined, out: Set<stri
 
 /** True if any condition in the tree depends on the time of day. */
 export function hasTimeCondition(list: Condition[] | undefined): boolean {
-  return (list ?? []).some((c) => c.condition === "time" || hasTimeCondition(c.conditions));
+  return (list ?? []).some((c) => c.condition === "time" || c.condition === "sun" || hasTimeCondition(c.conditions));
 }
 
 /**
@@ -197,7 +321,9 @@ export function collectEntities(list: Condition[] | undefined, out: Set<string>)
     if (!c) continue;
     if (c.condition === "location") return false;
     // Device conditions name a registry id, so the card can't tell which entity to watch.
-    if (c.condition === "device") return false;
+    if (c.condition === "device" || c.condition === "template") return false;
+    if (c.condition === "sun") out.add("sun.sun");
+    if (c.condition === "zone") for (const z of [...asIds(c.zone), ...asIds(c.entity_id)]) out.add(z);
     for (const e of [c.entity, c.entity_id]) if (typeof e === "string" && e) out.add(e);
     for (const v of [...asList(c.state), ...asList(c.state_not), c.above, c.below])
       if (typeof v === "string" && v.includes(".")) out.add(v);

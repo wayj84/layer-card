@@ -17,7 +17,7 @@ import { inlineFonts, pictureMask, shapeMask, textMask } from "./clipmask";
 import "./video";
 import "./control";
 import { renderTemplate } from "./template";
-import { checkConditions } from "./conditions";
+import { checkConditions, TEMPLATE_EVENT } from "./conditions";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { containers, descendants, designFor, inLayout, layerTree, routeLayout, warpMatrix } from "./layout";
 import { templateEntities } from "./template";
@@ -43,7 +43,7 @@ function textStyle(t: NonNullable<LayerConfig["text"]>): string {
   ].filter(Boolean).join(";");
 }
 
-export const CARD_VERSION = "0.20.21";
+export const CARD_VERSION = "0.20.22";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -260,6 +260,10 @@ export class LayerCard extends LitElement {
   private _camerasPaused(): boolean {
     return this._offscreen || (this._editorOpen && this._config?.layers.some((l) => cameraOf(l) && l.live_in_editor !== true) === true);
   }
+  /** A template condition's answer came back from Home Assistant. */
+  private _onTemplate = (): void => {
+    if (this._config) this._recompute(false);
+  };
   private _onVisibility = (): void => this._setOffscreen(document.visibilityState === "hidden" || this._outOfView);
   private _outOfView = false;
   private _setOffscreen(v: boolean): void {
@@ -287,6 +291,7 @@ export class LayerCard extends LitElement {
     this._checkEditMode();
     window.addEventListener("location-changed", this._checkEditMode);
     window.addEventListener("popstate", this._checkEditMode);
+    window.addEventListener(TEMPLATE_EVENT, this._onTemplate);
     this._listenMedia();
     const b = bus();
     if (!this.preview) b.cards.add(this);
@@ -306,6 +311,7 @@ export class LayerCard extends LitElement {
     this._hostRo = undefined;
     window.removeEventListener("location-changed", this._checkEditMode);
     window.removeEventListener("popstate", this._checkEditMode);
+    window.removeEventListener(TEMPLATE_EVENT, this._onTemplate);
     this._sizeRo?.disconnect();
     this._sizeRo = undefined;
     this._unlistenMedia();

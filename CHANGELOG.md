@@ -2,6 +2,14 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.22
+
+- Every condition type Home Assistant's dashboards offer now works in visibility, overrides and play-when:
+  - **Sun:** after or before sunrise or sunset, with offsets.
+  - **Zone:** a person or tracker is in a zone.
+  - **Template:** worked out by Home Assistant and updated live.
+  - **Location:** the newer form, which picks zones by zone, area, floor or label (any zone or the active zone).
+
 ## 0.20.21
 
 - Fix: **Device** conditions (Home Assistant's "Device" choice, such as "SpotifyPlus is playing") now work in visibility, overrides and play-when. They were treated as failing, so layers using them stayed hidden. Covers is on/off, playing, paused, open, motion and no motion, positions, numbers, modes and the rest.

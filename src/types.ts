@@ -13,7 +13,7 @@ export interface Hass {
 
 /** A Home Assistant visibility condition, plus `not` and `attribute` extensions. */
 export interface Condition {
-  condition?: "state" | "numeric_state" | "screen" | "user" | "time" | "location" | "and" | "or" | "not" | "device";
+  condition?: "state" | "numeric_state" | "screen" | "user" | "time" | "location" | "and" | "or" | "not" | "device" | "sun" | "zone" | "template";
   entity?: string;
   entity_id?: string;
   attribute?: string;

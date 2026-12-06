@@ -129,3 +129,45 @@ describe("device conditions", () => {
     expect(checkCondition(dev({ device_id: "dev3", domain: "cover", entity_id: "x", type: "is_open" }), hass)).toBe(true);
   });
 });
+
+describe("sun, zone, location target and template conditions", () => {
+  const now = new Date(2026, 11, 6, 20, 0); // 8 pm local
+  const at = (h: number, m = 0, dayOffset = 0) => new Date(2026, 11, 6 + dayOffset, h, m).toISOString();
+  const hass = {
+    user: { id: "u1" },
+    states: {
+      "sun.sun": { entity_id: "sun.sun", state: "below_horizon", attributes: { next_rising: at(5, 50, 1), next_setting: at(20, 15, 1) } },
+      "person.wayne": { entity_id: "person.wayne", state: "Work", attributes: { user_id: "u1", latitude: -34.9, longitude: 138.6 } },
+      "zone.work": { entity_id: "zone.work", state: "1", attributes: { friendly_name: "Work", latitude: -34.9001, longitude: 138.6001, radius: 100 } },
+      "zone.home": { entity_id: "zone.home", state: "0", attributes: { friendly_name: "Home", latitude: -35, longitude: 138, radius: 100 } },
+    },
+    entities: { "zone.work": { entity_id: "zone.work", area_id: "city" }, "zone.home": { entity_id: "zone.home", area_id: "house" } },
+    areas: { city: { floor_id: "f1" }, house: {} },
+  } as never;
+  const clock = () => now;
+  const ok = (c: Record<string, unknown>) => checkCondition(c as never, hass, undefined, clock);
+  it("sun: after sunset and before sunrise with offsets", () => {
+    // Sunset today was ~20:15 (next one tomorrow), so at 20:00 it hasn't set yet.
+    expect(ok({ condition: "sun", after: "sunset" })).toBe(false);
+    expect(ok({ condition: "sun", after: "sunset", after_offset: "-00:30:00" })).toBe(true);
+    expect(ok({ condition: "sun", after: "sunrise" })).toBe(true);
+    expect(ok({ condition: "sun", before: "sunset" })).toBe(true);
+  });
+  it("zone: by reported zone or position", () => {
+    expect(ok({ condition: "zone", entity_id: "person.wayne", zone: "zone.work" })).toBe(true);
+    expect(ok({ condition: "zone", entity_id: "person.wayne", zone: ["zone.home"] })).toBe(false);
+  });
+  it("location with a target of zones, areas or floors", () => {
+    expect(ok({ condition: "location", target: { entity_id: "zone.work" } })).toBe(true);
+    expect(ok({ condition: "location", target: { floor_id: "f1" }, match_mode: "active_zone" })).toBe(true);
+    expect(ok({ condition: "location", target: { area_id: "house" } })).toBe(false);
+  });
+  it("template conditions wait for Home Assistant's answer", () => {
+    let cb: ((m: { result: unknown }) => void) | undefined;
+    const h = { states: {}, connection: { subscribeMessage: (f: typeof cb) => ((cb = f), Promise.resolve()) } } as never;
+    const c = { condition: "template", value_template: "{{ is_state('x', 'on') }}" } as never;
+    expect(checkCondition(c, h)).toBe(false);
+    cb!({ result: true });
+    expect(checkCondition(c, h)).toBe(true);
+  });
+});

@@ -246,7 +246,11 @@ The same format as Home Assistant's card visibility conditions:
 - `screen`: `media_query`, such as `"(min-width: 1024px)"`
 - `user`: `users`, a list of user ids
 - `time`: `after`, `before` (HH:MM, browser time), `weekdays`
-- `location`: `locations`, zones of the current user's person
+- `location`: `locations`, zones of the current user's person; or `target` (zones by `entity_id`, `area_id`, `floor_id`, `label_id`) with `match_mode` (`any_zone` or `active_zone`), and `away`
+- `zone`: `entity_id` (people or trackers) and `zone`
+- `sun`: `after`, `before` (`sunrise` or `sunset`), `after_offset`, `before_offset` (`-01:00:00`)
+- `template`: `value_template`, worked out by Home Assistant and updated live
+- `device`: Home Assistant's Device choice (is on, is playing, is open, motion, positions and the rest)
 - `and`, `or`, `not`: nested `conditions`
 
 `state` and `numeric_state` also accept `attribute`.
