@@ -23,7 +23,7 @@ import { computeLayer } from "./style";
 import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
-export const CARD_VERSION = "0.20.12";
+export const CARD_VERSION = "0.20.13";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -528,6 +528,15 @@ export class LayerCard extends LitElement {
     e.stopPropagation();
     let d = (e as CustomEvent<PatchDetail>).detail;
     if (!this._config) return;
+    if (d.index === -1) {
+      // The card's own background gradient.
+      this._config = { ...this._config, ...(d.patch as Partial<LayerCardConfig>) };
+      this._configJson = JSON.stringify(this._config);
+      bus().configJson = this._configJson;
+      this._recompute(true);
+      emit("patch", d);
+      return;
+    }
     const lay = this._layoutId();
     if (lay) {
       const ls = this._config.layers;
@@ -728,7 +737,7 @@ export class LayerCard extends LitElement {
     }
     litRender(
       svg`${this._views.map((v, i) =>
-        v.effects.map((e, j) => (e.enabled !== false ? effectSvg(e, `${this._fxPrefix}-${i}-${j}`) ?? nothing : nothing)),
+        v.effects.map((e, j) => (e.enabled !== false ? effectSvg(e, `${this._fxPrefix}-${i}-${j}`, this._fxSize(i)) ?? nothing : nothing)),
       )}`,
       this._pageDefs,
     );
@@ -748,7 +757,7 @@ export class LayerCard extends LitElement {
 
   protected updated(changed: PropertyValues): void {
     this.renderRoot?.querySelectorAll(".scale-locked").forEach((el) => this._scaleRo.observe(el));
-    this.renderRoot?.querySelectorAll(".warped").forEach((el) => this._warpRo.observe(el));
+    this.renderRoot?.querySelectorAll(".warped, .gradfx").forEach((el) => this._warpRo.observe(el));
     this._syncPageDefs();
     if (!this._sizeRo) {
       const canvas = this.renderRoot?.querySelector(".canvas");
@@ -909,7 +918,13 @@ export class LayerCard extends LitElement {
     }, 250);
   }
 
-  /** Layer sizes for Free Transform's perspective, which needs pixels. */
+  /** A layer's size for effects drawn to fit it (gradient overlays). */
+  private _fxSize(i: number): { width: number; height: number } | undefined {
+    const sz = this._sizes.get(i);
+    return sz ? { width: sz.w, height: sz.h } : this._rects[i];
+  }
+
+  /** Layer sizes for Free Transform's perspective and gradient overlays, which need pixels. */
   private _sizes = new Map<number, { w: number; h: number }>();
   /** Box (canvas px, before transforms) that each transformed folder's contents fill. */
   private _folderBoxes = new Map<number, { x: number; y: number; w: number; h: number }>();
@@ -1017,7 +1032,8 @@ export class LayerCard extends LitElement {
       ? html`<div class="tap" @pointerdown=${(e: PointerEvent) => this._tapDown(e, i)} @pointerup=${(e: PointerEvent) => this._tapUp(e, i)}
           @click=${(e: Event) => e.stopPropagation()} @contextmenu=${(e: Event) => l.hold_action && e.preventDefault()}></div>`
       : nothing;
-    const cls = `layer ${warped ? "warped" : ""} ${warped || v.transform ? "tf" : ""}`;
+    const gradFx = v.effects.some((e) => e.type === "gradient_overlay" && e.enabled !== false);
+    const cls = `layer ${warped ? "warped" : ""} ${gradFx ? "gradfx" : ""} ${warped || v.transform ? "tf" : ""}`;
     if (l.share) {
       const sh = l.share;
       const arrange = sh.arrange ?? "row";
@@ -1124,7 +1140,7 @@ export class LayerCard extends LitElement {
           ${this._views.some((v) => v.effects.some((e) => e.enabled !== false && isSvgEffect(e)))
             ? html`<svg class="defs" width="0" height="0" aria-hidden="true">
                 ${this._views.map((v, i) =>
-                  v.effects.map((e, j) => (e.enabled !== false ? effectSvg(e, `${this._fxPrefix}-${i}-${j}`) ?? nothing : nothing)),
+                  v.effects.map((e, j) => (e.enabled !== false ? effectSvg(e, `${this._fxPrefix}-${i}-${j}`, this._fxSize(i)) ?? nothing : nothing)),
                 )}
               </svg>`
             : nothing}
@@ -1152,6 +1168,7 @@ export class LayerCard extends LitElement {
               .rulers=${bus().rulers}
               .mode=${bus().mode}
               .gradEdit=${bus().gradEdit}
+              .cardGradient=${this._config?.background_gradient}
               @lc-multi=${this._onOverlayMulti}
               @lc-patch=${this._onOverlayPatch}
               @lc-select=${this._onOverlaySelect}

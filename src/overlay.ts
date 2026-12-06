@@ -2,6 +2,8 @@ import { LitElement, css, html, nothing } from "lit";
 import { angleFrom, fromPx, snapRect, unitOf, type Rect } from "./geometry";
 import type { LayerConfig, LayerSettings, ResolvedSettings } from "./types";
 import type { GradientConfig } from "./shape";
+import { layerEffects, overlayGradient } from "./effects";
+import type { GradKey } from "./bus";
 
 /** A layer as the overlay sees it: bound settings already replaced by their values, and which keys are bound. */
 export type OverlayLayer = Omit<LayerConfig, keyof ResolvedSettings> & ResolvedSettings & { _bound?: string[] };
@@ -39,6 +41,7 @@ export class LayerCardOverlay extends LitElement {
     rulers: { type: Boolean },
     mode: {},
     gradEdit: { attribute: false },
+    cardGradient: { attribute: false },
     _removing: { state: true },
     _readout: { state: true },
     _guides: { state: true },
@@ -57,7 +60,9 @@ export class LayerCardOverlay extends LitElement {
   rulers = false;
   /** move: normal handles; transform: Free Transform corners and slant; crop: crop edges. */
   mode: "move" | "transform" | "crop" = "move";
-  gradEdit?: { index: number; key: "shape" | "background" };
+  gradEdit?: { index: number; key: GradKey };
+  /** The card's background gradient, for its handles. */
+  cardGradient?: GradientConfig;
   private _removing = -1;
   /** A drag on one of the special handles (Free Transform, crop, gradient). */
   private _op?: { id: number; move: (e: PointerEvent) => void; end: () => void };
@@ -305,7 +310,7 @@ export class LayerCardOverlay extends LitElement {
   private _local(e: { clientX: number; clientY: number }, i: number): [number, number] {
     const s = this.scale || 1;
     const o = (this.renderRoot.querySelector(".overlay") as HTMLElement).getBoundingClientRect();
-    const r = this.rects[i];
+    const r = i === -1 ? { left: 0, top: 0, width: this.W, height: this.H } : this.rects[i];
     const px = (e.clientX - o.left) / s - (r.left + r.width / 2);
     const py = (e.clientY - o.top) / s - (r.top + r.height / 2);
     const rad = (Number(this.layers[i]?.rotation ?? 0) * Math.PI) / 180;
@@ -431,41 +436,78 @@ export class LayerCardOverlay extends LitElement {
       <span class="croph v" style="left:${R}px;top:${(T + B) / 2}px" @pointerdown=${(e: PointerEvent) => edge(e, "right")}></span>`;
   }
 
-  /** On-canvas gradient handles: the gradient's line with its ends, and a marker for each colour stop. */
-  private _renderGradient(i: number, l: OverlayLayer, r: Rect) {
+  /** The gradient the handles edit, and how to send a changed one back. */
+  private _gradTarget(l: OverlayLayer | undefined): { g?: GradientConfig; send: (g: GradientConfig) => Partial<LayerSettings> } {
     const key = this.gradEdit!.key;
-    const g = key === "shape" ? l.shape?.gradient : l.background_gradient;
-    if (!g || (g.colors ?? []).length < 1 || g.type === "conic") return nothing;
+    if (key === "card") return { g: this.cardGradient, send: (g) => ({ background_gradient: g }) };
+    if (!l) return { send: () => ({}) };
+    if (key === "shape") return { g: l.shape?.gradient, send: (g) => ({ shape: { ...l.shape!, gradient: g } }) as Partial<LayerSettings> };
+    if (key.startsWith("fx:")) {
+      const j = Number(key.slice(3));
+      const fx = layerEffects(l as Parameters<typeof layerEffects>[0]);
+      const e = fx[j];
+      if (!e || e.type !== "gradient_overlay") return { send: () => ({}) };
+      return {
+        g: overlayGradient(e),
+        send: (g) => ({ effects: fx.map((x, k) => (k === j ? { ...x, gradient: g } : x)) }) as Partial<LayerSettings>,
+      };
+    }
+    return { g: l.background_gradient, send: (g) => ({ background_gradient: g }) };
+  }
+
+  /**
+   * On-canvas gradient handles. Linear and radial: the gradient's line with its ends and a marker for each colour
+   * stop. Angle (conic): a ring around the centre with the stops on it and a handle that turns it.
+   */
+  private _renderGradient(i: number, l: OverlayLayer | undefined, r: Rect) {
+    const { g, send } = this._gradTarget(l);
+    if (!g || (g.colors ?? []).length < 1) return nothing;
     const w = r.width;
     const h = r.height;
-    const radial = g.type === "radial";
-    const th = ((Number(g.angle ?? 180)) * Math.PI) / 180;
-    let sx: number, sy: number, ex: number, ey: number;
-    if (radial) {
-      sx = 0;
-      sy = 0;
-      ex = Math.sqrt(w * w + h * h) / 2;
-      ey = 0;
-    } else {
-      const L = Math.abs(w * Math.sin(th)) + Math.abs(h * Math.cos(th));
-      ex = (Math.sin(th) * L) / 2;
-      ey = (-Math.cos(th) * L) / 2;
-      sx = -ex;
-      sy = -ey;
-    }
     const n = g.colors.length;
     const stops = g.colors.map((_, k) => (typeof g.stops?.[k] === "number" ? g.stops![k] : n > 1 ? (k / (n - 1)) * 100 : 0));
-    const at = (p: number): [number, number] => [sx + ((ex - sx) * p) / 100 + w / 2, sy + ((ey - sy) * p) / 100 + h / 2];
-    const send = (ng: GradientConfig): Partial<LayerSettings> =>
-      key === "shape" ? ({ shape: { ...l.shape!, gradient: ng } } as Partial<LayerSettings>) : { background_gradient: ng };
-    const tOf = ([lx, ly]: [number, number]) => {
-      const vx = ex - sx;
-      const vy = ey - sy;
-      const t = ((lx - sx) * vx + (ly - sy) * vy) / (vx * vx + vy * vy || 1);
-      const dist = Math.abs((lx - sx) * vy - (ly - sy) * vx) / Math.sqrt(vx * vx + vy * vy || 1);
-      return { pos: Math.round(Math.max(0, Math.min(100, t * 100)) * 10) / 10, dist };
+    const sorted = (colors: string[], st: number[]) => {
+      const order = colors.map((_, j) => j).sort((a, b) => st[a] - st[b]);
+      return { colors: order.map((j) => colors[j]), stops: order.map((j) => st[j]) };
     };
-    const end = (e: PointerEvent, which: "start" | "end") => {
+    // Where a point is along the gradient (0 to 100) and how far it is from the line or ring.
+    let posOf: (p: [number, number]) => { pos: number; dist: number };
+    let at: (p: number) => [number, number];
+    const conic = g.type === "conic";
+    const radial = g.type === "radial";
+    let sx = 0, sy = 0, ex = 0, ey = 0;
+    const R = Math.max(12, Math.min(w, h) * 0.35);
+    const a0 = Number(g.angle ?? (conic ? 0 : 180));
+    if (conic) {
+      at = (p) => {
+        const t = ((a0 + p * 3.6 - 90) * Math.PI) / 180;
+        return [w / 2 + R * Math.cos(t), h / 2 + R * Math.sin(t)];
+      };
+      posOf = ([lx, ly]) => {
+        const deg = ((Math.atan2(lx, -ly) * 180) / Math.PI - a0 + 720) % 360;
+        return { pos: Math.round((deg / 3.6) * 10) / 10, dist: Math.abs(Math.hypot(lx, ly) - R) };
+      };
+    } else {
+      if (radial) {
+        ex = Math.sqrt(w * w + h * h) / 2;
+      } else {
+        const th = (a0 * Math.PI) / 180;
+        const L = Math.abs(w * Math.sin(th)) + Math.abs(h * Math.cos(th));
+        ex = (Math.sin(th) * L) / 2;
+        ey = (-Math.cos(th) * L) / 2;
+        sx = -ex;
+        sy = -ey;
+      }
+      at = (p) => [sx + ((ex - sx) * p) / 100 + w / 2, sy + ((ey - sy) * p) / 100 + h / 2];
+      posOf = ([lx, ly]) => {
+        const vx = ex - sx;
+        const vy = ey - sy;
+        const t = ((lx - sx) * vx + (ly - sy) * vy) / (vx * vx + vy * vy || 1);
+        const dist = Math.abs((lx - sx) * vy - (ly - sy) * vx) / Math.sqrt(vx * vx + vy * vy || 1);
+        return { pos: Math.round(Math.max(0, Math.min(100, t * 100)) * 10) / 10, dist };
+      };
+    }
+    const turn = (e: PointerEvent, which: "start" | "end") => {
       this._beginOp(e, i, ([lx, ly], ev) => {
         const vx = which === "end" ? lx : -lx;
         const vy = which === "end" ? ly : -ly;
@@ -482,7 +524,7 @@ export class LayerCardOverlay extends LitElement {
         e,
         i,
         (lp) => {
-          const { pos, dist } = tOf(lp);
+          const { pos, dist } = posOf(lp);
           const stops2 = [...cur.stops];
           stops2[k] = pos;
           cur = { colors: cur.colors, stops: stops2 };
@@ -498,13 +540,12 @@ export class LayerCardOverlay extends LitElement {
             stops2 = stops2.filter((_, j) => j !== k);
           }
           this._removing = -1;
-          const order = colors2.map((_, j) => j).sort((a, b) => stops2[a] - stops2[b]);
-          return send({ ...g, colors: order.map((j) => colors2[j]), stops: order.map((j) => stops2[j]) });
+          return send({ ...g, ...sorted(colors2, stops2) });
         },
       );
     };
     const addAt = (e: PointerEvent) => {
-      const { pos } = tOf(this._local(e, i));
+      const { pos } = posOf(this._local(e, i));
       let near = 0;
       stops.forEach((p, k) => {
         if (Math.abs(p - pos) < Math.abs(stops[near] - pos)) near = k;
@@ -514,11 +555,29 @@ export class LayerCardOverlay extends LitElement {
       drag(e, colors.length - 1, colors, st);
       this._emit("lc-patch", { index: i, patch: send({ ...g, colors, stops: st }), commit: false });
     };
+    const stopsHtml = g.colors.map((c, k) => {
+      const [px, py] = at(stops[k]);
+      return html`<span class="gstop ${this._removing === k ? "removing" : ""}" title="Drag along the ${conic ? "ring" : "line"}; drag away to remove"
+        style="left:${px}px;top:${py}px;background:${c}" @pointerdown=${(e: PointerEvent) => drag(e, k, [...g.colors], [...stops])}></span>`;
+    });
+    const off = 18 / (this.scale || 1);
+    if (conic) {
+      const t = ((a0 - 90) * Math.PI) / 180;
+      const hx = w / 2 + (R + off) * Math.cos(t);
+      const hy = h / 2 + (R + off) * Math.sin(t);
+      return html`<svg class="grad-line" width=${w} height=${h}>
+          <circle cx=${w / 2} cy=${h / 2} r=${R} class="shadow"></circle>
+          <circle cx=${w / 2} cy=${h / 2} r=${R}></circle>
+          <line x1=${w / 2} y1=${h / 2} x2=${hx} y2=${hy}></line>
+          <circle cx=${w / 2} cy=${h / 2} r=${R} class="hit" @pointerdown=${addAt}><title>Click to add a colour</title></circle>
+        </svg>
+        <span class="gend" title="Drag to turn the gradient" style="left:${hx}px;top:${hy}px" @pointerdown=${(e: PointerEvent) => turn(e, "end")}></span>
+        ${stopsHtml}`;
+    }
     const [x1, y1] = at(0);
     const [x2, y2] = at(100);
     // The turn handles sit just past the line's ends, so they never hide the end colour stops.
     const len = Math.hypot(x2 - x1, y2 - y1) || 1;
-    const off = 18 / (this.scale || 1);
     const ux = (x2 - x1) / len;
     const uy = (y2 - y1) / len;
     return html`<svg class="grad-line" width=${w} height=${h}>
@@ -526,13 +585,9 @@ export class LayerCardOverlay extends LitElement {
         <line x1=${x1} y1=${y1} x2=${x2} y2=${y2}></line>
         <line x1=${x1} y1=${y1} x2=${x2} y2=${y2} class="hit" @pointerdown=${addAt}><title>Click to add a colour</title></line>
       </svg>
-      ${radial ? nothing : html`<span class="gend" title="Drag to turn the gradient" style="left:${x1 - ux * off}px;top:${y1 - uy * off}px" @pointerdown=${(e: PointerEvent) => end(e, "start")}></span>
-        <span class="gend" title="Drag to turn the gradient" style="left:${x2 + ux * off}px;top:${y2 + uy * off}px" @pointerdown=${(e: PointerEvent) => end(e, "end")}></span>`}
-      ${g.colors.map((c, k) => {
-        const [px, py] = at(stops[k]);
-        return html`<span class="gstop ${this._removing === k ? "removing" : ""}" title="Drag along the line; drag away to remove"
-          style="left:${px}px;top:${py}px;background:${c}" @pointerdown=${(e: PointerEvent) => drag(e, k, [...g.colors], [...stops])}></span>`;
-      })}`;
+      ${radial ? nothing : html`<span class="gend" title="Drag to turn the gradient" style="left:${x1 - ux * off}px;top:${y1 - uy * off}px" @pointerdown=${(e: PointerEvent) => turn(e, "start")}></span>
+        <span class="gend" title="Drag to turn the gradient" style="left:${x2 + ux * off}px;top:${y2 + uy * off}px" @pointerdown=${(e: PointerEvent) => turn(e, "end")}></span>`}
+      ${stopsHtml}`;
   }
 
   /** Rulers along the top and left edges, in canvas px. */
@@ -613,6 +668,9 @@ export class LayerCardOverlay extends LitElement {
           ${sel ? html`<span class="tag">${l.name ?? l.card?.type ?? l.shape?.type}</span>` : nothing}
         </div>`;
       })}
+      ${this.gradEdit?.index === -1 && this.mode === "move" && this.W && this.H
+        ? html`<div class="card-grad" style="width:${this.W}px;height:${this.H}px">${this._renderGradient(-1, undefined, { left: 0, top: 0, width: this.W, height: this.H })}</div>`
+        : nothing}
       ${this.grid > 0
         ? html`<div class="grid" style="background-size:${this.grid}px ${this.grid}px"></div>`
         : nothing}
@@ -882,6 +940,34 @@ export class LayerCardOverlay extends LitElement {
       width: 6px;
       height: 28px;
       cursor: ew-resize;
+    }
+    .card-grad {
+      position: absolute;
+      left: 0;
+      top: 0;
+      z-index: 9999;
+      pointer-events: none;
+    }
+    .card-grad > * {
+      pointer-events: auto;
+    }
+    .card-grad > svg {
+      pointer-events: none;
+    }
+    .grad-line circle {
+      fill: none;
+      stroke: #fff;
+      stroke-width: calc(2px * var(--inv, 1));
+    }
+    .grad-line circle.shadow {
+      stroke: rgba(0, 0, 0, 0.6);
+      stroke-width: calc(4px * var(--inv, 1));
+    }
+    .grad-line circle.hit {
+      stroke: transparent;
+      stroke-width: calc(14px * var(--inv, 1));
+      pointer-events: stroke;
+      cursor: copy;
     }
     .grad-line line {
       stroke: #fff;

@@ -1,5 +1,7 @@
 import { svg, type SVGTemplateResult } from "lit";
 import type { Length } from "./types";
+import type { GradientConfig } from "./shape";
+import { parseColor } from "./color";
 
 /** One entry in a layer's effects stack. Applied top to bottom, like Photoshop layer styles. */
 export interface Effect {
@@ -58,7 +60,7 @@ export const EFFECTS: Record<EffectType, EffectDef> = {
   color_overlay: { label: "Colour overlay", params: [color("color", "Colour", "#ffd600"), opacity(1)] },
   gradient_overlay: {
     label: "Gradient overlay",
-    params: [color("from", "From", "#ff6a00"), color("to", "To", "#ee0979"), { key: "angle", label: "Angle", kind: "angle", default: 90, min: 0, max: 360, step: 1 }, opacity(1)],
+    params: [opacity(1)],
   },
   bevel_emboss: {
     label: "Bevel and emboss",
@@ -85,7 +87,15 @@ export const EFFECTS: Record<EffectType, EffectDef> = {
 export function newEffect(type: EffectType): Effect {
   const e: Effect = { type };
   for (const p of EFFECTS[type].params) e[p.key] = p.default;
+  if (type === "gradient_overlay") e.gradient = { type: "linear", angle: 90, colors: ["#ff6a00", "#ee0979"] };
   return e;
+}
+
+/** A gradient overlay's gradient (older ones have from, to and angle). */
+export function overlayGradient(e: Effect): GradientConfig {
+  const g = e.gradient as GradientConfig | undefined;
+  if (g && Array.isArray(g.colors)) return g;
+  return { type: "linear", angle: Number(e.angle ?? 90), colors: [String(e.from ?? "#ff6a00"), String(e.to ?? "#ee0979")] };
 }
 
 /** A parameter's value, falling back to its default. */
@@ -146,17 +156,64 @@ export function effectFilter(e: Effect, id: string): string | undefined {
   }
 }
 
-function gradientImage(from: string, to: string, angle: number): string {
-  // A 1x1 SVG stretched over the layer; the gradient vector follows the CSS angle convention (0 = up).
-  const rad = ((angle - 90) * Math.PI) / 180;
-  const x = Math.cos(rad) / 2;
-  const y = Math.sin(rad) / 2;
-  const doc = `<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100' preserveAspectRatio='none' viewBox='0 0 1 1'><defs><linearGradient id='g' x1='${0.5 - x}' y1='${0.5 - y}' x2='${0.5 + x}' y2='${0.5 + y}'><stop offset='0' stop-color='${from}'/><stop offset='1' stop-color='${to}'/></linearGradient></defs><rect width='1' height='1' fill='url(#g)'/></svg>`;
+const esc = (c: string) => c.replace(/'/g, "").replace(/[<>&]/g, "");
+
+/** Colour at position t (0 to 100) along a gradient's stops. */
+function colorAt(cols: string[], stops: number[], t: number): string {
+  let k = 0;
+  while (k < stops.length - 1 && stops[k + 1] < t) k++;
+  if (t <= stops[0]) return cols[0];
+  if (t >= stops[stops.length - 1]) return cols[cols.length - 1];
+  const a = parseColor(cols[k]);
+  const b = parseColor(cols[k + 1]);
+  if (!a || !b) return cols[k];
+  const f = (t - stops[k]) / (stops[k + 1] - stops[k] || 1);
+  const m = a.map((v, j) => v + (b[j] - v) * f);
+  return `rgba(${Math.round(m[0])},${Math.round(m[1])},${Math.round(m[2])},${m[3].toFixed(3)})`;
+}
+
+/**
+ * The gradient as an SVG picture the size of the layer, drawn the way CSS draws the same gradient, so the
+ * canvas handles line up with it.
+ */
+function gradientImage(g: GradientConfig, w: number, h: number): string {
+  w = Math.max(1, w);
+  h = Math.max(1, h);
+  const cols = g.colors.length ? g.colors : ["#000", "#fff"];
+  const n = cols.length;
+  const stops = cols.map((_, k) => (typeof g.stops?.[k] === "number" ? g.stops![k] : n > 1 ? (k / (n - 1)) * 100 : 0));
+  const stopTags = cols.map((c, k) => `<stop offset='${stops[k] / 100}' stop-color='${esc(c)}'/>`).join("");
+  let body: string;
+  if (g.type === "radial") {
+    body = `<defs><radialGradient id='g' gradientUnits='userSpaceOnUse' cx='${w / 2}' cy='${h / 2}' r='${Math.hypot(w, h) / 2}'>${stopTags}</radialGradient></defs><rect width='${w}' height='${h}' fill='url(#g)'/>`;
+  } else if (g.type === "conic") {
+    // SVG has no angle gradient: thin wedges, one per degree.
+    const R = Math.hypot(w, h);
+    const cx = w / 2;
+    const cy = h / 2;
+    const a0 = Number(g.angle ?? 0);
+    const parts: string[] = [];
+    for (let d = 0; d < 360; d++) {
+      const p = (deg: number) => {
+        const r = ((a0 + deg - 90) * Math.PI) / 180;
+        return `${(cx + R * Math.cos(r)).toFixed(2)},${(cy + R * Math.sin(r)).toFixed(2)}`;
+      };
+      parts.push(`<path d='M${cx},${cy}L${p(d)}L${p(d + 1.5)}Z' fill='${esc(colorAt(cols, stops, (d / 360) * 100 + 100 / 720))}'/>`);
+    }
+    body = parts.join("");
+  } else {
+    const th = (Number(g.angle ?? 180) * Math.PI) / 180;
+    const L = Math.abs(w * Math.sin(th)) + Math.abs(h * Math.cos(th));
+    const ex = (Math.sin(th) * L) / 2;
+    const ey = (-Math.cos(th) * L) / 2;
+    body = `<defs><linearGradient id='g' gradientUnits='userSpaceOnUse' x1='${w / 2 - ex}' y1='${h / 2 - ey}' x2='${w / 2 + ex}' y2='${h / 2 + ey}'>${stopTags}</linearGradient></defs><rect width='${w}' height='${h}' fill='url(#g)'/>`;
+  }
+  const doc = `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}' preserveAspectRatio='none'>${body}</svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(doc)}`;
 }
 
 /** The SVG <filter> for an SVG-drawn effect. */
-export function effectSvg(e: Effect, id: string): SVGTemplateResult | undefined {
+export function effectSvg(e: Effect, id: string, size?: { width: number; height: number }): SVGTemplateResult | undefined {
   const n = (k: string) => num(param(e, k));
   const c = (k: string) => String(param(e, k));
   switch (e.type) {
@@ -191,7 +248,7 @@ export function effectSvg(e: Effect, id: string): SVGTemplateResult | undefined 
       </filter>`;
     case "gradient_overlay":
       return svg`<filter id=${id} x="0" y="0" width="1" height="1" primitiveUnits="objectBoundingBox" color-interpolation-filters="sRGB">
-        <feImage href=${gradientImage(c("from"), c("to"), n("angle"))} x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="g" />
+        <feImage href=${gradientImage(overlayGradient(e), size?.width || 100, size?.height || 100)} x="0" y="0" width="1" height="1" preserveAspectRatio="none" result="g" />
         <feComponentTransfer in="g" result="ga"><feFuncA type="linear" slope=${n("opacity")} /></feComponentTransfer>
         <feComposite in="ga" in2="SourceAlpha" operator="in" result="o" />
         ${over("o", e.blend)}

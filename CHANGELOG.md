@@ -2,6 +2,13 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.13
+
+- Gradient overlay effects use the full gradient editor: linear, radial or angle, any number of colours and stops (older from/to overlays still work).
+- On-canvas gradient handles for gradient overlays (while the effect is open) and the card's background (while no layer is selected), as well as shapes and layer backgrounds.
+- Angle (conic) gradients get handles too: a ring with the colours on it and a handle to turn it.
+- Gradient overlays now follow the layer's real shape, so angles match the handles and CSS gradients.
+
 ## 0.20.12
 
 - Text formatting lives in the editor's toolbar only: the separate size, weight, font, colour, across and down settings are gone (older layers keep their look). Line height stays, and letter spacing is new.

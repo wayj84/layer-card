@@ -59,7 +59,7 @@ Photoshop-style editor that fills the window:
 
 **Free Transform (T, or Ctrl+T where the browser allows it):** drag the corner squares for perspective and the edge dots to slant. **Crop (C):** drag the four edges in; the layer keeps its size and position. Enter or Esc finishes. Both are also in the layer's **Transform and crop** settings.
 
-**Gradient handles:** while a shape's or background's gradient is open in the settings, the canvas shows its line. Drag an end to turn it (Shift snaps to 15°), drag a colour along the line, click the line to add a colour, drag a colour off the line to remove it.
+**Gradient handles:** every gradient can be edited on the canvas: shape fills, layer backgrounds, gradient overlay effects (while the effect is open) and the card's background (while no layer is selected). Linear and radial gradients show a line: drag an end to turn it (Shift snaps to 15°), drag a colour along the line, click the line to add a colour, drag a colour off the line to remove it. Angle gradients show a ring with the colours on it and a handle that turns it.
 
 **Folders:** select layers and press **Folder** (or right-click › Put in a folder). A folder's opacity, blend mode, effects and visibility apply to everything in it. An adjustment layer inside a folder only changes that folder. Click the folder in the list to select and move everything in it.
 
@@ -150,7 +150,7 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | `rotation` | `0` | Degrees, around the layer's centre. Sliders and other controls in a rotated, slanted or perspective layer follow the new direction. |
 | `opacity` | `1` | 0 to 1. |
 | `background` | `default` | `transparent` removes the child card's background, border and shadow; or any CSS colour or gradient. |
-| `effects` | | Ordered list of effects, applied top to bottom. Each has a `type` and its settings, plus `enabled: false` to hide it. Types: `drop_shadow`, `inner_shadow`, `outer_glow`, `inner_glow`, `stroke`, `color_overlay`, `gradient_overlay`, `bevel_emboss`, `blur`, `backdrop_blur`, `brightness`, `contrast`, `saturation`, `hue_rotate`, `grayscale`, `invert`, `sepia`. Colour and gradient overlays, inner shadow, inner glow and bevel also take a `blend` mode (multiply, screen, overlay and the rest). |
+| `effects` | | Ordered list of effects, applied top to bottom. Each has a `type` and its settings, plus `enabled: false` to hide it. Types: `drop_shadow`, `inner_shadow`, `outer_glow`, `inner_glow`, `stroke`, `color_overlay`, `gradient_overlay`, `bevel_emboss`, `blur`, `backdrop_blur`, `brightness`, `contrast`, `saturation`, `hue_rotate`, `grayscale`, `invert`, `sepia`. A gradient overlay takes `gradient` (same as a shape's) and `opacity`. Colour and gradient overlays, inner shadow, inner glow and bevel also take a `blend` mode (multiply, screen, overlay and the rest). |
 | `color` | | Text and icon colour, such as `"#ffd600"`. Works with cards that use Home Assistant's theme colours. |
 | `tint` | | Recolours everything visible in the layer, keeping its transparency. Best on layers with a transparent background, such as a clock. |
 | `shadow` | | `{ x, y, blur, color }`, a CSS drop-shadow string, or `none`. Follows the card's shape. |

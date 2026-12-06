@@ -11,7 +11,7 @@ import { valueOptions } from "./rte";
 import { cameraOf } from "./camera";
 import { isBinding, type Binding, type BindableKey } from "./bind";
 import type { ActionConfig, AdjustConfig, Condition, Hass, LayerCardConfig, LayerConfig, LayerSettings, Override } from "./types";
-import { BLENDABLE, BLEND_MODES, EFFECTS, layerEffects, newEffect, param, type Effect, type EffectType, type ParamDef } from "./effects";
+import { BLENDABLE, BLEND_MODES, EFFECTS, layerEffects, newEffect, overlayGradient, param, type Effect, type EffectType, type ParamDef } from "./effects";
 
 const fire = (el: HTMLElement, type: string, detail: unknown) =>
   el.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true }));
@@ -380,7 +380,11 @@ export class LayerCardEditor extends LitElement {
     const i = this._selected;
     const l = this._layers[i];
     let g: typeof b.gradEdit;
-    if (l && this._panel === "shape" && l.shape?.gradient) g = { index: i, key: "shape" };
+    const fxJ = l && this._fxOpen?.startsWith(`${i}:`) ? Number(this._fxOpen.split(":")[1]) : -1;
+    const openFx = fxJ >= 0 ? layerEffects(l!)[fxJ] : undefined;
+    if (!l && this._config?.background_gradient && !this._config.background_image?.url) g = { index: -1, key: "card" };
+    else if (openFx?.type === "gradient_overlay" && openFx.enabled !== false) g = { index: i, key: `fx:${fxJ}` };
+    else if (l && this._panel === "shape" && l.shape?.gradient) g = { index: i, key: "shape" };
     else if (l && this._panel !== "shape" && this._panel !== "card" && l.background_gradient && !l.background_image?.url) g = { index: i, key: "background" };
     if (JSON.stringify(g) !== JSON.stringify(b.gradEdit)) {
       b.gradEdit = g;
@@ -398,6 +402,12 @@ export class LayerCardEditor extends LitElement {
 
   private _onBusPatch = (e: Event): void => {
     const d = (e as CustomEvent<PatchDetail>).detail;
+    if (this._config && d.index === -1) {
+      // The card's own background gradient, dragged on the canvas.
+      this._live = !d.commit;
+      this._commit(clean({ ...this._config, ...(d.patch as Partial<LayerCardConfig>) }), d.commit);
+      return;
+    }
     if (!this._config || !this._layers[d.index]) return;
     // While a drag is running the form only needs to catch up a few times a second.
     this._live = !d.commit;
@@ -1098,7 +1108,8 @@ export class LayerCardEditor extends LitElement {
           : nothing}
       </div>
       ${kind === "gradient" && c.background_gradient
-        ? html`<div class="card-bg-extra">${this._gradientEditor(c.background_gradient, (g) => this._patchCard({ background_gradient: g }))}</div>`
+        ? html`<div class="card-bg-extra">${this._gradientEditor(c.background_gradient, (g) => this._patchCard({ background_gradient: g }))}
+            <div class="muted">The card's gradient handles show on the canvas while no layer is selected (click the empty area around the canvas).</div></div>`
         : nothing}
       ${kind === "picture" && img
         ? html`<div class="card-bg-extra">
@@ -1862,7 +1873,8 @@ export class LayerCardEditor extends LitElement {
             <button class="icon danger" title="Remove effect" @click=${() => set(fx.filter((_, k) => k !== j))}>✕</button>
           </div>
           ${open && def
-            ? html`<div class="fx-params">${def.params.map((p) => this._fxParam(e, p, (v) => update(j, { [p.key]: v })))}
+            ? html`<div class="fx-params">${e.type === "gradient_overlay" ? this._gradientEditor(overlayGradient(e), (g) => update(j, { gradient: g })) : nothing}
+                ${def.params.map((p) => this._fxParam(e, p, (v) => update(j, { [p.key]: v })))}
                 ${BLENDABLE.has(e.type)
                   ? html`<label>Blend mode <select @change=${(ev: Event) => {
                       const v = (ev.target as HTMLSelectElement).value;

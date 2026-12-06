@@ -32,12 +32,15 @@ export interface EditBus extends EventTarget {
   /** Canvas tool mode: normal handles, Free Transform (Ctrl+T) or Crop (C). */
   mode: "move" | "transform" | "crop";
   /** The gradient being edited in the side panel, so the canvas shows its handles. */
-  gradEdit?: { index: number; key: "shape" | "background" };
+  gradEdit?: { index: number; key: GradKey };
   /** Workspace only: show every layer, ignoring visibility conditions. */
   showAll: boolean;
   /** Device layout being edited ("" = the default one). */
   layout: string;
 }
+
+/** Which gradient the canvas handles edit: a shape fill, a layer background, a gradient overlay effect, or the card. */
+export type GradKey = "shape" | "background" | "card" | `fx:${number}`;
 
 export interface PatchDetail {
   index: number;
