@@ -13,6 +13,7 @@ import { isBinding, type Binding, type BindableKey } from "./bind";
 import type { ActionConfig, AdjustConfig, Condition, Hass, LayerCardConfig, LayerConfig, LayerSettings, ControlConfig, Override, VideoConfig } from "./types";
 import { videoKind } from "./video";
 import { CONTROL_STYLES, controlChoices, controlTarget } from "./control";
+import "./iconpicker";
 import { assetFile, designConfig, designFileName, exportDesign, parseDesign, renameIds, suggestEntities, type DesignFile } from "./design";
 import { BUILTIN_TEMPLATES, mergeTemplates, remoteTemplates } from "./templates";
 import { BLENDABLE, BLEND_MODES, OUTER_FX, EFFECTS, layerEffects, newEffect, overlayGradient, param, type Effect, type EffectType, type ParamDef } from "./effects";
@@ -1692,9 +1693,11 @@ export class LayerCardEditor extends LitElement {
         ? html`<div class="grid2">
             <label>Text <input type="text" .value=${c.text ?? ""} placeholder=${st ? String(st.attributes?.friendly_name ?? "") : "Goodnight"}
               @change=${(e: Event) => set({ text: (e.target as HTMLInputElement).value })} /></label>
-            <label>Icon <input type="text" .value=${c.icon ?? ""} placeholder="💡 or mdi:lightbulb"
-              @change=${(e: Event) => set({ icon: (e.target as HTMLInputElement).value.trim() })} /></label>
           </div>
+          <layer-card-icon-picker .value=${c.icon ?? ""} @value-changed=${(e: CustomEvent<{ value: string }>) => {
+            e.stopPropagation();
+            set({ icon: e.detail.value });
+          }}></layer-card-icon-picker>
           <label>When tapped <select @change=${(e: Event) => {
             const v = (e.target as HTMLSelectElement).value;
             setAction(v === "default" ? undefined : { action: v as ActionConfig["action"] });

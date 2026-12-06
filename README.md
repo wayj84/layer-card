@@ -78,7 +78,7 @@ Photoshop-style editor that fills the window:
 **Controls:** **+ Add** has controls the card draws itself, each with a **Style** menu:
 - **Slider** (Classic, Pill, Flat, Neon, Line), **Knob** (Arc, Ring, Dial, Segments, Neon) and **Stepper** (Pill, Buttons, Minimal) change a value: brightness for lights, speed for fans, position for covers, volume for media players, temperature for climate, the value for numbers. Drag them with the mouse button held, scroll the wheel over them, or tap − and +.
 - **Toggle** (Switch, iOS, Square, Label, Checkbox, Neon) turns things on and off.
-- **Button** (Round, Pill, Square, Glass, Neon, Flat) toggles, runs a scene or script, presses a button entity, or does any action; it has its own text and icon (emoji or `mdi:`), and lights up while its entity is on.
+- **Button** (Round, Pill, Square, Glass, Neon, Flat) toggles, runs a scene or script, presses a button entity, or does any action; it has its own text and an icon picked from a searchable grid of every Material Design icon, or an emoji, and lights up while its entity is on.
 - **Choice** (Pill, Tabs, Chips, Dropdown) picks one option: input selects, thermostat modes, fan presets, media sources, light effects.
 - **Gauge** (Bar, Ring, Speedometer, Battery) shows a value from any sensor, with a lowest and highest.
 Colours, thickness, direction, arc and a value label are settable.

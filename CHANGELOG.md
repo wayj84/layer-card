@@ -2,6 +2,10 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.25
+
+- Buttons get a graphical icon picker: a searchable grid of every Material Design icon (search "lamp", "fan", "door"…) and a tab of emoji, instead of typing a name.
+
 ## 0.20.24
 
 - New controls in **+ Add**:
