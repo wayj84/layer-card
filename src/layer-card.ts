@@ -43,7 +43,7 @@ function textStyle(t: NonNullable<LayerConfig["text"]>): string {
   ].filter(Boolean).join(";");
 }
 
-export const CARD_VERSION = "0.20.35";
+export const CARD_VERSION = "0.20.36";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -625,6 +625,12 @@ export class LayerCard extends LitElement {
     });
   }
 
+  /** A picture's dominant colour arrived: redraw the layers that use it. */
+  private _onPicture = (): void => {
+    this._recompute(false);
+    this.requestUpdate();
+  };
+
   /** Recomputes every layer's style; re-renders only if something changed. */
   private _recompute(force: boolean): void {
     if (!this._config) return;
@@ -634,11 +640,12 @@ export class LayerCard extends LitElement {
       const layout = this._layoutId();
       const now = Date.now();
       const showAll = this.expanded && bus().showAll;
-      views = this._config.layers.map((l, i) => computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now, showAll }));
+      const onPicture = this._onPicture;
+      views = this._config.layers.map((l, i) => computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now, showAll, onPicture }));
       this._config.layers.forEach((l, i) => {
         if (l.auto_color !== true) return;
         const color = this._autoColor(i, views);
-        if (color) views[i] = computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now, color, showAll });
+        if (color) views[i] = computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now, color, showAll, onPicture });
       });
     } catch (e) {
       this._error = (e as Error).message;

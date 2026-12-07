@@ -91,3 +91,75 @@ export function pictureLuminance(url: string, done: () => void): number | null |
   img.src = url;
   return undefined;
 }
+
+const doms = new Map<string, string | null | "loading">();
+const domWaiting = new Map<string, Set<() => void>>();
+
+/**
+ * The most dominant colour of a picture: the biggest group of similar colours, favouring vivid ones over greys,
+ * near-black and near-white (like music apps tint the player from the album cover). Works only when the
+ * picture's server allows it (same origin, such as Home Assistant's album art, or CORS); otherwise null.
+ * Undefined while loading; `done` runs once it is known.
+ */
+export function pictureDominant(url: string, done: () => void): string | null | undefined {
+  const v = doms.get(url);
+  if (v === "loading") {
+    domWaiting.get(url)?.add(done);
+    return undefined;
+  }
+  if (v !== undefined) return v;
+  if (typeof Image === "undefined") return null;
+  doms.set(url, "loading");
+  domWaiting.set(url, new Set([done]));
+  const finish = (c: string | null) => {
+    doms.set(url, c);
+    const w = domWaiting.get(url);
+    domWaiting.delete(url);
+    w?.forEach((f) => f());
+  };
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = () => {
+    try {
+      const n = 48;
+      const c = document.createElement("canvas");
+      c.width = n;
+      c.height = n;
+      const g = c.getContext("2d", { willReadFrequently: true })!;
+      g.drawImage(img, 0, 0, n, n);
+      finish(dominantOf(g.getImageData(0, 0, n, n).data));
+    } catch {
+      finish(null);
+    }
+  };
+  img.onerror = () => finish(null);
+  img.src = url;
+  return undefined;
+}
+
+/** The dominant colour of RGBA pixel data, as #rrggbb. */
+export function dominantOf(d: Uint8ClampedArray | number[]): string | null {
+  const buckets = new Map<number, { n: number; r: number; g: number; b: number; w: number }>();
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 128) continue;
+    const r = d[i], g = d[i + 1], b = d[i + 2];
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    const light = (max + min) / 510;
+    const sat = max === min ? 0 : (max - min) / (255 - Math.abs(max + min - 255));
+    // Vivid colours count more; very dark and very light pixels count less.
+    const w = (0.15 + sat) * (light < 0.08 || light > 0.94 ? 0.2 : 1);
+    const k = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
+    const e = buckets.get(k) ?? { n: 0, r: 0, g: 0, b: 0, w: 0 };
+    e.n++;
+    e.r += r;
+    e.g += g;
+    e.b += b;
+    e.w += w;
+    buckets.set(k, e);
+  }
+  let best: { n: number; r: number; g: number; b: number; w: number } | undefined;
+  for (const e of buckets.values()) if (!best || e.w > best.w) best = e;
+  if (!best) return null;
+  const h = (x: number) => Math.round(x / best!.n).toString(16).padStart(2, "0");
+  return `#${h(best.r)}${h(best.g)}${h(best.b)}`;
+}

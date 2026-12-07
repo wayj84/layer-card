@@ -6,7 +6,7 @@ import { resolveBindings } from "./bind";
 import { fade, gradientCss } from "./shape";
 import { renderTemplate } from "./template";
 import { isRich, sanitizeRich } from "./richtext";
-import { luminance, parseColor } from "./color";
+import { luminance, parseColor, pictureDominant } from "./color";
 
 const SETTING_KEYS: (keyof LayerSettings)[] = [
   "x", "y", "width", "height", "rotation", "opacity", "background", "color", "tint", "effects",
@@ -219,10 +219,20 @@ export function computeLayer(
   hass: Hass,
   matchMedia?: MediaMatcher,
   fxPrefix = "lc-fx",
-  opts: { layout?: string; color?: string; now?: number; showAll?: boolean } = {},
+  opts: { layout?: string; color?: string; now?: number; showAll?: boolean; onPicture?: () => void } = {},
 ) {
   const visible = opts.showAll || checkConditions(layer.visibility, hass, matchMedia);
   const settings = resolveBindings(resolveSettings(layer, hass, matchMedia, opts.layout), hass) as ResolvedSettings;
+  // A dominant colour fill becomes a colour overlay in the picture's most dominant colour.
+  const fxs = layerEffects(settings);
+  if (fxs.some((e) => e.type === "dominant_color")) {
+    settings.effects = fxs.map((e) => {
+      if (e.type !== "dominant_color") return e;
+      const src = dominantSource(layer, settings, hass, typeof e.source === "string" ? e.source : "", opts.now);
+      const c = src ? pictureDominant(src, opts.onPicture ?? (() => undefined)) : null;
+      return { ...e, type: "color_overlay", color: c || String(param(e, "fallback")), opacity: param(e, "opacity") };
+    });
+  }
   if (opts.color) settings.color = opts.color;
   // A state animation plays only while its conditions pass.
   const an = settings.animation as { when?: unknown[] } | undefined;
@@ -341,6 +351,22 @@ export const ANIM_EASINGS: Record<string, string> = {
   spring: "Springy",
   steps: "Ticking (steps)",
 };
+
+/**
+ * The picture a dominant colour fill reads: its own source (a picture address or an entity with a picture),
+ * else the layer's picture, its background picture, or the picture of its entity (album art).
+ */
+export function dominantSource(layer: LayerConfig, s: ResolvedSettings, hass: Hass, source: string, now?: number): string | undefined {
+  const pic = (id: string) => hass?.states?.[id]?.attributes?.entity_picture as string | undefined;
+  const src = source.trim();
+  if (src) return /^[a-z_]+\.[\w-]+$/i.test(src) && !src.includes("/") && hass?.states?.[src] ? pic(src) : renderTemplate(src, hass) || undefined;
+  if (layer.picture?.url) return renderTemplate(layer.picture.url, hass) || undefined;
+  const bg = backgroundOf(s as never, now, hass);
+  if (bg?.url) return bg.url;
+  const card = layer.card as { entity?: string; image?: string } | undefined;
+  for (const id of [layer.entity, card?.entity, layer.control?.entity]) if (id && pic(id)) return pic(id);
+  return card?.image ? renderTemplate(card.image, hass) || undefined : undefined;
+}
 
 /** How far a picture fades in with an entity (0 to 1): a light's brightness, or 1 when it is on. */
 export function fadeWith(id: string | undefined, hass: Hass): number {

@@ -2,6 +2,10 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.36
+
+- New effect: Dominant colour fill. It fills the layer with the strongest colour of a picture, favouring vivid colours over greys, black and white, like music players tinted by the album cover. It reads the layer's own picture, background picture or entity picture (album art), or another entity or picture address you name, and follows the picture as it changes. Opacity and blend modes work as with a colour overlay.
+
 ## 0.20.35
 
 - With an entity chosen, "Run an action or script" lists that entity's own actions first (a light: turn on, turn off, toggle…). Picking one runs it on that entity.

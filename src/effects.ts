@@ -17,6 +17,7 @@ export type EffectType =
   | "inner_glow"
   | "stroke"
   | "color_overlay"
+  | "dominant_color"
   | "gradient_overlay"
   | "bevel_emboss"
   | "blur"
@@ -58,6 +59,7 @@ export const EFFECTS: Record<EffectType, EffectDef> = {
   inner_glow: { label: "Inner glow", params: [color("color", "Colour", "rgba(255,255,255,0.8)"), px("size", "Size", 6, 0, 30), opacity(1)] },
   stroke: { label: "Stroke", params: [color("color", "Colour", "#ffffff"), px("size", "Size", 2, 1, 20), opacity(1)] },
   color_overlay: { label: "Colour overlay", params: [color("color", "Colour", "#ffd600"), opacity(1)] },
+  dominant_color: { label: "Dominant colour fill", params: [color("fallback", "Colour until it's known", "#444444"), opacity(1)] },
   gradient_overlay: {
     label: "Gradient overlay",
     params: [opacity(1)],
@@ -106,7 +108,7 @@ export function param(e: Effect, key: string): number | string {
 }
 
 /** Effects that can mix with the layer's own pixels using a blend mode. */
-export const BLENDABLE = new Set<EffectType>(["inner_shadow", "inner_glow", "color_overlay", "gradient_overlay", "bevel_emboss"]);
+export const BLENDABLE = new Set<EffectType>(["inner_shadow", "inner_glow", "color_overlay", "dominant_color", "gradient_overlay", "bevel_emboss"]);
 
 /** Effects drawn outside the layer's shape. They can blend only when drawn as their own copy behind the layer. */
 export const OUTER_FX = new Set<EffectType>(["drop_shadow", "outer_glow", "stroke"]);
@@ -159,7 +161,7 @@ function over(top: string, blend: unknown) {
 const num = (v: Length | unknown): number => (typeof v === "number" ? v : parseFloat(String(v)) || 0);
 
 /** Effects drawn by an SVG filter; the rest are CSS filter functions. */
-const SVG_EFFECTS = new Set<EffectType>(["inner_shadow", "inner_glow", "stroke", "color_overlay", "gradient_overlay", "bevel_emboss"]);
+const SVG_EFFECTS = new Set<EffectType>(["inner_shadow", "inner_glow", "stroke", "color_overlay", "dominant_color", "gradient_overlay", "bevel_emboss"]);
 
 export const isSvgEffect = (e: Effect) => SVG_EFFECTS.has(e.type);
 
@@ -279,9 +281,10 @@ export function effectSvg(e: Effect, id: string, size?: { width: number; height:
         <feComposite in="c" in2="d" operator="in" result="s" />
         <feMerge><feMergeNode in="s" /><feMergeNode in="SourceGraphic" /></feMerge>
       </filter>`;
+    case "dominant_color":
     case "color_overlay":
       return svg`<filter id=${id} color-interpolation-filters="sRGB">
-        <feFlood flood-color=${c("color")} flood-opacity=${n("opacity")} result="c" />
+        <feFlood flood-color=${c(e.type === "dominant_color" ? "fallback" : "color")} flood-opacity=${n("opacity")} result="c" />
         <feComposite in="c" in2="SourceAlpha" operator="in" result="o" />
         ${over("o", e.blend)}
       </filter>`;
