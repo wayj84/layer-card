@@ -300,12 +300,14 @@ export class LayerCardControl extends LitElement {
     const thumb = c.thumb ?? "#fff";
     const vars = `--fill:${fill};--track:${track};--thumb:${thumb}`;
     const style = c.style ?? CONTROL_STYLES[c.type]?.[0]?.[0] ?? "";
+    const io = !!c.icon_only;
+    const ic = this._icon(c.icon);
     if (c.type === "button") {
       if (!st && !c.action) return html`<div class="msg">Pick an entity or an action</div>`;
       const on = !!st && !["off", "closed", "idle", "paused", "standby", "unavailable", "unknown", "locked", "not_home"].includes(st.state) && !/^(scene|script|button|input_button)\./.test(c.entity);
       const text = c.text ?? (st ? String(st.attributes?.friendly_name ?? c.entity) : "");
       return html`<button class="hit btn s-${style} ${on ? "on" : ""}" style=${vars} @pointerdown=${this._stop} @click=${this._press}>
-        <span class="btn-in">${this._icon(c.icon)}${text ? html`<span class="tx">${text}</span>` : nothing}</span>
+        <span class="btn-in ${io ? "io" : ""}">${this._icon(c.icon)}${text && !io ? html`<span class="tx">${text}</span>` : nothing}</span>
       </button>`;
     }
     if (c.type === "select") {
@@ -331,8 +333,8 @@ export class LayerCardControl extends LitElement {
     if (c.type === "toggle") {
       return html`<div class="hit toggle s-${style} ${t.on ? "on" : ""}" @pointerdown=${handlers.down}
           style=${vars} role="switch" aria-checked=${t.on ? "true" : "false"}>
-        ${style === "label" ? html`<span class="tl">${t.on ? "ON" : "OFF"}</span>` : nothing}
-        ${style === "checkbox" ? html`<div class="box">${t.on ? "✓" : ""}</div>` : html`<div class="knobdot"></div>`}
+        ${style === "label" && !io ? html`<span class="tl">${t.on ? "ON" : "OFF"}</span>` : nothing}
+        ${style === "checkbox" ? html`<div class="box">${io && c.icon ? ic : t.on ? "✓" : ""}</div>` : html`<div class="knobdot">${io ? ic : nothing}</div>`}
       </div>`;
     }
     if (c.type === "stepper") {
@@ -343,20 +345,39 @@ export class LayerCardControl extends LitElement {
       const [minus, plus] = style === "minimal" ? ["‹", "›"] : ["−", "+"];
       return html`<div class="hit stepper s-${style}" style=${vars} @pointerdown=${this._stop} @wheel=${this._wheel}>
         <button class="sb" @click=${step(-1)} aria-label="Down">${minus}</button>
-        <span class="sv">${label}</span>
+        <span class="sv">${io ? ic : label}</span>
         <button class="sb" @click=${step(1)} aria-label="Up">${plus}</button>
       </div>`;
     }
     if (c.type === "gauge") return this._gauge(style, f, label, vars, fill, track);
     if (c.type === "knob") return this._knob(style, f, label, fill, track, thumb, handlers);
+    const tip = io ? (c.icon ? html`<span class="thumb-ic">${ic}</span>` : nothing) : c.label || style === "line" ? html`<span class="tip">${label}</span>` : nothing;
+    const inl = io ? (c.icon ? html`<span class="inlabel">${ic}</span>` : nothing) : c.label ? html`<span class="inlabel">${label}</span>` : nothing;
     const thick = Math.max(2, num(c.thickness, style === "pill" ? 40 : style === "line" ? 2 : 8));
     const pct = `${f * 100}%`;
     return html`<div class="hit slider s-${style} ${c.vertical ? "v" : "h"}" style="${vars};--t:${thick}px;--k:${thick > 14 ? 0.75 : style === "line" ? 6 : 2.2};--f:${pct}"
         @pointerdown=${handlers.down} @pointermove=${handlers.move} @pointerup=${handlers.up} @pointercancel=${handlers.up} @lostpointercapture=${handlers.up} @wheel=${this._wheel}>
       <div class="track"><div class="bar"></div></div>
-      ${style === "flat" || style === "pill" ? nothing : html`<div class="thumb">${c.label || style === "line" ? html`<span class="tip">${label}</span>` : nothing}</div>`}
-      ${style === "pill" || style === "flat" ? (c.label ? html`<span class="inlabel">${label}</span>` : nothing) : nothing}
+      ${style === "flat" || style === "pill" ? nothing : html`<div class="thumb">${tip}</div>`}
+      ${style === "pill" || style === "flat" ? inl : nothing}
     </div>`;
+  }
+
+  /** The value as SVG text, or with icon only the icon in its place. */
+  private _valOrIcon(label: string, x: number, y: number, cls: string, size: number) {
+    const c = this.config;
+    if (c.icon_only)
+      return c.icon
+        ? svg`<foreignObject x=${x - size / 2} y=${y - size / 2} width=${size} height=${size}><div class="fo" style="--s:${size}">${this._icon(c.icon)}</div></foreignObject>`
+        : nothing;
+    return c.label !== false ? svg`<text x=${x} y=${y} text-anchor="middle" dominant-baseline="central" class="val ${cls}">${label}</text>` : nothing;
+  }
+
+  /** The value written inside a bar, or with icon only the icon. */
+  private _inl(label: string) {
+    const c = this.config;
+    if (c.icon_only) return c.icon ? html`<span class="inlabel">${this._icon(c.icon)}</span>` : nothing;
+    return c.label !== false ? html`<span class="inlabel">${label}</span>` : nothing;
   }
 
   private _arc(R: number, from: number, to: number): string {
@@ -392,12 +413,12 @@ export class LayerCardControl extends LitElement {
         ${ticks}
         <line x1="50" y1="50" x2=${50 + 26 * Math.cos(r)} y2=${50 + 26 * Math.sin(r)} stroke=${fill} stroke-width="4" stroke-linecap="round" />
         <circle cx="50" cy="50" r="4" fill=${fill} />
-        ${c.label !== false ? svg`<text x="50" y="92" text-anchor="middle" class="val small">${label}</text>` : nothing}`;
+        ${this._valOrIcon(label, 50, 92, "small", 14)}`;
     } else {
       body = svg`<path d=${this._arc(R, start, start + sweep - 0.01)} fill="none" stroke=${track} stroke-width=${w} stroke-linecap=${cap} stroke-dasharray=${dash} />
         ${f > 0.001 ? svg`<path class=${style === "neon" ? "glow" : ""} d=${this._arc(R, start, end)} fill="none" stroke=${fill} stroke-width=${w} stroke-linecap=${cap} stroke-dasharray=${dash} />` : nothing}
         ${ring || style === "segments" ? nothing : svg`<circle cx=${hx} cy=${hy} r=${w * 0.62} fill=${thumb} stroke="rgba(0,0,0,0.25)" stroke-width="0.6" />`}
-        ${c.label !== false ? svg`<text x="50" y="50" text-anchor="middle" dominant-baseline="central" class="val ${ring ? "big" : ""}">${label}</text>` : nothing}`;
+        ${this._valOrIcon(label, 50, 50, ring ? "big" : "", 34)}`;
     }
     return html`<svg class="hit" viewBox="0 0 100 100" style="--fill:${fill}" @pointerdown=${h.down} @pointermove=${h.move} @pointerup=${h.up} @pointercancel=${h.up} @lostpointercapture=${h.up} @wheel=${this._wheel}>${body}</svg>`;
   }
@@ -416,18 +437,18 @@ export class LayerCardControl extends LitElement {
         ${svg`<path d=${this._arc(R, start, start + sweep - 0.01)} fill="none" stroke=${track} stroke-width=${w} stroke-linecap=${semi ? "butt" : "round"} />
           ${f > 0.001 ? svg`<path d=${this._arc(R, start, end)} fill="none" stroke=${fill} stroke-width=${w} stroke-linecap=${semi ? "butt" : "round"} />` : nothing}
           ${semi ? svg`<line x1="50" y1="50" x2=${50 + (R - w) * Math.cos(r)} y2=${50 + (R - w) * Math.sin(r)} stroke="currentColor" stroke-width="2.5" stroke-linecap="round" /><circle cx="50" cy="50" r="3.5" fill="currentColor" />` : nothing}
-          ${c.label !== false ? svg`<text x="50" y=${semi ? 61 : 50} text-anchor="middle" dominant-baseline="central" class="val ${semi ? "small" : "big"}">${label}</text>` : nothing}`}
+          ${this._valOrIcon(label, 50, semi ? 59 : 50, semi ? "small" : "big", semi ? 16 : 34)}`}
       </svg>`;
     }
     if (style === "battery") {
       const col = c.color ? fill : f < 0.2 ? "#e53935" : f < 0.5 ? "#fb8c00" : "#43a047";
       return html`<div class="hit ro battery" style=${vars}>
-        <div class="cell"><div class="level" style="width:${f * 100}%;background:${col}"></div>${c.label !== false ? html`<span class="inlabel">${label}</span>` : nothing}</div>
+        <div class="cell"><div class="level" style="width:${f * 100}%;background:${col}"></div>${this._inl(label)}</div>
         <div class="nub"></div>
       </div>`;
     }
     return html`<div class="hit ro slider s-flat ${c.vertical ? "v" : "h"}" style="${vars};--t:100%;--f:${f * 100}%">
-      <div class="track"><div class="bar"></div></div>${c.label !== false ? html`<span class="inlabel">${label}</span>` : nothing}
+      <div class="track"><div class="bar"></div></div>${this._inl(label)}
     </div>`;
   }
 
@@ -582,6 +603,60 @@ export class LayerCardControl extends LitElement {
       font-weight: 600;
       font-size: clamp(10px, 40cqh, 22px);
       pointer-events: none;
+    }
+    .fo {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: currentColor;
+      font-size: calc(var(--s) * 0.7px);
+      --mdc-icon-size: calc(var(--s) * 0.8px);
+      pointer-events: none;
+    }
+    .knobdot,
+    .box {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      container-type: size;
+      overflow: hidden;
+    }
+    .knobdot .ic,
+    .box .ic {
+      color: var(--fill);
+      font-size: 58cqmin;
+      line-height: 1;
+      --mdc-icon-size: 70cqmin;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .thumb {
+      container-type: size;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .thumb-ic {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 80%;
+      height: 80%;
+      color: var(--fill);
+      --mdc-icon-size: 75cqmin;
+      font-size: 62cqmin;
+      line-height: 1;
+      pointer-events: none;
+    }
+    .inlabel .ic {
+      --mdc-icon-size: 1.4em;
+    }
+    .btn-in.io .ic {
+      font-size: 1.6em;
+      --mdc-icon-size: 1.6em;
     }
     .tip {
       position: absolute;

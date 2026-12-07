@@ -1693,15 +1693,21 @@ export class LayerCardEditor extends LitElement {
       ${t && valued
         ? html`<div class="muted">${ty === "gauge" ? "Shows" : "Changes"} ${{ light: "brightness", fan: "speed", cover: "position", media_player: "volume", climate: "target temperature", water_heater: "temperature", input_number: "the number", number: "the number", sensor: "the reading", counter: "the count" }[c.entity.split(".")[0]] ?? "on and off"} · now ${Math.round(t.value * 10) / 10}${t.unit} (${t.min} to ${t.max})</div>`
         : nothing}
+      ${ty !== "select"
+        ? html`<layer-card-icon-picker .value=${c.icon ?? ""} @value-changed=${(e: CustomEvent<{ value: string }>) => {
+              e.stopPropagation();
+              set({ icon: e.detail.value || undefined });
+            }}></layer-card-icon-picker>
+            <label class="check"><input type="checkbox" .checked=${!!c.icon_only}
+              @change=${(e: Event) => set({ icon_only: (e.target as HTMLInputElement).checked || undefined })} />
+              Icon only (no words or numbers)</label>
+            ${c.icon_only && !c.icon ? html`<div class="muted">Pick an icon above to show in their place.</div>` : nothing}`
+        : nothing}
       ${ty === "button"
         ? html`<div class="grid2">
             <label>Text <input type="text" .value=${c.text ?? ""} placeholder=${st ? String(st.attributes?.friendly_name ?? "") : "Goodnight"}
               @change=${(e: Event) => set({ text: (e.target as HTMLInputElement).value })} /></label>
           </div>
-          <layer-card-icon-picker .value=${c.icon ?? ""} @value-changed=${(e: CustomEvent<{ value: string }>) => {
-            e.stopPropagation();
-            set({ icon: e.detail.value });
-          }}></layer-card-icon-picker>
           <label>When tapped <select @change=${(e: Event) => {
             const v = (e.target as HTMLSelectElement).value;
             setAction(v === "default" ? undefined : { action: v as ActionConfig["action"] });

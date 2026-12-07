@@ -293,6 +293,8 @@ export interface ControlConfig {
   sweep?: number;
   /** Shows the value in the middle (knob) or beside the handle (slider). */
   label?: boolean;
+  /** Shows only the icon: no words or numbers (the icon takes the value's place). */
+  icon_only?: boolean;
 }
 
 export interface LayerConfig extends LayerSettings {

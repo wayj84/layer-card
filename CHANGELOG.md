@@ -2,6 +2,10 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.38
+
+- Controls: an "Icon only" checkbox. A button drops its words. Sliders, knobs, toggles, steppers and gauges show the icon in place of the value: on the handle, in the middle of a knob or gauge, or inside the bar. Every control except Choice can now have an icon.
+
 ## 0.20.37
 
 - Dominant colour fill always reads the layer it's on. It finds the biggest picture the layer actually shows, including inside cards such as the media control card, and checks again every couple of seconds so it follows the song.
