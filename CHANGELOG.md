@@ -2,6 +2,13 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.29
+
+- Animations can be tuned: loop length, sideways and up/down distance (float, bounce, shake), size at the peak (pulse), swing angle (wobble, ring), faintest opacity (breathe, blink), and glow brightness, size and colour.
+- Every animation also gets a movement feel (steady, smooth, springy, ticking and more), direction (forwards, backwards, back and forth), start delay and repeat count.
+- New "Custom move" animation: set your own distance, size, tilt and fade.
+- Reset to default button in the Motion section.
+
 ## 0.20.28
 
 - YouTube videos no longer restart when you edit: the player isn't reloaded by redraws, play and pause go to the player directly, and if it does have to reload (a changed setting) it carries on from the same spot.

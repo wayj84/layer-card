@@ -115,6 +115,7 @@ export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number
   }
   const anim = animationCss(s.animation);
   if (anim) push("animation", anim);
+  if (anim) for (const [k, v] of animationVars(s.animation)) push(k, v);
   if (anim) push("will-change", "rotate, scale, translate, opacity");
   // With clipInside the card puts crop and mask on an inner wrapper (see clipCss), so effects follow the cut shape.
   if (!clipInside) {
@@ -313,18 +314,32 @@ export function maskCss(m: MaskConfig | undefined): [string, string][] {
   return [];
 }
 
-export const ANIMATIONS: Record<string, { label: string; duration: number }> = {
+/** The settings each loop can tune, with the value it uses when left empty. */
+export type AnimParam = "x" | "y" | "scale" | "angle" | "fade" | "brightness" | "glow_size" | "glow_color";
+export const ANIMATIONS: Record<string, { label: string; duration: number; params?: Partial<Record<AnimParam, number | string>> }> = {
   spin: { label: "Spin", duration: 2 },
   spin_reverse: { label: "Spin backwards", duration: 2 },
-  pulse: { label: "Pulse", duration: 1.2 },
-  breathe: { label: "Breathe (fade in and out)", duration: 3 },
-  float: { label: "Float up and down", duration: 3 },
-  bounce: { label: "Bounce", duration: 1 },
-  shake: { label: "Shake", duration: 0.5 },
-  wobble: { label: "Wobble", duration: 1.5 },
-  blink: { label: "Blink", duration: 1 },
-  glow: { label: "Glow pulse", duration: 1.5 },
-  ring: { label: "Ring (like a bell)", duration: 1.6 },
+  pulse: { label: "Pulse", duration: 1.2, params: { scale: 1.08 } },
+  breathe: { label: "Breathe (fade in and out)", duration: 3, params: { fade: 0.35 } },
+  float: { label: "Float up and down", duration: 3, params: { x: 0, y: -6 } },
+  bounce: { label: "Bounce", duration: 1, params: { x: 0, y: -15 } },
+  shake: { label: "Shake", duration: 0.5, params: { x: 2, y: 0 } },
+  wobble: { label: "Wobble", duration: 1.5, params: { angle: 6 } },
+  blink: { label: "Blink", duration: 1, params: { fade: 0 } },
+  glow: { label: "Glow pulse", duration: 1.5, params: { brightness: 1.5, glow_size: 12, glow_color: "rgba(255, 255, 255, 0.9)" } },
+  ring: { label: "Ring (like a bell)", duration: 1.6, params: { angle: 12 } },
+  move: { label: "Custom move (you set it)", duration: 2, params: { x: 0, y: -10, scale: 1, angle: 0, fade: 1 } },
+};
+
+export const ANIM_EASINGS: Record<string, string> = {
+  auto: "Automatic",
+  linear: "Steady",
+  ease: "Ease",
+  "ease-in": "Speed up",
+  "ease-out": "Slow down",
+  "ease-in-out": "Smooth",
+  spring: "Springy",
+  steps: "Ticking (steps)",
 };
 
 /** How far a picture fades in with an entity (0 to 1): a light's brightness, or 1 when it is on. */
@@ -339,9 +354,33 @@ export function fadeWith(id: string | undefined, hass: Hass): number {
 }
 
 /** The CSS animation shorthand for a loop; the keyframes live in the card's styles as lc-<type>. */
-export function animationCss(a: { type?: string; duration?: number } | undefined): string | undefined {
+export function animationCss(a: AnimationLike | undefined): string | undefined {
   if (!a?.type || a.type === "none" || !ANIMATIONS[a.type]) return undefined;
   const d = Number(a.duration) > 0 ? Number(a.duration) : ANIMATIONS[a.type].duration;
-  const ease = a.type.startsWith("spin") ? "linear" : "ease-in-out";
-  return `lc-${a.type} ${d}s ${ease} infinite`;
+  const e = a.easing && a.easing !== "auto" ? a.easing : a.type.startsWith("spin") ? "linear" : "ease-in-out";
+  const ease = e === "spring" ? "cubic-bezier(0.34, 1.56, 0.64, 1)" : e === "steps" ? "steps(8, end)" : e;
+  const delay = Number(a.delay) > 0 ? ` ${Number(a.delay)}s` : "";
+  const count = Number(a.repeat) > 0 ? String(Math.round(Number(a.repeat))) : "infinite";
+  const dir = a.direction === "reverse" || a.direction === "alternate" ? ` ${a.direction}` : "";
+  return `lc-${a.type} ${d}s ${ease}${delay} ${count}${dir}${Number(a.repeat) > 0 ? " both" : ""}`;
+}
+
+type AnimationLike = { type?: string; duration?: number; delay?: number; easing?: string; direction?: string; repeat?: number } &
+  Partial<Record<AnimParam, number | string>>;
+
+/** The custom properties the keyframes read, for the settings the user changed. */
+export function animationVars(a: AnimationLike | undefined): [string, string][] {
+  if (!a?.type || !ANIMATIONS[a.type]) return [];
+  const out: [string, string][] = [];
+  const num = (k: AnimParam) => (a[k] === undefined || a[k] === "" || !Number.isFinite(Number(a[k])) ? undefined : Number(a[k]));
+  const x = num("x"), y = num("y"), sc = num("scale"), an = num("angle"), f = num("fade"), b = num("brightness"), g = num("glow_size");
+  if (x !== undefined) out.push(["--lc-ax", `${x}%`]);
+  if (y !== undefined) out.push(["--lc-ay", `${y}%`]);
+  if (sc !== undefined) out.push(["--lc-as", String(sc)]);
+  if (an !== undefined) out.push(["--lc-ar", `${an}deg`]);
+  if (f !== undefined) out.push(["--lc-ao", String(Math.max(0, Math.min(1, f)))]);
+  if (b !== undefined) out.push(["--lc-ab", String(b)]);
+  if (g !== undefined) out.push(["--lc-gs", `${g}px`]);
+  if (typeof a.glow_color === "string" && a.glow_color) out.push(["--lc-gc", a.glow_color]);
+  return out;
 }

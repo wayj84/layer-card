@@ -43,7 +43,7 @@ function textStyle(t: NonNullable<LayerConfig["text"]>): string {
   ].filter(Boolean).join(";");
 }
 
-export const CARD_VERSION = "0.20.28";
+export const CARD_VERSION = "0.20.29";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -1575,7 +1575,7 @@ export class LayerCard extends LitElement {
         scale: 1;
       }
       50% {
-        scale: 1.08;
+        scale: var(--lc-as, 1.08);
       }
     }
     @keyframes lc-breathe {
@@ -1583,7 +1583,7 @@ export class LayerCard extends LitElement {
         opacity: 1;
       }
       50% {
-        opacity: 0.35;
+        opacity: var(--lc-ao, 0.35);
       }
     }
     @keyframes lc-float {
@@ -1591,7 +1591,7 @@ export class LayerCard extends LitElement {
         translate: 0 0;
       }
       50% {
-        translate: 0 -6%;
+        translate: var(--lc-ax, 0%) var(--lc-ay, -6%);
       }
     }
     @keyframes lc-bounce {
@@ -1600,7 +1600,7 @@ export class LayerCard extends LitElement {
         animation-timing-function: cubic-bezier(0.3, 0, 0.7, 0);
       }
       50% {
-        translate: 0 -15%;
+        translate: var(--lc-ax, 0%) var(--lc-ay, -15%);
         animation-timing-function: cubic-bezier(0.3, 1, 0.7, 1);
       }
     }
@@ -1609,10 +1609,10 @@ export class LayerCard extends LitElement {
         translate: 0 0;
       }
       25% {
-        translate: -3px 0;
+        translate: calc(-1 * var(--lc-ax, 2%)) calc(-1 * var(--lc-ay, 0%));
       }
       75% {
-        translate: 3px 0;
+        translate: var(--lc-ax, 2%) var(--lc-ay, 0%);
       }
     }
     @keyframes lc-wobble {
@@ -1620,10 +1620,10 @@ export class LayerCard extends LitElement {
         rotate: 0deg;
       }
       25% {
-        rotate: -6deg;
+        rotate: calc(-1 * var(--lc-ar, 6deg));
       }
       75% {
-        rotate: 6deg;
+        rotate: var(--lc-ar, 6deg);
       }
     }
     @keyframes lc-glow {
@@ -1631,7 +1631,7 @@ export class LayerCard extends LitElement {
         filter: brightness(1);
       }
       50% {
-        filter: brightness(1.5) drop-shadow(0 0 12px rgba(255, 255, 255, 0.9));
+        filter: brightness(var(--lc-ab, 1.5)) drop-shadow(0 0 var(--lc-gs, 12px) var(--lc-gc, rgba(255, 255, 255, 0.9)));
       }
     }
     @keyframes lc-ring {
@@ -1639,10 +1639,10 @@ export class LayerCard extends LitElement {
         rotate: 0deg;
       }
       5%, 15%, 25% {
-        rotate: -12deg;
+        rotate: calc(-1 * var(--lc-ar, 12deg));
       }
       10%, 20%, 30% {
-        rotate: 12deg;
+        rotate: var(--lc-ar, 12deg);
       }
     }
     @keyframes lc-blink {
@@ -1650,7 +1650,21 @@ export class LayerCard extends LitElement {
         opacity: 1;
       }
       50%, 100% {
-        opacity: 0;
+        opacity: var(--lc-ao, 0);
+      }
+    }
+    @keyframes lc-move {
+      0%, 100% {
+        translate: 0 0;
+        scale: 1;
+        rotate: 0deg;
+        opacity: 1;
+      }
+      50% {
+        translate: var(--lc-ax, 0%) var(--lc-ay, -10%);
+        scale: var(--lc-as, 1);
+        rotate: var(--lc-ar, 0deg);
+        opacity: var(--lc-ao, 1);
       }
     }
     .defs {

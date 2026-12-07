@@ -4,7 +4,7 @@ import { alignRects, convertUnit, distributeRects, fromPx, moveItem, unitOf, typ
 import { PRESETS, presetSize } from "./presets";
 import { openExpanded } from "./expand";
 import { SHAPES, type GradientConfig, type ShapeConfig } from "./shape";
-import { ADJUST_DEFAULTS, ANIMATIONS } from "./style";
+import { ADJUST_DEFAULTS, ANIMATIONS, ANIM_EASINGS } from "./style";
 import { containers, descendants, inLayout, layerTree, newId, routeLayout } from "./layout";
 import { renderTemplate } from "./template";
 import { valueOptions } from "./rte";
@@ -2025,10 +2025,7 @@ export class LayerCardEditor extends LitElement {
             }} /><span class="muted">ms</span></span>
         </label>
       </div>
-      ${a && ANIMATIONS[a.type]
-        ? this._range("Loop length", Number(a.duration ?? ANIMATIONS[a.type].duration), 0.1, 10, 0.1, "s", (n) =>
-            this._patchLayer(i, { animation: { ...a, duration: n } }))
-        : nothing}
+      ${a && ANIMATIONS[a.type] ? this._renderAnimTuning(i, a) : nothing}
       ${a && ANIMATIONS[a.type]
         ? html`<details class="sub" ?open=${!!a.when?.length}>
             <summary>Play only when ${a.when?.length ? html`<span class="badge">${a.when.length}</span>` : nothing}</summary>
@@ -2037,6 +2034,57 @@ export class LayerCardEditor extends LitElement {
           </details>`
         : nothing}
     </div>`;
+  }
+
+  /** Per-loop settings: how far, how big, how fast, when it starts and which way it runs. */
+  private _renderAnimTuning(i: number, a: NonNullable<LayerConfig["animation"]>): TemplateResult {
+    const def = ANIMATIONS[a.type];
+    const p = def.params ?? {};
+    const set = (patch: Partial<NonNullable<LayerConfig["animation"]>>) => this._patchLayer(i, { animation: { ...a, ...patch } });
+    const val = (k: keyof typeof p) => Number((a as unknown as Record<string, unknown>)[k] ?? p[k]);
+    const has = (k: keyof typeof p) => k in p;
+    const changed = ["x", "y", "scale", "angle", "fade", "brightness", "glow_size", "glow_color", "delay", "easing", "direction", "repeat"]
+      .some((k) => (a as unknown as Record<string, unknown>)[k] !== undefined) || a.duration !== undefined;
+    const speed = Number(a.duration ?? def.duration);
+    return html`
+      ${this._range("Loop length (lower is faster)", speed, 0.1, 20, 0.1, "s", (n) => set({ duration: n }))}
+      ${has("x") ? this._range("Sideways distance", val("x"), -100, 100, 1, "%", (n) => set({ x: n })) : nothing}
+      ${has("y") ? this._range("Up/down distance (minus is up)", val("y"), -100, 100, 1, "%", (n) => set({ y: n })) : nothing}
+      ${has("scale") ? this._range("Size at the peak", Math.round(val("scale") * 100), 10, 300, 1, "%", (n) => set({ scale: n / 100 })) : nothing}
+      ${has("angle") ? this._range(a.type === "move" ? "Tilt" : "Swing", val("angle"), a.type === "move" ? -360 : 0, a.type === "move" ? 360 : 90, 1, "°", (n) => set({ angle: n })) : nothing}
+      ${has("fade") ? this._range("Faintest opacity", Math.round(val("fade") * 100), 0, 100, 1, "%", (n) => set({ fade: n / 100 })) : nothing}
+      ${has("brightness") ? this._range("Brightness at the peak", Math.round(val("brightness") * 100), 100, 400, 5, "%", (n) => set({ brightness: n / 100 })) : nothing}
+      ${has("glow_size") ? this._range("Glow size", val("glow_size"), 0, 60, 1, "px", (n) => set({ glow_size: n })) : nothing}
+      ${has("glow_color")
+        ? html`<label>Glow colour
+            <input type="text" .value=${String(a.glow_color ?? p.glow_color)} @change=${(e: Event) => set({ glow_color: (e.target as HTMLInputElement).value || undefined })} />
+          </label>`
+        : nothing}
+      <div class="grid2">
+        <label>Movement feel
+          <select @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; set({ easing: v === "auto" ? undefined : v }); }}>
+            ${Object.entries(ANIM_EASINGS).map(([k, t]) => html`<option value=${k} ?selected=${(a.easing ?? "auto") === k}>${t}</option>`)}
+          </select>
+        </label>
+        <label>Direction
+          <select @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; set({ direction: v === "normal" ? undefined : (v as "reverse" | "alternate") }); }}>
+            <option value="normal" ?selected=${!a.direction || a.direction === "normal"}>Forwards</option>
+            <option value="reverse" ?selected=${a.direction === "reverse"}>Backwards</option>
+            <option value="alternate" ?selected=${a.direction === "alternate"}>Back and forth</option>
+          </select>
+        </label>
+        <label>Start delay
+          <span class="pair"><input type="number" min="0" step="0.1" .value=${a.delay ? String(a.delay) : ""} placeholder="0"
+            @change=${(e: Event) => { const n = Number((e.target as HTMLInputElement).value); set({ delay: n > 0 ? n : undefined }); }} /><span class="muted">s</span></span>
+        </label>
+        <label>Repeat
+          <span class="pair"><input type="number" min="0" step="1" .value=${a.repeat ? String(a.repeat) : ""} placeholder="forever"
+            @change=${(e: Event) => { const n = Math.round(Number((e.target as HTMLInputElement).value)); set({ repeat: n > 0 ? n : undefined }); }} /><span class="muted">times</span></span>
+        </label>
+      </div>
+      ${changed
+        ? html`<button @click=${() => this._patchLayer(i, { animation: { type: a.type, ...(a.when ? { when: a.when } : {}) } })}>↺ Reset to default</button>`
+        : nothing}`;
   }
 
   private _renderShape(i: number, l: LayerConfig): TemplateResult {

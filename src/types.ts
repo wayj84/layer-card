@@ -104,9 +104,29 @@ export interface LayerSettings {
 }
 
 export interface AnimationConfig {
-  type: "spin" | "spin_reverse" | "pulse" | "breathe" | "float" | "bounce" | "shake" | "blink" | "wobble" | "glow" | "ring" | "none";
+  type: "spin" | "spin_reverse" | "pulse" | "breathe" | "float" | "bounce" | "shake" | "blink" | "wobble" | "glow" | "ring" | "move" | "none";
   /** Seconds for one loop. */
   duration?: number;
+  /** Sideways and up/down distance, in % of the layer's size (negative y is up). */
+  x?: number;
+  y?: number;
+  /** Size at the peak (1 = unchanged, 1.1 = 10% bigger). */
+  scale?: number;
+  /** Tilt at the peak, in degrees. */
+  angle?: number;
+  /** Opacity at the faintest point (0 to 1). */
+  fade?: number;
+  /** Glow: brightness at the peak, halo size in px and halo colour. */
+  brightness?: number;
+  glow_size?: number;
+  glow_color?: string;
+  /** Seconds to wait before the first loop. */
+  delay?: number;
+  /** auto, linear, ease, ease-in, ease-out, ease-in-out, spring or steps. */
+  easing?: string;
+  direction?: "normal" | "reverse" | "alternate";
+  /** Loops to play; empty or 0 means forever. */
+  repeat?: number;
   /** Plays only while all of these pass (motion, doorbell, alarm…). */
   when?: Condition[];
 }
