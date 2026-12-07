@@ -2,6 +2,10 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.34
+
+- "Run an action or script" (button controls and layer tap actions) now has a list of every action Home Assistant offers, your scripts first, plus a box to type one. Pick which entities it runs on, and see the data each action takes.
+
 ## 0.20.33
 
 - YouTube that sits frozen on its first frame (iPad): the card now checks that the video's time actually moves, not just that the player says it's playing. When it's stuck, it retries muted, then lifts the video above the layers covering it with "Tap the video to start it", so one tap reaches the player. Once it plays, the video drops back behind the other layers.

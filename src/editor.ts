@@ -1712,11 +1712,7 @@ export class LayerCardEditor extends LitElement {
           </select></label>
           ${a?.action === "navigate" ? html`<label>View path <input type="text" placeholder="/lovelace/lights" .value=${a.navigation_path ?? ""} @change=${(e: Event) => setAction({ navigation_path: (e.target as HTMLInputElement).value.trim() })} /></label>` : nothing}
           ${a?.action === "url" ? html`<label>Web address <input type="text" placeholder="https://…" .value=${a.url_path ?? ""} @change=${(e: Event) => setAction({ url_path: (e.target as HTMLInputElement).value.trim() })} /></label>` : nothing}
-          ${a?.action === "perform-action"
-            ? html`<label>Action <input type="text" placeholder="script.goodnight or light.turn_on" .value=${String(a.perform_action ?? "")} @change=${(e: Event) => setAction({ perform_action: (e.target as HTMLInputElement).value.trim() })} /></label>
-                <div class="muted">Data (YAML), optional</div>
-                ${this._yaml(a.data ?? {}, (v) => setAction({ data: v && typeof v === "object" && Object.keys(v as object).length ? (v as Record<string, unknown>) : undefined }))}`
-            : nothing}`
+          ${a?.action === "perform-action" || a?.action === "call-service" ? this._actionPicker(a, setAction) : nothing}`
         : nothing}
       ${ty === "select" && ch
         ? html`<div class="muted">Options: ${ch.options.length ? ch.options.join(", ") : "none (this kind of entity has nothing to pick)"}</div>
@@ -2591,6 +2587,60 @@ export class LayerCardEditor extends LitElement {
     </details>`;
   }
 
+  /** Every action Home Assistant offers, scripts and scenes first, for the action pickers. */
+  private _actionOptions(): { id: string; name: string }[] {
+    const sv = (this._hass?.services ?? {}) as Record<string, Record<string, { name?: string; description?: string }>>;
+    const out: { id: string; name: string }[] = [];
+    const st = this._hass?.states ?? {};
+    for (const id of Object.keys(st).filter((e) => e.startsWith("script.")).sort())
+      out.push({ id, name: `Script: ${String(st[id].attributes?.friendly_name ?? id)}` });
+    for (const [d, list] of Object.entries(sv).sort(([a], [b]) => a.localeCompare(b)))
+      for (const [n, info] of Object.entries(list).sort(([a], [b]) => a.localeCompare(b))) {
+        const id = `${d}.${n}`;
+        if (d === "script" && st[id]) continue;
+        out.push({ id, name: info?.name || n.replace(/_/g, " ") });
+      }
+    return out;
+  }
+
+  /** Picks an action from a list (with search), its target entity, and shows the data it takes. */
+  private _actionPicker(a: ActionConfig, set: (patch: Partial<ActionConfig>) => void): TemplateResult {
+    const id = String(a.perform_action ?? a.service ?? "");
+    const opts = this._actionOptions();
+    const sv = (this._hass?.services ?? {}) as Record<string, Record<string, { fields?: Record<string, { name?: string; required?: boolean; example?: unknown }> }>>;
+    const [d, n] = id.split(".");
+    const fields = Object.entries((d && n && sv[d]?.[n]?.fields) || {}).filter(([k]) => !k.startsWith("advanced"));
+    const target = (a.target as { entity_id?: string | string[] } | undefined)?.entity_id;
+    const tgt = Array.isArray(target) ? target.join(", ") : target ?? "";
+    const info = d && n ? (sv[d]?.[n] as object | undefined) : undefined;
+    const needsTarget = !!d && (info ? "target" in info : d !== "script" && d !== "scene");
+    return html`<label>Action
+        <select @change=${(e: Event) => {
+          const v = (e.target as HTMLSelectElement).value;
+          set({ action: "perform-action", perform_action: v || undefined, service: undefined, ...(v.startsWith("script.") || v.startsWith("scene.") ? { target: undefined } : {}) });
+        }}>
+          <option value="" ?selected=${!id}>Pick an action…</option>
+          ${id && !opts.some((o) => o.id === id) ? html`<option value=${id} selected>${id}</option>` : nothing}
+          ${opts.map((o) => html`<option value=${o.id} ?selected=${o.id === id}>${o.name} (${o.id})</option>`)}
+        </select>
+      </label>
+      <label>Or type it <input type="text" list="lc-actions" placeholder="script.goodnight or light.turn_on" .value=${id}
+        @change=${(e: Event) => set({ action: "perform-action", perform_action: (e.target as HTMLInputElement).value.trim() || undefined, service: undefined })} /></label>
+      <datalist id="lc-actions">${opts.map((o) => html`<option value=${o.id}>${o.name}</option>`)}</datalist>
+      ${needsTarget
+        ? html`<label>On <input type="text" list="lc-entities" placeholder=${`e.g. ${d}.kitchen (comma for several)`} .value=${tgt}
+            @change=${(e: Event) => {
+              const v = (e.target as HTMLInputElement).value.split(",").map((x) => x.trim()).filter(Boolean);
+              set({ target: v.length ? { entity_id: v.length === 1 ? v[0] : v } : undefined });
+            }} /></label>`
+        : nothing}
+      ${fields.length
+        ? html`<div class="muted">It takes: ${fields.map(([k, f], j) => html`${j ? ", " : ""}<b>${k}</b>${f?.required ? " (needed)" : ""}`)}</div>`
+        : nothing}
+      <div class="muted">Data (YAML), optional</div>
+      ${this._yaml(a.data ?? {}, (v) => set({ data: v && typeof v === "object" && Object.keys(v as object).length ? (v as Record<string, unknown>) : undefined }))}`;
+  }
+
   /** Tap, hold and double tap actions for any layer, so shapes, text and pictures can act as buttons. */
   private _renderActions(i: number, l: LayerConfig): TemplateResult {
     const kinds = [["tap_action", "Tap"], ["hold_action", "Hold"], ["double_tap_action", "Double tap"]] as const;
@@ -2629,12 +2679,7 @@ export class LayerCardEditor extends LitElement {
             ? html`<label>Web address <input type="text" placeholder="https://…" .value=${a.url_path ?? ""}
                 @change=${(e: Event) => set({ url_path: (e.target as HTMLInputElement).value.trim() })} /></label>`
             : nothing}
-          ${a?.action === "perform-action" || a?.action === "call-service"
-            ? html`<label>Action <input type="text" placeholder="script.goodnight or light.turn_on" .value=${String(a.perform_action ?? a.service ?? "")}
-                  @change=${(e: Event) => set({ action: "perform-action", perform_action: (e.target as HTMLInputElement).value.trim(), service: undefined })} /></label>
-                <div class="muted">Data (YAML), optional</div>
-                ${this._yaml(a.data ?? {}, (v) => set({ data: v && typeof v === "object" && Object.keys(v as object).length ? (v as Record<string, unknown>) : undefined }))}`
-            : nothing}
+          ${a?.action === "perform-action" || a?.action === "call-service" ? this._actionPicker(a, set) : nothing}
         </div>`;
       })}
     </details>`;
