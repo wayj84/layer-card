@@ -219,7 +219,7 @@ export function computeLayer(
   hass: Hass,
   matchMedia?: MediaMatcher,
   fxPrefix = "lc-fx",
-  opts: { layout?: string; color?: string; now?: number; showAll?: boolean; onPicture?: () => void } = {},
+  opts: { layout?: string; color?: string; now?: number; showAll?: boolean; onPicture?: () => void; shownPicture?: string } = {},
 ) {
   const visible = opts.showAll || checkConditions(layer.visibility, hass, matchMedia);
   const settings = resolveBindings(resolveSettings(layer, hass, matchMedia, opts.layout), hass) as ResolvedSettings;
@@ -228,7 +228,7 @@ export function computeLayer(
   if (fxs.some((e) => e.type === "dominant_color")) {
     settings.effects = fxs.map((e) => {
       if (e.type !== "dominant_color") return e;
-      const src = dominantSource(layer, settings, hass, typeof e.source === "string" ? e.source : "", opts.now);
+      const src = readable(opts.shownPicture || dominantSource(layer, settings, hass, opts.now), hass);
       const c = src ? pictureDominant(src, opts.onPicture ?? (() => undefined)) : null;
       return { ...e, type: "color_overlay", color: c || String(param(e, "fallback")), opacity: param(e, "opacity") };
     });
@@ -356,16 +356,35 @@ export const ANIM_EASINGS: Record<string, string> = {
  * The picture a dominant colour fill reads: its own source (a picture address or an entity with a picture),
  * else the layer's picture, its background picture, or the picture of its entity (album art).
  */
-export function dominantSource(layer: LayerConfig, s: ResolvedSettings, hass: Hass, source: string, now?: number): string | undefined {
+export function dominantSource(layer: LayerConfig, s: ResolvedSettings, hass: Hass, now?: number): string | undefined {
   const pic = (id: string) => hass?.states?.[id]?.attributes?.entity_picture as string | undefined;
-  const src = source.trim();
-  if (src) return /^[a-z_]+\.[\w-]+$/i.test(src) && !src.includes("/") && hass?.states?.[src] ? pic(src) : renderTemplate(src, hass) || undefined;
   if (layer.picture?.url) return renderTemplate(layer.picture.url, hass) || undefined;
   const bg = backgroundOf(s as never, now, hass);
   if (bg?.url) return bg.url;
   const card = layer.card as { entity?: string; image?: string } | undefined;
   for (const id of [layer.entity, card?.entity, layer.control?.entity]) if (id && pic(id)) return pic(id);
   return card?.image ? renderTemplate(card.image, hass) || undefined : undefined;
+}
+
+/**
+ * A copy of the picture the card may read. Album art from another site (Spotify and the like) can't be read,
+ * so when a media player shows it, Home Assistant's own copy (entity_picture_local) is used instead.
+ */
+export function readable(url: string | undefined, hass: Hass): string | undefined {
+  if (!url) return undefined;
+  let u = url;
+  try {
+    const abs = new URL(url, typeof location !== "undefined" ? location.href : "http://localhost/");
+    if (typeof location === "undefined" || abs.origin === location.origin || abs.protocol === "data:" || abs.protocol === "blob:") return url;
+    u = abs.href;
+  } catch {
+    return url;
+  }
+  for (const st of Object.values(hass?.states ?? {})) {
+    const a = st.attributes as { entity_picture?: string; entity_picture_local?: string } | undefined;
+    if (a?.entity_picture_local && a.entity_picture && (a.entity_picture === url || a.entity_picture === u)) return a.entity_picture_local;
+  }
+  return url;
 }
 
 /** How far a picture fades in with an entity (0 to 1): a light's brightness, or 1 when it is on. */

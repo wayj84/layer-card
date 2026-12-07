@@ -2291,10 +2291,7 @@ export class LayerCardEditor extends LitElement {
           ${open && def
             ? html`<div class="fx-params">${e.type === "gradient_overlay" ? this._gradientEditor(overlayGradient(e), (g) => update(j, { gradient: g })) : nothing}
                 ${e.type === "dominant_color"
-                  ? html`<label>Take the colour from <input type="text" list="lc-entities" .value=${String(e.source ?? "")}
-                      placeholder="this layer's picture or its entity's picture"
-                      @change=${(ev: Event) => update(j, { source: (ev.target as HTMLInputElement).value.trim() || undefined })} /></label>
-                    <div class="muted">Fills the layer with the picture's strongest colour, like a music player tinted by the album cover. Leave empty to use this layer's own picture, background picture or entity (album art); or name another entity (media_player.lounge) or a picture address.</div>`
+                  ? html`<div class="muted">Fills the layer with the strongest colour of the picture it shows (album art, a picture, a camera still), like a music player tinted by the album cover. It follows the picture as it changes.</div>`
                   : nothing}
                 ${def.params.map((p) => this._fxParam(e, p, (v) => update(j, { [p.key]: v })))}
                 ${BLENDABLE.has(e.type) || (OUTER_FX.has(e.type) && !!(l.shape || l.text || l.picture || l.control))

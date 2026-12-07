@@ -43,7 +43,7 @@ function textStyle(t: NonNullable<LayerConfig["text"]>): string {
   ].filter(Boolean).join(";");
 }
 
-export const CARD_VERSION = "0.20.36";
+export const CARD_VERSION = "0.20.37";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -85,6 +85,35 @@ export function validateConfig(config: unknown): LayerCardConfig {
 }
 
 let fxCounter = 0;
+
+/** The address of the biggest picture drawn inside an element, looking through cards' shadow roots. */
+function biggestPicture(root: Element): string | undefined {
+  let best: { url: string; area: number } | undefined;
+  let seen = 0;
+  const consider = (url: string | undefined, el: Element) => {
+    if (!url || url.startsWith("data:image/svg")) return;
+    const r = el.getBoundingClientRect();
+    const area = r.width * r.height;
+    if (area > 64 && (!best || area > best.area)) best = { url, area };
+  };
+  const walk = (n: Element | ShadowRoot) => {
+    for (const el of Array.from(n.children)) {
+      if (++seen > 3000) return;
+      if (el.classList?.contains("ghost")) continue;
+      if (el instanceof HTMLImageElement) consider(el.currentSrc || el.src, el);
+      else if (el instanceof HTMLVideoElement) consider(el.poster, el);
+      else if (el instanceof HTMLElement) {
+        const bg = el.style.backgroundImage || (el.getBoundingClientRect().width > 40 ? getComputedStyle(el).backgroundImage : "");
+        const m = bg && bg !== "none" ? /url\(["']?([^"')]+)["']?\)/.exec(bg) : null;
+        if (m) consider(m[1], el);
+      }
+      if (el.shadowRoot) walk(el.shadowRoot);
+      walk(el);
+    }
+  };
+  walk(root);
+  return best?.url;
+}
 
 /** Whether a folder has its own rotation, slant or perspective. */
 function folderTransformed(s: { rotation?: unknown; skew_x?: unknown; skew_y?: unknown; warp?: unknown[] }): boolean {
@@ -315,6 +344,8 @@ export class LayerCard extends LitElement {
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    window.clearInterval(this._picTimer);
+    this._picTimer = undefined;
     this._io?.disconnect();
     this._io = undefined;
     document.removeEventListener("visibilitychange", this._onVisibility);
@@ -626,6 +657,29 @@ export class LayerCard extends LitElement {
   }
 
   /** A picture's dominant colour arrived: redraw the layers that use it. */
+  /** The biggest picture each layer with a dominant colour fill shows on screen, found in its rendered card. */
+  private _shownPics = new Map<number, string>();
+  private _picTimer?: number;
+
+  private _scanPictures(): void {
+    const ls = this._config?.layers ?? [];
+    let changed = false;
+    ls.forEach((l, i) => {
+      if (!(l.effects ?? []).some((e) => e.type === "dominant_color" && e.enabled !== false)) {
+        if (this._shownPics.delete(i)) changed = true;
+        return;
+      }
+      const el = this.renderRoot?.querySelector(`.layer[data-layer="${i}"]:not(.ghost)`);
+      const url = el ? biggestPicture(el) : undefined;
+      if (url !== this._shownPics.get(i)) {
+        if (url) this._shownPics.set(i, url);
+        else this._shownPics.delete(i);
+        changed = true;
+      }
+    });
+    if (changed) this._onPicture();
+  }
+
   private _onPicture = (): void => {
     this._recompute(false);
     this.requestUpdate();
@@ -641,11 +695,12 @@ export class LayerCard extends LitElement {
       const now = Date.now();
       const showAll = this.expanded && bus().showAll;
       const onPicture = this._onPicture;
-      views = this._config.layers.map((l, i) => computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now, showAll, onPicture }));
+      const pics = this._shownPics;
+      views = this._config.layers.map((l, i) => computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now, showAll, onPicture, shownPicture: pics.get(i) }));
       this._config.layers.forEach((l, i) => {
         if (l.auto_color !== true) return;
         const color = this._autoColor(i, views);
-        if (color) views[i] = computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now, color, showAll, onPicture });
+        if (color) views[i] = computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now, color, showAll, onPicture, shownPicture: pics.get(i) });
       });
     } catch (e) {
       this._error = (e as Error).message;
@@ -811,6 +866,15 @@ export class LayerCard extends LitElement {
   });
 
   protected updated(changed: PropertyValues): void {
+    // Cards draw their pictures later (album art changes with the song), so look again every couple of seconds.
+    const wantScan = (this._config?.layers ?? []).some((l) => (l.effects ?? []).some((e) => e.type === "dominant_color"));
+    if (wantScan && !this._picTimer) {
+      this._picTimer = window.setInterval(() => this._scanPictures(), 2000);
+      requestAnimationFrame(() => this._scanPictures());
+    } else if (!wantScan && this._picTimer) {
+      window.clearInterval(this._picTimer);
+      this._picTimer = undefined;
+    }
     this.renderRoot?.querySelectorAll(".scale-locked").forEach((el) => this._scaleRo.observe(el));
     this.renderRoot?.querySelectorAll(".warped, .gradfx").forEach((el) => this._warpRo.observe(el));
     this._measureClips();

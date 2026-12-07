@@ -2,6 +2,12 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.37
+
+- Dominant colour fill always reads the layer it's on. It finds the biggest picture the layer actually shows, including inside cards such as the media control card, and checks again every couple of seconds so it follows the song.
+- Album art from other sites (Spotify and the like) can't be read by the browser, so the card reads Home Assistant's own copy (entity_picture_local) instead.
+- The "Take the colour from" box is gone.
+
 ## 0.20.36
 
 - New effect: Dominant colour fill. It fills the layer with the strongest colour of a picture, favouring vivid colours over greys, black and white, like music players tinted by the album cover. It reads the layer's own picture, background picture or entity picture (album art), or another entity or picture address you name, and follows the picture as it changes. Opacity and blend modes work as with a colour overlay.
