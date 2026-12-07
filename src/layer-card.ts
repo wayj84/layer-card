@@ -10,7 +10,7 @@ import { bus, emit, type PatchDetail } from "./bus";
 import { fitScale } from "./presets";
 import { gradientCss, fade, renderShape } from "./shape";
 import "./bg";
-import { backgroundOf } from "./style";
+import { animationCss, backgroundOf } from "./style";
 import { installTransformedPointer } from "./pointer";
 import { ensureFonts, fontsIn } from "./richtext";
 import { inlineFonts, pictureMask, shapeMask, textMask } from "./clipmask";
@@ -43,7 +43,7 @@ function textStyle(t: NonNullable<LayerConfig["text"]>): string {
   ].filter(Boolean).join(";");
 }
 
-export const CARD_VERSION = "0.20.29";
+export const CARD_VERSION = "0.20.30";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -1053,7 +1053,8 @@ export class LayerCard extends LitElement {
     let changed = false;
     const seen = new Set<number>();
     ls.forEach((l, i) => {
-      if (!l.folder || !this._views[i] || !folderTransformed(this._views[i].settings)) return;
+      const st = this._views[i]?.settings;
+      if (!l.folder || !st || !(folderTransformed(st) || animationCss(st.animation))) return;
       seen.add(i);
       for (const k of descendants(ls, i)) {
         const el = this.renderRoot?.querySelector(`.layer[data-layer="${k}"]`);
@@ -1127,7 +1128,11 @@ export class LayerCard extends LitElement {
         const m = warp?.some((n) => Number(n)) ? warpMatrix(b.w, b.h, warp) : undefined;
         const t = `${v.transform}${m ? ` translate(${-b.w / 2}px, ${-b.h / 2}px) ${m} translate(${b.w / 2}px, ${b.h / 2}px)` : ""}`;
         style += `; transform-origin: ${cx}px ${cy}px; transform: ${t.trim() || "none"}`;
-      } else style += "; transform: none";
+      } else {
+        // An animated folder sways, pulses or spins around the middle of what it holds.
+        if (b) style += `; transform-origin: ${b.x + b.w / 2}px ${b.y + b.h / 2}px`;
+        style += "; transform: none";
+      }
       const tf = !!b && folderTransformed(v.settings);
       return html`<div class="layer folder ${tf ? "tf" : ""}" data-layer=${i} style=${style}>${kids.map((k) => this._renderLayer(k, tree))}</div>`;
     }

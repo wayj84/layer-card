@@ -1445,7 +1445,7 @@ export class LayerCardEditor extends LitElement {
       case "transform":
         return l.folder ? this._renderTransform(i, l, true) : this._renderTransform(i, l);
       case "motion":
-        return l.folder ? html`<div class="muted">Folders have no motion settings.</div>` : this._renderMotion(i, l);
+        return this._renderMotion(i, l);
       case "effects":
         return this._renderEffects(i, l);
       case "visibility":
@@ -1929,6 +1929,7 @@ export class LayerCardEditor extends LitElement {
         </label>
       </div>
       ${this._sec("transform", i, l)}
+      ${this._sec("motion", i, l)}
       ${this._sec("effects", i, l)}
       <details class="section" ?open=${!!l.visibility?.length}>
         <summary>Visibility conditions ${l.visibility?.length ? html`<span class="badge">${l.visibility.length}</span>` : nothing}</summary>

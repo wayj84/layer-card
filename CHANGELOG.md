@@ -2,6 +2,10 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.30
+
+- Folders can be animated: everything inside moves as one piece (a swaying cockpit carries its controls with it). The Motion section now shows in folder settings, and the folder turns, pulses or swings around the middle of what it holds.
+
 ## 0.20.29
 
 - Animations can be tuned: loop length, sideways and up/down distance (float, bounce, shake), size at the peak (pulse), swing angle (wobble, ring), faintest opacity (breathe, blink), and glow brightness, size and colour.
