@@ -2,6 +2,10 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.33
+
+- YouTube that sits frozen on its first frame (iPad): the card now checks that the video's time actually moves, not just that the player says it's playing. When it's stuck, it retries muted, then lifts the video above the layers covering it with "Tap the video to start it", so one tap reaches the player. Once it plays, the video drops back behind the other layers.
+
 ## 0.20.32
 
 - YouTube on iPad and iPhone: the card keeps calling the player until it has loaded (tablets can be slow), checks the video really started, retries muted when Safari refuses to start a video with sound, and if it still won't start (Low Power Mode, the app's web view) shows "Tap the video to start it" and lets that tap through to the player.

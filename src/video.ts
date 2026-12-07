@@ -115,6 +115,7 @@ export class LayerCardVideo extends LitElement {
     window.clearInterval(this._fitTimer);
     window.clearInterval(this._ytHello);
     window.clearTimeout(this._ytWatch);
+    if (this._ytBlocked) this._setBlocked(false);
   }
 
   private get _fit(): string {
@@ -246,23 +247,38 @@ export class LayerCardVideo extends LitElement {
     this._frame?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args }), "*");
   }
 
-  /** Checks a few seconds after asking for play that the video really started; if not, retries muted, then asks for a tap. */
+  private _ytLastT?: number;
+  private _ytT?: number;
+
+  /** While the video should play, checks every few seconds that its time moves on. If it doesn't, retries muted
+   *  (Safari won't start a video with sound by itself), then asks for a tap and lifts the video above the layers
+   *  covering it so the tap reaches the player. */
   private _ytCheck(): void {
     window.clearTimeout(this._ytWatch);
-    if (!this._yt || !(this.playing && this._visible)) return;
+    if (!this._yt || !(this.playing && this._visible) || this._ytError) return;
     this._ytWatch = window.setTimeout(() => {
-      if (!this._yt || !(this.playing && this._visible) || this._ytState === 1 || this._ytError) return;
-      this._ytTries++;
-      if (this._ytTries === 1) {
-        // Safari won't start a video with sound by itself: start it muted.
-        this._ytCommand("mute");
-        this._ytCommand("playVideo");
-        this._ytCheck();
-      } else if (!this._ytBlocked) {
-        this._ytBlocked = true;
-        this.requestUpdate();
+      if (!this._yt || !(this.playing && this._visible) || this._ytError) return;
+      const moving = this._ytState === 1 && this._ytT !== undefined && this._ytT !== this._ytLastT;
+      this._ytLastT = this._ytT;
+      if (moving) {
+        this._ytTries = 0;
+        this._setBlocked(false);
+      } else {
+        this._ytTries++;
+        if (this._ytTries === 1) {
+          this._ytCommand("mute");
+          this._ytCommand("playVideo");
+        } else if (this._ytTries >= 3) this._setBlocked(true);
       }
-    }, this._ytTries ? 3000 : 5000);
+      this._ytCheck();
+    }, 4000);
+  }
+
+  private _setBlocked(b: boolean): void {
+    if (this._ytBlocked === b) return;
+    this._ytBlocked = b;
+    this.requestUpdate();
+    this.dispatchEvent(new CustomEvent("lc-video-blocked", { detail: { blocked: b }, bubbles: true, composed: true }));
   }
 
   private _onMessage = (e: MessageEvent): void => {
@@ -290,14 +306,16 @@ export class LayerCardVideo extends LitElement {
     const st = typeof info === "number" && d.event === "onStateChange" ? info : typeof info === "object" ? info?.playerState : undefined;
     if (typeof st === "number" && st !== this._ytState) {
       this._ytState = st;
-      if (st === 1 && (this._ytBlocked || this._ytTries)) {
-        this._ytBlocked = false;
-        this._ytTries = 0;
-        this.requestUpdate();
-      }
     }
     const t = typeof info === "object" ? info?.currentTime : undefined;
-    if (typeof t === "number") ytPositions.set(this._yt.id, { t, at: performance.now() });
+    if (typeof t === "number") {
+      if (this._ytBlocked && this._ytT !== undefined && t !== this._ytT && this._ytState === 1) {
+        this._ytTries = 0;
+        this._setBlocked(false);
+      }
+      this._ytT = t;
+      ytPositions.set(this._yt.id, { t, at: performance.now() });
+    }
   };
 
   private _ytPlaying?: boolean;
@@ -312,10 +330,7 @@ export class LayerCardVideo extends LitElement {
         if (want) this._ytCheck();
         else {
           window.clearTimeout(this._ytWatch);
-          if (this._ytBlocked) {
-            this._ytBlocked = false;
-            this.requestUpdate();
-          }
+          this._setBlocked(false);
         }
       }
     }
@@ -411,7 +426,8 @@ export class LayerCardVideo extends LitElement {
         });
         this._yt = { base, id, src: `https://www.youtube-nocookie.com/embed/${id}?${q}` };
         this._ytState = undefined;
-        this._ytBlocked = false;
+        this._ytT = this._ytLastT = undefined;
+        if (this._ytBlocked) queueMicrotask(() => this._setBlocked(false));
         this._ytError = undefined;
         this._ytTries = 0;
       }

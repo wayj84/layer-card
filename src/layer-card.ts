@@ -43,7 +43,7 @@ function textStyle(t: NonNullable<LayerConfig["text"]>): string {
   ].filter(Boolean).join(";");
 }
 
-export const CARD_VERSION = "0.20.32";
+export const CARD_VERSION = "0.20.33";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -272,8 +272,20 @@ export class LayerCard extends LitElement {
     if (this._config?.layers.some((l) => cameraOf(l))) this.requestUpdate();
   }
 
+  /** A video that the browser wouldn't start is lifted above the layers covering it until it plays, so a tap reaches it. */
+  private _onVideoBlocked = (e: Event): void => {
+    e.stopPropagation();
+    const on = !!(e as CustomEvent<{ blocked: boolean }>).detail?.blocked;
+    const root = this.renderRoot as ShadowRoot | undefined;
+    for (const el of e.composedPath()) {
+      if (!(el instanceof HTMLElement) || el.getRootNode() !== root) continue;
+      if (el.tagName === "LAYER-CARD-VIDEO" || el.classList.contains("layer")) el.classList.toggle("lc-raise", on && !this._editing);
+    }
+  };
+
   connectedCallback(): void {
     super.connectedCallback();
+    this.addEventListener("lc-video-blocked", this._onVideoBlocked);
     this._editorOpen = bus().active > 0;
     if (!this._io && typeof IntersectionObserver !== "undefined") {
       this._io = new IntersectionObserver(([e]) => {
@@ -1464,6 +1476,11 @@ export class LayerCard extends LitElement {
     }
     layer-card-video.lc-bg {
       z-index: -1;
+    }
+    .lc-raise,
+    layer-card-video.lc-raise {
+      z-index: 100000 !important;
+      pointer-events: auto !important;
     }
     .layer > layer-card-video.video,
     .layer > .clip > layer-card-video.video {
