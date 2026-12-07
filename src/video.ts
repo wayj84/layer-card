@@ -44,6 +44,12 @@ let chromaId = 0;
  * Home Assistant, or a WebRTC / go2rtc page. Muted autoplay (browsers only autoplay muted video), loops,
  * trims, speed, tap to play or pause, green screen, and it pauses while off screen or when told to.
  */
+/**
+ * Where each video was, by address. When the card redraws a video (Home Assistant rebuilds cards while you
+ * edit, and some changes rebuild a layer), the new one carries on from the same spot instead of restarting.
+ */
+const positions = new Map<string, { t: number; at: number; dur: number; loop: boolean }>();
+
 export class LayerCardVideo extends LitElement {
   static properties = {
     config: { attribute: false },
@@ -98,6 +104,7 @@ export class LayerCardVideo extends LitElement {
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    this._remember();
     this._io?.disconnect();
     this._ro?.disconnect();
     window.clearInterval(this._fitTimer);
@@ -207,9 +214,32 @@ export class LayerCardVideo extends LitElement {
     else if (!want && !v.paused) v.pause();
   }
 
+  /** Notes where the video is, keyed by its address without the changing signature. */
+  private _remember(): void {
+    const v = this._video;
+    if (!v || !this._src || !(v.currentTime > 0)) return;
+    positions.set(this._key, { t: v.currentTime, at: performance.now(), dur: v.duration || 0, loop: v.loop || this.config?.loop !== false });
+  }
+
+  private get _key(): string {
+    return (this._resolved || this._src).replace(/[?&]authSig=[^&]*/, "");
+  }
+
+  /** Picks up where an earlier copy of this video was (within the last half minute). */
+  private _resume(v: HTMLVideoElement): boolean {
+    const p = positions.get(this._key);
+    if (!p || performance.now() - p.at > 30000) return false;
+    let t = p.t + (this.playing ? (performance.now() - p.at) / 1000 : 0);
+    const dur = v.duration || p.dur;
+    if (dur > 0) t = p.loop ? t % dur : Math.min(t, dur);
+    v.currentTime = t;
+    return true;
+  }
+
   private _time = (): void => {
     const v = this._video;
     if (!v) return;
+    this._remember();
     const start = Number(this.config.start) || 0;
     const end = Number(this.config.end) || 0;
     if (end > start && v.currentTime >= end) {
@@ -287,7 +317,7 @@ export class LayerCardVideo extends LitElement {
       style="object-fit:${fit};object-position:${c.position ?? "center"};${filter}"
       @loadedmetadata=${(e: Event) => {
         const v = e.target as HTMLVideoElement;
-        if (Number(c.start) > 0) v.currentTime = Number(c.start);
+        if (!this._resume(v) && Number(c.start) > 0) v.currentTime = Number(c.start);
         this._sync();
       }}
       @timeupdate=${this._time} @ended=${() => this.config.loop !== false && this._video && ((this._video.currentTime = Number(c.start) || 0), this._sync())}

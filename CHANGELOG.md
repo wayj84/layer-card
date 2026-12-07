@@ -2,6 +2,10 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.27
+
+- Videos (layers, layer backgrounds and the card background) carry on from where they were when the card is redrawn, so changes in the editor no longer restart them.
+
 ## 0.20.26
 
 - Layers under other layers are easy to grab:
