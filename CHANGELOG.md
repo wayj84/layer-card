@@ -2,6 +2,11 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.32
+
+- YouTube on iPad and iPhone: the card keeps calling the player until it has loaded (tablets can be slow), checks the video really started, retries muted when Safari refuses to start a video with sound, and if it still won't start (Low Power Mode, the app's web view) shows "Tap the video to start it" and lets that tap through to the player.
+- When YouTube refuses a video (owner blocks embedding, error 153 and so on) the layer says so instead of staying black.
+
 ## 0.20.31
 
 - On the dashboard nothing shows past the card's frame any more: layers, swaying folders, glows and shadows are cut off at the edge, including in "Fit the screen" mode where the frame sits inside a bigger card. The editing workspace still shows the pasteboard.

@@ -113,6 +113,8 @@ export class LayerCardVideo extends LitElement {
     this._ro?.disconnect();
     window.removeEventListener("message", this._onMessage);
     window.clearInterval(this._fitTimer);
+    window.clearInterval(this._ytHello);
+    window.clearTimeout(this._ytWatch);
   }
 
   private get _fit(): string {
@@ -217,26 +219,84 @@ export class LayerCardVideo extends LitElement {
     return this.renderRoot?.querySelector("iframe") ?? null;
   }
 
-  /** Asks the YouTube player to report its time, so a rebuilt player can carry on from there. */
+  /** Player state from YouTube's messages: -1 unstarted, 0 ended, 1 playing, 2 paused, 3 buffering, 5 cued. */
+  private _ytState?: number;
+  private _ytReady = false;
+  /** Autoplay was refused (iPad low power mode, sound on, the app's web view): the player takes taps until it plays. */
+  private _ytBlocked = false;
+  private _ytError?: number;
+  private _ytTries = 0;
+  private _ytHello?: number;
+  private _ytWatch?: number;
+
+  /** Says hello to the YouTube player until it answers (it can load slowly on tablets), then plays or pauses it. */
   private _ytListen = (): void => {
-    this._frame?.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: this._chroma }), "*");
-    this._ytCommand(this.playing && this._visible ? "playVideo" : "pauseVideo");
+    window.clearInterval(this._ytHello);
+    this._ytReady = false;
+    let n = 0;
+    const hello = () => {
+      if (this._ytReady || ++n > 60) return window.clearInterval(this._ytHello);
+      this._frame?.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: this._chroma }), "*");
+    };
+    hello();
+    this._ytHello = window.setInterval(hello, 250);
   };
 
-  private _ytCommand(func: string): void {
-    this._frame?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args: [] }), "*");
+  private _ytCommand(func: string, args: unknown[] = []): void {
+    this._frame?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args }), "*");
+  }
+
+  /** Checks a few seconds after asking for play that the video really started; if not, retries muted, then asks for a tap. */
+  private _ytCheck(): void {
+    window.clearTimeout(this._ytWatch);
+    if (!this._yt || !(this.playing && this._visible)) return;
+    this._ytWatch = window.setTimeout(() => {
+      if (!this._yt || !(this.playing && this._visible) || this._ytState === 1 || this._ytError) return;
+      this._ytTries++;
+      if (this._ytTries === 1) {
+        // Safari won't start a video with sound by itself: start it muted.
+        this._ytCommand("mute");
+        this._ytCommand("playVideo");
+        this._ytCheck();
+      } else if (!this._ytBlocked) {
+        this._ytBlocked = true;
+        this.requestUpdate();
+      }
+    }, this._ytTries ? 3000 : 5000);
   }
 
   private _onMessage = (e: MessageEvent): void => {
     const f = this._frame;
     if (!f || !this._yt || e.source !== f.contentWindow) return;
-    let d: { event?: string; info?: { currentTime?: number } } | undefined;
+    let d: { event?: string; info?: unknown } | undefined;
     try {
       d = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
     } catch {
       return;
     }
-    const t = d?.info?.currentTime;
+    if (!d) return;
+    if (!this._ytReady) {
+      this._ytReady = true;
+      window.clearInterval(this._ytHello);
+      this._ytPlaying = undefined;
+      this._sync();
+    }
+    const info = d.info as { currentTime?: number; playerState?: number } | number | undefined;
+    if (d.event === "onError") {
+      this._ytError = Number(info);
+      this.requestUpdate();
+      return;
+    }
+    const st = typeof info === "number" && d.event === "onStateChange" ? info : typeof info === "object" ? info?.playerState : undefined;
+    if (typeof st === "number" && st !== this._ytState) {
+      this._ytState = st;
+      if (st === 1 && (this._ytBlocked || this._ytTries)) {
+        this._ytBlocked = false;
+        this._ytTries = 0;
+        this.requestUpdate();
+      }
+    }
+    const t = typeof info === "object" ? info?.currentTime : undefined;
     if (typeof t === "number") ytPositions.set(this._yt.id, { t, at: performance.now() });
   };
 
@@ -248,6 +308,15 @@ export class LayerCardVideo extends LitElement {
       if (want !== this._ytPlaying) {
         this._ytPlaying = want;
         this._ytCommand(want ? "playVideo" : "pauseVideo");
+        this._ytTries = 0;
+        if (want) this._ytCheck();
+        else {
+          window.clearTimeout(this._ytWatch);
+          if (this._ytBlocked) {
+            this._ytBlocked = false;
+            this.requestUpdate();
+          }
+        }
       }
     }
     const v = this._video;
@@ -341,9 +410,22 @@ export class LayerCardVideo extends LitElement {
           ...(Number(c.end) > 0 ? { end: String(Math.floor(Number(c.end))) } : {}),
         });
         this._yt = { base, id, src: `https://www.youtube-nocookie.com/embed/${id}?${q}` };
+        this._ytState = undefined;
+        this._ytBlocked = false;
+        this._ytError = undefined;
+        this._ytTries = 0;
       }
-      return html`<iframe class="frame" src=${this._yt.src} allow="autoplay; encrypted-media; picture-in-picture" @load=${this._ytListen}
-        allowfullscreen referrerpolicy="strict-origin-when-cross-origin" style="${this._frameStyle()}pointer-events:${c.controls ? "auto" : "none"}"></iframe>`;
+      const err = this._ytError
+        ? this._ytError === 101 || this._ytError === 150
+          ? "The video's owner doesn't allow it to play on other sites."
+          : this._ytError === 153
+            ? "YouTube refused to play it here (error 153)."
+            : `YouTube couldn't play this video (error ${this._ytError}).`
+        : "";
+      return html`<iframe class="frame" src=${this._yt.src} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" @load=${this._ytListen}
+        allowfullscreen playsinline referrerpolicy="strict-origin-when-cross-origin"
+        style="${this._frameStyle()}pointer-events:${c.controls || this._ytBlocked ? "auto" : "none"}"></iframe>
+        ${err ? html`<div class="msg yt-note">${err}</div>` : this._ytBlocked ? html`<div class="yt-tap">▶ Tap the video to start it</div>` : nothing}`;
     }
     if (kind === "webrtc") {
       const u = this.url || c.url || "";
@@ -398,6 +480,24 @@ export class LayerCardVideo extends LitElement {
     }
     .cam {
       --video-max-height: 100%;
+    }
+    .yt-tap {
+      position: absolute;
+      left: 50%;
+      bottom: 12%;
+      translate: -50% 0;
+      padding: 6px 14px;
+      border-radius: 16px;
+      background: rgba(0, 0, 0, 0.65);
+      color: #fff;
+      font: 500 14px var(--ha-font-family-body, sans-serif);
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .msg.yt-note {
+      position: absolute;
+      inset: auto 0 0 0;
+      pointer-events: none;
     }
     .msg {
       position: absolute;
