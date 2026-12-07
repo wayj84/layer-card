@@ -98,9 +98,30 @@ export class LayerCardOverlay extends LitElement {
     this._emit("lc-multi", next);
   }
 
+  /** Layers whose boxes are under a point, top first (locked layers let clicks through, so they aren't listed). */
+  private _under(x: number, y: number): number[] {
+    const root = this.renderRoot as ShadowRoot;
+    const els = (root.elementsFromPoint?.(x, y) ?? []) as HTMLElement[];
+    const out: number[] = [];
+    for (const el of els) {
+      const i = el.classList?.contains("box") ? Number(el.dataset.i) : NaN;
+      if (Number.isInteger(i) && !out.includes(i)) out.push(i);
+    }
+    // The selected box is drawn on top so it can always be dragged; list in true stacking order.
+    return out.sort((a, b) => b - a);
+  }
+
   private _start(e: PointerEvent, index: number, mode: Mode) {
     e.stopPropagation();
     e.preventDefault();
+    if (mode === "move" && e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+      // Alt+click picks the next layer down under the pointer, round and round.
+      const here = this._under(e.clientX, e.clientY);
+      if (here.length > 1) {
+        const k = here.indexOf(this.selected);
+        index = here[k < 0 ? 0 : (k + 1) % here.length];
+      }
+    }
     if (mode === "move" && (e.shiftKey || e.ctrlKey || e.metaKey)) {
       // Shift or Ctrl click adds or removes a layer from the selection.
       const cur = this.multi.length ? this.multi : this.selected >= 0 ? [this.selected] : [];
@@ -627,7 +648,7 @@ export class LayerCardOverlay extends LitElement {
       }}
       @contextmenu=${(e: MouseEvent) => {
         e.preventDefault();
-        this._emit("lc-context", { index: -1, x: e.clientX, y: e.clientY });
+        this._emit("lc-context", { index: -1, x: e.clientX, y: e.clientY, under: this._under(e.clientX, e.clientY) });
       }}
     >
       ${this.layers.map((l, i) => {
@@ -640,7 +661,8 @@ export class LayerCardOverlay extends LitElement {
         if (!sel && this.mode === "transform" && this.layers[this.selected]?.folder) return nothing;
         return html`<div
           class="box ${sel ? "selected" : ""} ${this.multi.includes(i) ? "multi" : ""} ${l.locked ? "locked" : ""}"
-          style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;z-index:${l.folder ? 10000 : i + 1};transform:rotate(${Number(l.rotation ?? 0)}deg)"
+          data-i=${i}
+          style="left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;z-index:${l.folder ? 10000 : sel ? 9000 : i + 1};transform:rotate(${Number(l.rotation ?? 0)}deg)"
           title=${l.name ?? l.card?.type ?? l.shape?.type ?? (l.text ? "Text" : l.adjust ? "Adjustment" : "Layer")}
           @pointerdown=${(e: PointerEvent) => e.button !== 2 && this._start(e, i, "move")}
           @contextmenu=${(e: MouseEvent) => {
@@ -650,7 +672,7 @@ export class LayerCardOverlay extends LitElement {
               this._setMulti([]);
               this._select(i);
             }
-            this._emit("lc-context", { index: i, x: e.clientX, y: e.clientY });
+            this._emit("lc-context", { index: i, x: e.clientX, y: e.clientY, under: this._under(e.clientX, e.clientY) });
           }}
         >
           ${l.share
@@ -785,6 +807,10 @@ export class LayerCardOverlay extends LitElement {
     .box.locked {
       cursor: default;
       border-style: dotted;
+    }
+    /* Locked layers let clicks through to the layers under them (select them in the list). */
+    .box.locked:not(.selected) {
+      pointer-events: none;
     }
     .box.multi {
       border: calc(2px * var(--inv, 1)) dashed var(--lc-accent);

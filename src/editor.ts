@@ -102,7 +102,7 @@ export class LayerCardEditor extends LitElement {
   private _timer?: number;
   private _registered = false;
   /** Right-click menu at a screen position, for a layer (or -1 for the empty canvas). */
-  private _menu?: { index: number; x: number; y: number };
+  private _menu?: { index: number; x: number; y: number; under?: number[] };
   /** Pop-up: the card editor, adding a layer (or changing a layer's card), or a shared space's options. */
   private _modal?: { kind: "card" | "add" | "change" | "share" | "designs" | "design" | "export"; index: number };
   /** The design being opened (starter design or file), with the entities and pictures picked for it. */
@@ -355,7 +355,7 @@ export class LayerCardEditor extends LitElement {
   }
 
   private _onBusContext = (e: Event): void => {
-    const d = (e as CustomEvent<{ index: number; x: number; y: number }>).detail;
+    const d = (e as CustomEvent<{ index: number; x: number; y: number; under?: number[] }>).detail;
     if (d.index >= 0 && d.index !== this._selected && !this._multi.includes(d.index)) this._selected = d.index;
     this._menu = d;
   };
@@ -1341,7 +1341,7 @@ export class LayerCardEditor extends LitElement {
           ${this._note ? html`<span class="muted note">${this._note}</span>` : nothing}
         </div>
         ${this._renderArrange()}
-        <div class="muted small-hint">Shift or Ctrl click to select several. Right-click a layer for more. Drag a layer onto a folder to put it inside.</div>
+        <div class="muted small-hint">Shift or Ctrl click to select several. Alt+click on the canvas picks the layer underneath; right-click lists every layer under the pointer. Locked layers let clicks through. Drag a layer onto a folder to put it inside.</div>
       </div>
     `;
   }
@@ -2669,6 +2669,12 @@ export class LayerCardEditor extends LitElement {
     const pos = m.y > window.innerHeight / 2 ? `bottom:${Math.max(4, window.innerHeight - m.y)}px` : `top:${Math.max(4, m.y)}px`;
     return html`<div class="menu-back" @pointerdown=${close} @contextmenu=${(e: Event) => { e.preventDefault(); close(); }}></div>
       <div class="ctx-menu" style="left:${x}px;${pos}">
+        ${(m.under?.length ?? 0) > 1
+          ? html`<div class="ctx-title">Layers here</div>
+              ${m.under!.map((k) => html`<button class=${k === this._selected ? "on" : ""} @click=${() => { close(); this._setMulti([]); this._select(k); }}>
+                ${k === this._selected ? "● " : ""}${this._layers[k]?.name ?? this._layers[k]?.card?.type ?? "Layer"}</button>`)}
+              <hr />`
+          : nothing}
         ${!l
           ? html`${item("Paste layers", () => this._pasteLayers())}
               ${item("Add a card…", () => this._openModal({ kind: "add", index: -1 }))}

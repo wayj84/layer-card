@@ -2,6 +2,14 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.26
+
+- Layers under other layers are easy to grab:
+  - The selected layer can always be dragged, even where other layers cover it, so pick it in the list and move it on the canvas.
+  - **Alt+click** on the canvas picks the next layer down under the pointer (keep clicking to go round).
+  - **Right-click** lists every layer under the pointer, so you can pick one.
+  - Locked layers let clicks pass through to the layers under them.
+
 ## 0.20.25
 
 - Buttons get a graphical icon picker: a searchable grid of every Material Design icon (search "lamp", "fan", "door"…) and a tab of emoji, instead of typing a name.
