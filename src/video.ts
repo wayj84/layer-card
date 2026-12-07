@@ -50,6 +50,9 @@ let chromaId = 0;
  */
 const positions = new Map<string, { t: number; at: number; dur: number; loop: boolean }>();
 
+/** Where each YouTube video was (by video id), reported by the player itself. */
+const ytPositions = new Map<string, { t: number; at: number }>();
+
 export class LayerCardVideo extends LitElement {
   static properties = {
     config: { attribute: false },
@@ -88,6 +91,7 @@ export class LayerCardVideo extends LitElement {
       this._sync();
     });
     this._io.observe(this);
+    window.addEventListener("message", this._onMessage);
     this._ro = new ResizeObserver(([e]) => {
       const w = Math.round(e.contentRect.width);
       const h = Math.round(e.contentRect.height);
@@ -107,6 +111,7 @@ export class LayerCardVideo extends LitElement {
     this._remember();
     this._io?.disconnect();
     this._ro?.disconnect();
+    window.removeEventListener("message", this._onMessage);
     window.clearInterval(this._fitTimer);
   }
 
@@ -198,7 +203,7 @@ export class LayerCardVideo extends LitElement {
   protected updated(): void {
     this._fitCamera();
     const v = this._video;
-    if (!v) return;
+    if (!v) return this._sync();
     const c = this.config;
     v.playbackRate = Number(c.speed) > 0 ? Number(c.speed) : 1;
     v.muted = c.sound !== true;
@@ -206,7 +211,45 @@ export class LayerCardVideo extends LitElement {
   }
 
   /** Plays or pauses to match the conditions, the screen and the tap toggle. */
+  private _yt?: { base: string; id: string; src: string };
+
+  private get _frame(): HTMLIFrameElement | null {
+    return this.renderRoot?.querySelector("iframe") ?? null;
+  }
+
+  /** Asks the YouTube player to report its time, so a rebuilt player can carry on from there. */
+  private _ytListen = (): void => {
+    this._frame?.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: this._chroma }), "*");
+    this._ytCommand(this.playing && this._visible ? "playVideo" : "pauseVideo");
+  };
+
+  private _ytCommand(func: string): void {
+    this._frame?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args: [] }), "*");
+  }
+
+  private _onMessage = (e: MessageEvent): void => {
+    const f = this._frame;
+    if (!f || !this._yt || e.source !== f.contentWindow) return;
+    let d: { event?: string; info?: { currentTime?: number } } | undefined;
+    try {
+      d = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
+    } catch {
+      return;
+    }
+    const t = d?.info?.currentTime;
+    if (typeof t === "number") ytPositions.set(this._yt.id, { t, at: performance.now() });
+  };
+
+  private _ytPlaying?: boolean;
+
   private _sync(): void {
+    if (this._yt && this._frame) {
+      const want = this.playing && this._visible;
+      if (want !== this._ytPlaying) {
+        this._ytPlaying = want;
+        this._ytCommand(want ? "playVideo" : "pauseVideo");
+      }
+    }
     const v = this._video;
     if (!v) return;
     const want = this.playing && this._visible && !this._paused;
@@ -277,18 +320,29 @@ export class LayerCardVideo extends LitElement {
     if (kind === "youtube") {
       const id = youtubeId(this.url || c.url || "");
       if (!id) return html`<div class="msg">Paste a YouTube link</div>`;
-      const q = new URLSearchParams({
-        autoplay: this.playing ? "1" : "0",
-        mute: c.sound ? "0" : "1",
-        controls: c.controls ? "1" : "0",
-        playsinline: "1",
-        rel: "0",
-        modestbranding: "1",
-        ...(c.loop !== false ? { loop: "1", playlist: id } : {}),
-        ...(Number(c.start) > 0 ? { start: String(Math.floor(Number(c.start))) } : {}),
-        ...(Number(c.end) > 0 ? { end: String(Math.floor(Number(c.end))) } : {}),
-      });
-      return html`<iframe class="frame" src="https://www.youtube-nocookie.com/embed/${id}?${q}" allow="autoplay; encrypted-media; picture-in-picture"
+      // The address only changes with the video or its settings, so redraws never reload the player.
+      // Play and pause go through YouTube's player messages instead of the address.
+      const base = `${id}|${c.sound}|${c.controls}|${c.loop}|${c.start}|${c.end}`;
+      if (this._yt?.base !== base) {
+        const p = ytPositions.get(id);
+        const resumeAt = p && performance.now() - p.at < 30000 ? Math.floor(p.t + (performance.now() - p.at) / 1000) : 0;
+        const from = Math.max(resumeAt, Math.floor(Number(c.start) || 0));
+        const q = new URLSearchParams({
+          autoplay: "1",
+          mute: c.sound ? "0" : "1",
+          controls: c.controls ? "1" : "0",
+          playsinline: "1",
+          rel: "0",
+          modestbranding: "1",
+          enablejsapi: "1",
+          origin: location.origin,
+          ...(c.loop !== false ? { loop: "1", playlist: id } : {}),
+          ...(from > 0 ? { start: String(from) } : {}),
+          ...(Number(c.end) > 0 ? { end: String(Math.floor(Number(c.end))) } : {}),
+        });
+        this._yt = { base, id, src: `https://www.youtube-nocookie.com/embed/${id}?${q}` };
+      }
+      return html`<iframe class="frame" src=${this._yt.src} allow="autoplay; encrypted-media; picture-in-picture" @load=${this._ytListen}
         allowfullscreen referrerpolicy="strict-origin-when-cross-origin" style="${this._frameStyle()}pointer-events:${c.controls ? "auto" : "none"}"></iframe>`;
     }
     if (kind === "webrtc") {

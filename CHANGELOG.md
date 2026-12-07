@@ -2,6 +2,10 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.28
+
+- YouTube videos no longer restart when you edit: the player isn't reloaded by redraws, play and pause go to the player directly, and if it does have to reload (a changed setting) it carries on from the same spot.
+
 ## 0.20.27
 
 - Videos (layers, layer backgrounds and the card background) carry on from where they were when the card is redrawn, so changes in the editor no longer restart them.
