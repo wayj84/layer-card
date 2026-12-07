@@ -1712,7 +1712,7 @@ export class LayerCardEditor extends LitElement {
           </select></label>
           ${a?.action === "navigate" ? html`<label>View path <input type="text" placeholder="/lovelace/lights" .value=${a.navigation_path ?? ""} @change=${(e: Event) => setAction({ navigation_path: (e.target as HTMLInputElement).value.trim() })} /></label>` : nothing}
           ${a?.action === "url" ? html`<label>Web address <input type="text" placeholder="https://…" .value=${a.url_path ?? ""} @change=${(e: Event) => setAction({ url_path: (e.target as HTMLInputElement).value.trim() })} /></label>` : nothing}
-          ${a?.action === "perform-action" || a?.action === "call-service" ? this._actionPicker(a, setAction) : nothing}`
+          ${a?.action === "perform-action" || a?.action === "call-service" ? this._actionPicker(a, setAction, c.entity) : nothing}`
         : nothing}
       ${ty === "select" && ch
         ? html`<div class="muted">Options: ${ch.options.length ? ch.options.join(", ") : "none (this kind of entity has nothing to pick)"}</div>
@@ -2604,7 +2604,7 @@ export class LayerCardEditor extends LitElement {
   }
 
   /** Picks an action from a list (with search), its target entity, and shows the data it takes. */
-  private _actionPicker(a: ActionConfig, set: (patch: Partial<ActionConfig>) => void): TemplateResult {
+  private _actionPicker(a: ActionConfig, set: (patch: Partial<ActionConfig>) => void, entity?: string): TemplateResult {
     const id = String(a.perform_action ?? a.service ?? "");
     const opts = this._actionOptions();
     const sv = (this._hass?.services ?? {}) as Record<string, Record<string, { fields?: Record<string, { name?: string; required?: boolean; example?: unknown }> }>>;
@@ -2614,7 +2614,23 @@ export class LayerCardEditor extends LitElement {
     const tgt = Array.isArray(target) ? target.join(", ") : target ?? "";
     const info = d && n ? (sv[d]?.[n] as object | undefined) : undefined;
     const needsTarget = !!d && (info ? "target" in info : d !== "script" && d !== "scene");
-    return html`<label>Action
+    const ed = entity?.includes(".") ? entity.split(".")[0] : "";
+    const own = ed ? Object.entries(sv[ed] ?? {}).sort(([x], [y]) => x.localeCompare(y)) : [];
+    const ename = entity ? String(this._hass?.states?.[entity]?.attributes?.friendly_name ?? entity) : "";
+    const onEntity = tgt === entity || (!tgt && id.startsWith(`${ed}.`));
+    return html`${own.length
+        ? html`<label>Actions for ${ename}
+            <select @change=${(e: Event) => {
+              const v = (e.target as HTMLSelectElement).value;
+              if (v) set({ action: "perform-action", perform_action: v, service: undefined, target: v === entity ? undefined : { entity_id: entity } });
+            }}>
+              <option value="" ?selected=${!onEntity || !id.startsWith(`${ed}.`)}>Pick one…</option>
+              ${own.map(([k, f]) => html`<option value=${`${ed}.${k}`} ?selected=${onEntity && id === `${ed}.${k}`}>${(f as { name?: string })?.name || k.replace(/_/g, " ")}</option>`)}
+            </select>
+          </label>
+          <div class="muted">Or pick any action below.</div>`
+        : nothing}
+      <label>Action
         <select @change=${(e: Event) => {
           const v = (e.target as HTMLSelectElement).value;
           set({ action: "perform-action", perform_action: v || undefined, service: undefined, ...(v.startsWith("script.") || v.startsWith("scene.") ? { target: undefined } : {}) });
@@ -2679,7 +2695,7 @@ export class LayerCardEditor extends LitElement {
             ? html`<label>Web address <input type="text" placeholder="https://…" .value=${a.url_path ?? ""}
                 @change=${(e: Event) => set({ url_path: (e.target as HTMLInputElement).value.trim() })} /></label>`
             : nothing}
-          ${a?.action === "perform-action" || a?.action === "call-service" ? this._actionPicker(a, set) : nothing}
+          ${a?.action === "perform-action" || a?.action === "call-service" ? this._actionPicker(a, set, ent || undefined) : nothing}
         </div>`;
       })}
     </details>`;

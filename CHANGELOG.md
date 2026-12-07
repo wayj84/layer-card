@@ -2,6 +2,10 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.35
+
+- With an entity chosen, "Run an action or script" lists that entity's own actions first (a light: turn on, turn off, toggle…). Picking one runs it on that entity.
+
 ## 0.20.34
 
 - "Run an action or script" (button controls and layer tap actions) now has a list of every action Home Assistant offers, your scripts first, plus a box to type one. Pick which entities it runs on, and see the data each action takes.
