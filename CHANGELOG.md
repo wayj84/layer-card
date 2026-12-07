@@ -2,6 +2,11 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.31
+
+- On the dashboard nothing shows past the card's frame any more: layers, swaying folders, glows and shadows are cut off at the edge, including in "Fit the screen" mode where the frame sits inside a bigger card. The editing workspace still shows the pasteboard.
+- New card option "Show layers past the edge on the dashboard" (`show_outside: true`) for the old behaviour.
+
 ## 0.20.30
 
 - Folders can be animated: everything inside moves as one piece (a swaying cockpit carries its controls with it). The Motion section now shows in folder settings, and the folder turns, pulses or swings around the middle of what it holds.

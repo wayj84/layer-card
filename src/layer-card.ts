@@ -43,7 +43,7 @@ function textStyle(t: NonNullable<LayerConfig["text"]>): string {
   ].filter(Boolean).join(";");
 }
 
-export const CARD_VERSION = "0.20.30";
+export const CARD_VERSION = "0.20.31";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -1255,7 +1255,7 @@ export class LayerCard extends LitElement {
     if (ex && scaled) heightStyle += `; width:${this._layoutW * this._scale}px; position:absolute; left:${this._offsetX}px; top:${this._offsetY}px`;
     const d = design && design.width > 0 && design.height > 0 ? design : undefined;
     return html`
-      <ha-card style=${cardStyle + heightStyle} class="${this._editing ? "editing" : ""} ${this._inEditor ? "in-editor" : ""} ${ex ? "workspace" : ""}">
+      <ha-card style=${cardStyle + heightStyle} class="${this._editing ? "editing" : ""} ${this._inEditor ? "in-editor" : ""} ${ex ? "workspace" : ""} ${c.show_outside ? "spill" : ""}">
         <div class="scaler ${scaled ? "scaled" : ""}" style=${scalerStyle}>
         <div class="canvas" style=${canvasStyle}>
           ${this._views.some((v) => v.ghosts.length || v.effects.some((e) => e.enabled !== false && isSvgEffect(e)))
@@ -1351,8 +1351,8 @@ export class LayerCard extends LitElement {
     :host([expanded]) ha-card {
       box-shadow: 0 6px 30px rgba(0, 0, 0, 0.35);
     }
-    /* In Home Assistant's small preview the canvas clips like the dashboard; the workspace shows the pasteboard. */
-    ha-card.in-editor:not(.workspace) .canvas {
+    /* The dashboard and HA's preview cut layers off at the frame (unless show_outside); the workspace shows the pasteboard. */
+    ha-card:not(.workspace):not(.spill) .canvas {
       overflow: hidden;
     }
     .frame {

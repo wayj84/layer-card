@@ -344,6 +344,8 @@ export interface LayerConfig extends LayerSettings {
 
 export interface LayerCardConfig {
   type: string;
+  /** Let layers show past the canvas edge on the dashboard (by default anything outside the frame is cut off). */
+  show_outside?: boolean;
   aspect_ratio?: string | number;
   height?: Length;
   /**

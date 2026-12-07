@@ -145,6 +145,7 @@ layers:
 | `height` | | Fixed canvas height in px, such as `320px`. Overrides `aspect_ratio`. |
 | `design` | | Design the card at a fixed screen size and scale it as one piece, so nothing slides around. `preset` is one of `iphone`, `iphone_max`, `ipad_97`, `ipad_102`, `ipad_11`, `ipad_pro_13`, `hd_16_9`, `4_3`; `orientation` is `portrait` or `landscape`; `width` and `height` are the design size in px (set these alone for a custom size). |
 | `fit` | `width` | With `design`: `width` scales to the card's width, `screen` also keeps the whole card on screen. |
+| `show_outside` | `false` | `true` lets layers show past the frame on the dashboard; by default they are cut off at the edge. |
 | `background` | `default` | The layer card's own background: `default`, `transparent` or a CSS colour. |
 | `background_gradient` | | A gradient behind the whole card (see the layer option). |
 | `background_image` | | A picture behind the whole card: `{ url, fit, position, refresh }` (see the layer option). |

@@ -1090,6 +1090,10 @@ export class LayerCardEditor extends LitElement {
               </select>
             </label>
             <div class="muted design-size">Designed at ${d.width} × ${d.height} px, scaled as one piece.</div>`}
+      <label class="check"><input type="checkbox" .checked=${!!c.show_outside}
+        @change=${(e: Event) => this._patchCard({ show_outside: (e.target as HTMLInputElement).checked || undefined })} />
+        Show layers past the edge on the dashboard</label>
+      <div class="muted">Off: anything outside the frame (a swaying folder, a glow, a layer hanging over the edge) is cut off at the edge.</div>
     `;
   }
 
