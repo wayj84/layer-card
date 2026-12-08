@@ -23,8 +23,25 @@ export function inLayout(l: LayerConfig, layout: string | undefined): LayerConfi
 
 /** The design size for a layout (its own, or the card's). */
 export function designFor(c: LayerCardConfig, layout: string | undefined): LayerCardConfig["design"] {
-  const d = layout ? c.layouts?.find((x) => x.id === layout)?.design : undefined;
-  return d && d.width > 0 && d.height > 0 ? d : c.design;
+  const own = layout ? c.layouts?.find((x) => x.id === layout)?.design : undefined;
+  const d = own && own.width > 0 && own.height > 0 ? own : c.design;
+  // Scrolling pages: the canvas is that many screens tall; `height` stays one screen.
+  const n = Math.max(1, Math.round(Number(d?.pages) || 1));
+  return d && n > 1 ? { ...d, height: d.height * n, pages: n } : d;
+}
+
+/** One screen of a design: its height before extra pages. */
+export function pageHeight(d: LayerCardConfig["design"]): number {
+  if (!d) return 0;
+  const n = Math.max(1, Math.round(Number(d.pages) || 1));
+  return d.height / n;
+}
+
+/** Moves a % position or size so it stays in place when the canvas goes from `from` to `to` pages tall. */
+export function rescaleY(v: unknown, from: number, to: number): unknown {
+  if (typeof v === "number") return Math.round(((v * from) / to) * 100) / 100;
+  if (typeof v === "string" && /^-?[\d.]+%$/.test(v.trim())) return `${Math.round(((parseFloat(v) * from) / to) * 100) / 100}%`;
+  return v;
 }
 
 /** Ids of folders and shared spaces, to their index. */

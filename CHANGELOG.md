@@ -2,6 +2,12 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.40
+
+- Scrolling pages: "＋ Add page" under the canvas makes the layout one screen taller ("－ Remove page" takes the last one off). Each device layout has its own page count, so a phone can scroll while the iPad stays one screen. Dashed lines mark each page. Layers stay where they are when pages are added.
+- 📌 Pin to screen: a pinned layer stays put on screen while the rest of the page scrolls (inside the card), like a music bar or a header.
+- ▶ Preview in the editor's top bar: try the layout in a device-sized window. Scroll, tap and use controls like on the device, with pinned layers working. Esc closes it.
+
 ## 0.20.39
 
 - Video layers: a go2rtc stream name (like `driveway`) or rtsp link plays through the WebRTC Camera card (HACS, AlexxIT) straight into the page, not a frame. Pick how it connects: WebRTC, MSE, HLS or MJPEG (`mode`). Fit works, and the browser's own video controls stay hidden.

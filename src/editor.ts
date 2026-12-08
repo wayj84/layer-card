@@ -5,7 +5,7 @@ import { PRESETS, presetSize } from "./presets";
 import { openExpanded } from "./expand";
 import { SHAPES, type GradientConfig, type ShapeConfig } from "./shape";
 import { ADJUST_DEFAULTS, ANIMATIONS, ANIM_EASINGS } from "./style";
-import { containers, descendants, inLayout, layerTree, newId, routeLayout } from "./layout";
+import { containers, descendants, designFor, inLayout, layerTree, newId, rescaleY, routeLayout } from "./layout";
 import { renderTemplate } from "./template";
 import { valueOptions } from "./rte";
 import { cameraOf } from "./camera";
@@ -236,6 +236,42 @@ export class LayerCardEditor extends LitElement {
   };
 
   private _onBusUndo = (): void => this.undo();
+  /** ＋ / － page under the canvas: the layout's canvas grows or shrinks by one screen, layers stay where they are. */
+  private _onBusPages = (e: Event): void => {
+    if (!this.workspace) return;
+    const c = this._config;
+    if (!c?.design) return;
+    const lay = bus().layout || undefined;
+    const from = designFor(c, lay)?.pages ?? 1;
+    const to = Math.max(1, from + Number((e as CustomEvent<number>).detail || 0));
+    if (to === from) return;
+    const withPages = (d: NonNullable<LayerCardConfig["design"]>): NonNullable<LayerCardConfig["design"]> => {
+      const { pages: _old, ...rest } = d;
+      return to > 1 ? { ...rest, pages: to } : rest;
+    };
+    const others = (c.layouts ?? []).filter((x) => x.id !== lay).map((x) => x.id);
+    const layers = this._layers.map((l) => {
+      if (l.folder || l.share) return l;
+      if (lay) {
+        const g = inLayout(l, lay);
+        return { ...l, ...routeLayout(l, { y: rescaleY(g.y, from, to), height: rescaleY(g.height, from, to) } as Partial<LayerConfig>, lay) } as LayerConfig;
+      }
+      // The default canvas: other layouts that use these positions keep the old ones.
+      const keep: Record<string, LayerSettings> = { ...(l.layouts ?? {}) };
+      for (const id of others) {
+        const g = { ...(keep[id] ?? {}) } as Record<string, unknown>;
+        if (g.y === undefined && l.y !== undefined) g.y = l.y;
+        if (g.height === undefined && l.height !== undefined) g.height = l.height;
+        if (Object.keys(g).length) keep[id] = g as LayerSettings;
+      }
+      return clean({ ...l, y: rescaleY(l.y, from, to), height: rescaleY(l.height, from, to), layouts: Object.keys(keep).length ? keep : undefined } as LayerConfig);
+    });
+    if (lay) {
+      const list = (c.layouts ?? []).map((x) => (x.id === lay ? { ...x, design: withPages(x.design && x.design.width > 0 ? x.design : c.design!) } : x));
+      this._patchCard({ layouts: list });
+    } else this._patchCard({ design: withPages(c.design) });
+    this._setLayers(layers as LayerConfig[]);
+  };
   private _onBusRedo = (): void => this.redo();
 
   private _restore(json: string): void {
@@ -320,6 +356,7 @@ export class LayerCardEditor extends LitElement {
     b.addEventListener("measured", this._onBusMeasured);
     b.addEventListener("state", this._onBusState);
     b.addEventListener("undo", this._onBusUndo);
+    b.addEventListener("pages", this._onBusPages);
     b.addEventListener("redo", this._onBusRedo);
     b.addEventListener("context", this._onBusContext);
     b.addEventListener("share", this._onBusShare);
@@ -338,6 +375,7 @@ export class LayerCardEditor extends LitElement {
     b.removeEventListener("state", this._onBusState);
     b.removeEventListener("undo", this._onBusUndo);
     b.removeEventListener("redo", this._onBusRedo);
+    b.removeEventListener("pages", this._onBusPages);
     b.removeEventListener("patch", this._onBusPatch);
     b.removeEventListener("select", this._onBusSelect);
     b.removeEventListener("multi", this._onBusMulti);
@@ -2479,6 +2517,11 @@ export class LayerCardEditor extends LitElement {
         <label class="check"><input type="checkbox" .checked=${l.interactive !== false}
           @change=${(e: Event) => this._patchLayer(i, { interactive: (e.target as HTMLInputElement).checked ? undefined : false })} />
           Taps reach this layer (untick to let taps pass through)</label>
+        ${!l.folder
+          ? html`<label class="check" title="On a scrolling page (＋ Add page under the canvas), this layer stays put on screen while the rest scrolls"><input type="checkbox" .checked=${!!l.pinned}
+              @change=${(e: Event) => this._patchLayer(i, { pinned: (e.target as HTMLInputElement).checked || undefined })} />
+              📌 Pin to screen (stays put while the page scrolls)</label>`
+          : nothing}
         ${l.card
           ? html`<label>When the card is bigger than the layer
               <select @change=${(e: Event) => {

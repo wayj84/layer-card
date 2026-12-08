@@ -1,5 +1,6 @@
 import { bus, emit } from "./bus";
-import type { Hass } from "./types";
+import type { Hass, LayerCardConfig } from "./types";
+import { designFor, pageHeight } from "./layout";
 
 /**
  * The workspace: a full-window, Photoshop-style editor. A tools bar on the left (Move, Hand, Zoom),
@@ -38,6 +39,14 @@ const STYLE = `
   background: #323232; border-bottom: 1px solid #1a1a1a; }
 .lc-ws .opts .title { font-weight: 500; margin-right: 12px; color: #fff; }
 .lc-ws .opts .spacer { flex: 1; }
+.lc-ws .pv { position: absolute; inset: 0; z-index: 50; background: rgba(20,20,20,.92); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 14px; }
+.lc-ws .pv-bar { display: flex; align-items: center; gap: 14px; color: #ddd; }
+.lc-ws .pv-phone { position: relative; border: 10px solid #0b0b0b; border-radius: 34px; overflow: hidden; background: #000;
+  box-shadow: 0 0 0 2px #444, 0 20px 60px rgba(0,0,0,.6); box-sizing: content-box; }
+.lc-ws .pv-scroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+.lc-ws .pv-scroll::-webkit-scrollbar { display: none; }
+.lc-ws .pv-scroll > layer-card { display: block; width: 100%; }
 .lc-ws button { font: inherit; color: #ddd; background: #3c3c3c; border: 1px solid #222; border-radius: 4px;
   padding: 4px 10px; cursor: pointer; }
 .lc-ws button:hover { background: #4a4a4a; }
@@ -119,6 +128,7 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
       <button data-a="fit" title="Fit on screen (Ctrl 0)">Fit</button>
       <button data-a="100" title="Actual pixels (Ctrl 1)">100%</button>
       <span class="spacer"></span>
+      <button data-a="preview" title="Try it like on the device: scroll, tap, pinned layers">▶ Preview</button>
       <button data-a="keys" title="Keyboard shortcuts (?)">?</button>
       <button data-a="done" class="primary">Done</button>
     </div>
@@ -322,10 +332,43 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
     else if (a === "redo") b.dispatchEvent(new CustomEvent("redo"));
     else if (a === "done") dialog?.close();
     else if (a === "keys") keys.classList.toggle("on");
+    else if (a === "preview") openPreview();
     else if (a === "mode-done") setMode("move");
     else if (a === "mode-reset") b.dispatchEvent(new CustomEvent("mode-reset", { detail: b.mode }));
   };
   dialog.querySelectorAll<HTMLElement>(".opts button, .mode-bar button").forEach((el) => el.addEventListener("click", () => act(el.dataset.a!)));
+
+  // ---------- preview ----------
+  let preview: HTMLElement | undefined;
+  const closePreview = () => {
+    preview?.remove();
+    preview = undefined;
+  };
+  const openPreview = () => {
+    closePreview();
+    const cfg = JSON.parse(b.configJson ?? "{}") as LayerCardConfig;
+    const lay = b.layout || "";
+    const d = designFor(cfg, lay || undefined);
+    // One screen of the layout, as big as fits.
+    const pw = d?.width || 390;
+    const ph = d ? pageHeight(d) : 700;
+    const box = view.getBoundingClientRect();
+    const k = Math.min((box.width - 80) / pw, (box.height - 110) / ph, 1.2);
+    preview = document.createElement("div");
+    preview.className = "pv";
+    preview.innerHTML = `<div class="pv-bar"><span>Preview${lay ? `: ${(cfg.layouts ?? []).find((x) => x.id === lay)?.name ?? lay}` : ""} · scroll and tap like on the device</span><button class="primary">Done (Esc)</button></div>
+      <div class="pv-phone" style="width:${Math.round(pw * k)}px;height:${Math.round(ph * k)}px"><div class="pv-scroll"></div></div>`;
+    const pc = document.createElement("layer-card") as WorkCard & { forceLayout?: string };
+    pc.forceLayout = lay;
+    pc.setConfig({ ...cfg, fit: "width" });
+    const h = (card as unknown as { _hass?: Hass } | undefined)?._hass;
+    if (h) pc.hass = h;
+    preview.querySelector(".pv-scroll")!.appendChild(pc);
+    preview.querySelector("button")!.addEventListener("click", closePreview);
+    preview.addEventListener("pointerdown", (e) => e.stopPropagation());
+    preview.addEventListener("wheel", (e) => e.stopPropagation());
+    view.appendChild(preview);
+  };
 
   // ---------- keyboard ----------
   const typing = (e: KeyboardEvent) => {
@@ -334,6 +377,14 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
   };
   const down = (e: KeyboardEvent) => {
     alt = e.altKey;
+    if (preview) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        closePreview();
+      }
+      return;
+    }
     if (typing(e)) return;
     const k = e.key.toLowerCase();
     if (e.key === "?") {
@@ -395,6 +446,10 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
 
   dialog.addEventListener("cancel", (e) => {
     // Esc closes only when nothing else (such as a menu) wants it.
+    if (preview) {
+      e.preventDefault();
+      return;
+    }
     if (pan || b.mode !== "move" || keys.classList.contains("on") || (b as unknown as { modal?: boolean }).modal) e.preventDefault();
   });
   dialog.addEventListener("close", () => {

@@ -19,7 +19,7 @@ import "./control";
 import { renderTemplate } from "./template";
 import { checkConditions, TEMPLATE_EVENT } from "./conditions";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
-import { containers, descendants, designFor, inLayout, layerTree, routeLayout, warpMatrix } from "./layout";
+import { containers, descendants, designFor, inLayout, layerTree, pageHeight, routeLayout, warpMatrix } from "./layout";
 import { templateEntities } from "./template";
 import { cameraOf } from "./camera";
 import { luminance, parseColor, pictureLuminance } from "./color";
@@ -43,7 +43,7 @@ function textStyle(t: NonNullable<LayerConfig["text"]>): string {
   ].filter(Boolean).join(";");
 }
 
-export const CARD_VERSION = "0.20.39";
+export const CARD_VERSION = "0.20.40";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -142,6 +142,8 @@ export class LayerCard extends LitElement {
   preview = false;
   /** True for the copy shown in the big editing view. */
   expanded = false;
+  /** The editor's Preview: shows this device layout whatever the screen. */
+  forceLayout?: string;
   private _config?: LayerCardConfig;
   private _hass?: Hass;
   private _views: LayerView[] = [];
@@ -344,6 +346,7 @@ export class LayerCard extends LitElement {
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    this._unlistenScroll();
     window.clearInterval(this._picTimer);
     this._picTimer = undefined;
     this._io?.disconnect();
@@ -484,16 +487,17 @@ export class LayerCard extends LitElement {
       const hasDesign = !!(design && design.width > 0 && design.height > 0);
       layoutW = hasDesign ? design!.width : this._wantedWidth() || this._expandBaseW || bus().canvas.width || hostW - pad * 2;
       if (!this._expandBaseW) this._expandBaseW = layoutW;
-      const h = hasDesign ? design!.height : this._canvasH;
+      // With scrolling pages, fit one screen; the wheel scrolls to the others.
+      const h = hasDesign ? pageHeight(design) : this._canvasH;
       let fit = Math.min((hostW - pad * 2) / layoutW, h > 0 ? (hostH - pad * 2) / h : Infinity);
       if (!isFinite(fit) || fit <= 0) fit = 1;
       this._fit = fit;
       scale = this._zoom > 0 ? this._zoom : fit;
       offsetX = (hostW - layoutW * scale) / 2 + this._panX;
-      offsetY = (hostH - h * scale) / 2 + this._panY;
+      offsetY = Math.max(pad / 2, (hostH - h * scale) / 2) + this._panY;
     } else if (design && design.width > 0 && design.height > 0) {
       layoutW = design.width;
-      scale = fitScale(design, hostW, this._availHeight(), c.fit ?? "width");
+      scale = fitScale({ width: design.width, height: pageHeight(design) }, hostW, this._availHeight(), c.fit ?? "width");
       offsetX = Math.max(0, (hostW - design.width * scale) / 2);
     } else if (this._inEditor) {
       const want = this._wantedWidth();
@@ -653,6 +657,73 @@ export class LayerCard extends LitElement {
       const out: Record<string, unknown> = { ...l, _bound: bound };
       for (const k of bound) out[k] = (s as Record<string, unknown>)[k];
       return out as OverlayLayer;
+    });
+  }
+
+  /** How far the page holding this card has scrolled, through every scrolling box around it. */
+  private _scrolled(): number {
+    let y = window.scrollY || 0;
+    let n: Node | null = this;
+    let hops = 0;
+    while (n && hops++ < 200) {
+      const p: Node | null = (n as Element).parentElement ?? ((n.getRootNode() as ShadowRoot).host || null);
+      if (p instanceof HTMLElement && p.scrollTop > 0) y += p.scrollTop;
+      n = p;
+    }
+    return y;
+  }
+
+  private _pinFrame = 0;
+  /** Scroll events don't cross shadow roots, so every box around the card that scrolls is listened to. */
+  private _scrollers = new Set<EventTarget>();
+
+  private _listenScroll(): void {
+    const want = new Set<EventTarget>([window]);
+    let n: Node | null = this;
+    let hops = 0;
+    while (n && hops++ < 200) {
+      const p: Node | null = (n as Element).parentElement ?? ((n.getRootNode() as ShadowRoot).host || null);
+      if (p instanceof HTMLElement) {
+        const o = getComputedStyle(p).overflowY;
+        if (o === "auto" || o === "scroll" || o === "overlay") want.add(p);
+      }
+      n = p;
+    }
+    for (const t of this._scrollers) if (!want.has(t)) t.removeEventListener("scroll", this._onScroll);
+    for (const t of want) if (!this._scrollers.has(t)) t.addEventListener("scroll", this._onScroll, { passive: true });
+    this._scrollers = want;
+  }
+
+  private _unlistenScroll(): void {
+    for (const t of this._scrollers) t.removeEventListener("scroll", this._onScroll);
+    this._scrollers.clear();
+  }
+  private _onScroll = (): void => {
+    if (this._pinFrame) return;
+    this._pinFrame = requestAnimationFrame(() => {
+      this._pinFrame = 0;
+      this._applyPins();
+    });
+  };
+
+  /** Pinned layers move down by what the page scrolled, so they stay put on screen (inside the card). */
+  private _applyPins(): void {
+    const ls = this._config?.layers ?? [];
+    if (!ls.some((l) => l.pinned)) return;
+    const off = this.expanded || this._editing || this._inEditor;
+    const s = this._scale || 1;
+    const S = off ? 0 : this._scrolled() / s;
+    const canvas = this.renderRoot?.querySelector(".canvas") as HTMLElement | null;
+    const H = canvas?.clientHeight ?? 0;
+    ls.forEach((l, i) => {
+      if (!l.pinned || l.folder) return;
+      const els = Array.from(this.renderRoot?.querySelectorAll(`.layer[data-layer="${i}"]`) ?? []) as HTMLElement[];
+      const main = els.find((e) => !e.classList.contains("ghost"));
+      if (!main) return;
+      const top = main.offsetTop - (parseFloat(main.style.marginTop) || 0);
+      const room = Math.max(0, H - (top + main.offsetHeight));
+      const o = Math.min(S, room);
+      for (const e of els) e.style.marginTop = o > 0 ? `${o}px` : "";
     });
   }
 
@@ -866,6 +937,10 @@ export class LayerCard extends LitElement {
   });
 
   protected updated(changed: PropertyValues): void {
+    const pins = !!this._config?.layers.some((l) => l.pinned);
+    if (pins) this._listenScroll();
+    else this._unlistenScroll();
+    if (pins) this._applyPins();
     // Cards draw their pictures later (album art changes with the song), so look again every couple of seconds.
     const wantScan = (this._config?.layers ?? []).some((l) => (l.effects ?? []).some((e) => e.type === "dominant_color"));
     if (wantScan && !this._picTimer) {
@@ -905,6 +980,7 @@ export class LayerCard extends LitElement {
   private _layoutId(): string | undefined {
     const ls = this._config?.layouts;
     if (!ls?.length) return undefined;
+    if (this.forceLayout !== undefined) return this.forceLayout || undefined;
     if (this.preview && bus().active > 0) return bus().layout || undefined;
     for (const l of ls) if (l.media && this._matcher(l.media)) return l.id;
     return undefined;
@@ -1360,7 +1436,15 @@ export class LayerCard extends LitElement {
             : nothing}
           ${tree.top.map((i) => this._renderLayer(i, tree))}
           ${this._inEditor && d
-            ? html`<div class="frame"><span class="frame-label">${d.width} × ${d.height} px</span></div>`
+            ? html`<div class="frame"><span class="frame-label">${d.width} × ${pageHeight(d)} px${(d.pages ?? 1) > 1 ? ` · ${d.pages} pages` : ""}</span>
+                ${Array.from({ length: (d.pages ?? 1) - 1 }, (_, k) => html`<div class="page-line" style="top:${(100 * (k + 1)) / (d.pages ?? 1)}%"><span>Page ${k + 2}</span></div>`)}
+                ${ex
+                  ? html`<div class="page-ctl" @pointerdown=${(e: Event) => e.stopPropagation()}>
+                      <button title="Make the page one screen taller, for a scrolling page" @click=${() => bus().dispatchEvent(new CustomEvent("pages", { detail: 1 }))}>＋ Add page</button>
+                      ${(d.pages ?? 1) > 1 ? html`<button title="Remove the last page" @click=${() => bus().dispatchEvent(new CustomEvent("pages", { detail: -1 }))}>－ Remove page</button>` : nothing}
+                    </div>`
+                  : nothing}
+              </div>`
             : nothing}
           ${this._editMode && this._size.w
             ? html`<div class="size-label">${this._size.w} × ${this._size.h} px</div>`
@@ -1456,6 +1540,49 @@ export class LayerCard extends LitElement {
       font: calc(11px * var(--inv, 1)) / 1.2 var(--ha-font-family-body, sans-serif);
       color: var(--primary-color, #03a9f4);
       white-space: nowrap;
+    }
+    .page-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      border-top: calc(2px * var(--inv, 1)) dashed rgba(3, 169, 244, 0.7);
+    }
+    .page-line span {
+      position: absolute;
+      right: 0;
+      top: 0;
+      padding: calc(2px * var(--inv, 1)) calc(6px * var(--inv, 1));
+      font: calc(11px * var(--inv, 1)) / 1.2 var(--ha-font-family-body, sans-serif);
+      color: #fff;
+      background: rgba(3, 169, 244, 0.8);
+      border-radius: 0 0 0 calc(4px * var(--inv, 1));
+    }
+    ha-card:not(.workspace) .page-line {
+      display: none;
+    }
+    .page-ctl {
+      position: absolute;
+      top: 100%;
+      left: 50%;
+      translate: -50% 0;
+      margin-top: calc(10px * var(--inv, 1));
+      display: flex;
+      gap: calc(8px * var(--inv, 1));
+      pointer-events: auto;
+    }
+    .page-ctl button {
+      font: 500 calc(13px * var(--inv, 1)) / 1 var(--ha-font-family-body, sans-serif);
+      padding: calc(7px * var(--inv, 1)) calc(14px * var(--inv, 1));
+      border-radius: calc(16px * var(--inv, 1));
+      border: none;
+      background: #3a3a3a;
+      color: #eee;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .page-ctl button:hover {
+      background: var(--primary-color, #03a9f4);
+      color: #fff;
     }
     ha-card:not(.workspace) .frame-label {
       display: none;

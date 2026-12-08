@@ -100,6 +100,8 @@ export interface LayerSettings {
   /** What happens when the card inside is bigger than the layer: visible (spills out), scroll or clip. */
   overflow?: "visible" | "scroll" | "clip";
   hidden?: boolean;
+  /** Pin to screen: on a scrolling page the layer stays where it is on screen while the rest scrolls. */
+  pinned?: boolean;
   css?: string;
 }
 
@@ -358,7 +360,7 @@ export interface LayerCardConfig {
    * Fixed design size. When set, the canvas is always laid out at width × height px and the whole
    * result is scaled as one piece, so layers keep their relationships on every screen.
    */
-  design?: { preset?: string; orientation?: "portrait" | "landscape"; width: number; height: number };
+  design?: { preset?: string; orientation?: "portrait" | "landscape"; width: number; height: number; pages?: number };
   /** With a design size: "width" fills the card's width, "screen" also fits the screen height. */
   fit?: "width" | "screen";
   /** Background of the layer card itself: "default", "transparent" or any CSS colour. */
