@@ -11,7 +11,7 @@ import { valueOptions } from "./rte";
 import { cameraOf } from "./camera";
 import { isBinding, type Binding, type BindableKey } from "./bind";
 import type { ActionConfig, AdjustConfig, Condition, Hass, LayerCardConfig, LayerConfig, LayerSettings, ControlConfig, Override, VideoConfig } from "./types";
-import { videoKind } from "./video";
+import { isStreamName, videoKind } from "./video";
 import { CONTROL_STYLES, controlChoices, controlTarget } from "./control";
 import "./iconpicker";
 import { assetFile, designConfig, designFileName, exportDesign, parseDesign, renameIds, suggestEntities, type DesignFile } from "./design";
@@ -1801,7 +1801,7 @@ export class LayerCardEditor extends LitElement {
     const cams = this._entityIds().filter((id) => id.startsWith("camera."));
     return html`
       <label>Video from <select @change=${(e: Event) => put({ source: (e.target as HTMLSelectElement).value as VideoConfig["source"], url: undefined, entity: undefined })}>
-        ${[["url", "A file or link (mp4, webm)"], ["youtube", "YouTube"], ["camera", "A camera in Home Assistant (RTSP too)"], ["webrtc", "A WebRTC / go2rtc stream page"]].map(
+        ${[["url", "A file or link (mp4, webm)"], ["youtube", "YouTube"], ["camera", "A camera in Home Assistant (RTSP too)"], ["webrtc", "A WebRTC / go2rtc stream"]].map(
           ([k, t]) => html`<option value=${k} ?selected=${kind === k}>${t}</option>`,
         )}
       </select></label>
@@ -1812,8 +1812,8 @@ export class LayerCardEditor extends LitElement {
             </select></label>
             <div class="muted">Uses Home Assistant's own live stream for the camera. RTSP cameras work this way: add them to Home Assistant (or go2rtc) first, since browsers can't play rtsp:// links.</div>`
         : html`<div class="pic-field">
-            <label>${kind === "youtube" ? "YouTube link" : kind === "webrtc" ? "Stream page address" : "Video address"}
-              <input type="text" .value=${v.url ?? ""} placeholder=${kind === "youtube" ? "https://youtu.be/…" : kind === "webrtc" ? "http://go2rtc:1984/stream.html?src=front&mode=webrtc" : "/local/clip.mp4, https://… or {{ sensor.x.url }}"}
+            <label>${kind === "youtube" ? "YouTube link" : kind === "webrtc" ? "Stream name or page address" : "Video address"}
+              <input type="text" .value=${v.url ?? ""} placeholder=${kind === "youtube" ? "https://youtu.be/…" : kind === "webrtc" ? "driveway, or http://go2rtc:1984/stream.html?src=front" : "/local/clip.mp4, https://… or {{ sensor.x.url }}"}
                 @change=${(e: Event) => put({ url: (e.target as HTMLInputElement).value.trim() })} /></label>
             ${kind === "url"
               ? html`<label class="upload-btn" title="Upload a video into Home Assistant's media (Media → My media)">
@@ -1822,15 +1822,28 @@ export class LayerCardEditor extends LitElement {
           </div>
           ${this._uploadError?.key === key ? html`<div class="upload-error">${this._uploadError.text}</div>` : nothing}
           ${kind === "url" ? html`<div class="muted">Transparent webm videos keep their see-through parts. {{ }} values work, like a picture's address.</div>` : nothing}
+          ${kind === "webrtc"
+            ? html`<div class="muted">A go2rtc stream name (like driveway) plays through the WebRTC Camera card (HACS), straight into the page: the fastest way. A page address plays in a frame.</div>
+                ${isStreamName(v.url ?? "")
+                  ? html`<label>Connect with <select @change=${(e: Event) => put({ mode: (e.target as HTMLSelectElement).value || undefined })}>
+                      ${[["", "Best available (WebRTC, then MSE…)"], ["webrtc", "WebRTC (lowest delay)"], ["mse", "MSE (steady, light)"], ["hls", "HLS (works everywhere, slower)"], ["mjpeg", "MJPEG (pictures)"]].map(
+                        ([k, t]) => html`<option value=${k} ?selected=${(v.mode ?? "") === k}>${t}</option>`)}
+                    </select></label>`
+                  : nothing}`
+            : nothing}
           ${kind === "youtube" ? html`<div class="muted">Plays muted unless Sound is on (browsers only autoplay muted video). YouTube plays in a frame, so effects that need the video's own pixels (green screen) don't apply.</div>` : nothing}`}
       <div class="grid2">
         ${kind === "url" || kind === "youtube"
           ? html`<label class="check"><input type="checkbox" .checked=${v.loop !== false} @change=${(e: Event) => put({ loop: (e.target as HTMLInputElement).checked ? undefined : false })} /> Loop</label>`
           : nothing}
-        ${kind !== "webrtc"
+        ${kind !== "webrtc" || isStreamName(v.url ?? "")
           ? html`<label class="check"><input type="checkbox" .checked=${!!v.sound} @change=${(e: Event) => put({ sound: (e.target as HTMLInputElement).checked || undefined })} /> Sound</label>`
           : nothing}
         <label class="check"><input type="checkbox" .checked=${!!v.controls} @change=${(e: Event) => put({ controls: (e.target as HTMLInputElement).checked || undefined })} /> Show controls</label>
+        ${kind === "camera" || kind === "webrtc"
+          ? html`<label class="check" title="Off: the stream stops 5 seconds after the layer hides and starts again when it shows"><input type="checkbox" .checked=${!!v.keep_streaming}
+              @change=${(e: Event) => put({ keep_streaming: (e.target as HTMLInputElement).checked || undefined })} /> Keep streaming while hidden</label>`
+          : nothing}
         ${kind === "url"
           ? html`<label class="check"><input type="checkbox" .checked=${v.tap === "toggle"} @change=${(e: Event) => put({ tap: (e.target as HTMLInputElement).checked ? "toggle" : undefined })} /> Tap to play or pause</label>`
           : nothing}

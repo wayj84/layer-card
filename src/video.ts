@@ -21,6 +21,12 @@ export function streamPage(u: string): string | undefined {
   return url.href;
 }
 
+/** A go2rtc stream name (front, driveway_sub) or rtsp link, played with the WebRTC Camera card, not a page address. */
+export function isStreamName(u: string): boolean {
+  const s = u.trim();
+  return /^[\w-]+$/.test(s) || /^rtsps?:\/\//i.test(s);
+}
+
 export function youtubeId(link: string): string | undefined {
   const s = link.trim();
   if (/^[\w-]{11}$/.test(s)) return s;
@@ -84,12 +90,52 @@ export class LayerCardVideo extends LitElement {
   private _box = { w: 0, h: 0 };
   private _fitTimer?: number;
 
+  /**
+   * Whether cameras and streams run. They stop a few seconds after the layer is hidden (a visibility condition,
+   * off screen or the browser tab in the background) and start again when it shows, unless keep_streaming is set.
+   */
+  private _live = false;
+  private _liveTimer?: number;
+  private _startTimer?: number;
+
+  private _setLive(): void {
+    const want = !!this.config?.keep_streaming || (this._visible && document.visibilityState !== "hidden");
+    if (want) {
+      window.clearTimeout(this._liveTimer);
+      this._liveTimer = undefined;
+      // Start once the layer has shown for a moment, so layers hidden right after the first draw never connect.
+      if (!this._live && this._startTimer === undefined)
+        this._startTimer = window.setTimeout(() => {
+          this._startTimer = undefined;
+          this._live = true;
+          this.requestUpdate();
+        }, 250);
+    } else if (this._startTimer !== undefined) {
+      window.clearTimeout(this._startTimer);
+      this._startTimer = undefined;
+    } else if (this._live && this._liveTimer === undefined) {
+      this._liveTimer = window.setTimeout(() => {
+        this._liveTimer = undefined;
+        this._live = false;
+        this.requestUpdate();
+      }, 5000);
+    }
+  }
+
+  private _onTab = (): void => {
+    this._setLive();
+    this._sync();
+  };
+
   connectedCallback(): void {
     super.connectedCallback();
     this._io = new IntersectionObserver(([e]) => {
       this._visible = e.isIntersecting;
+      this._setLive();
       this._sync();
     });
+    document.addEventListener("visibilitychange", this._onTab);
+    if (this.config?.keep_streaming) this._setLive();
     this._io.observe(this);
     window.addEventListener("message", this._onMessage);
     this._ro = new ResizeObserver(([e]) => {
@@ -116,6 +162,10 @@ export class LayerCardVideo extends LitElement {
     window.clearInterval(this._ytHello);
     window.clearTimeout(this._ytWatch);
     if (this._ytBlocked) this._setBlocked(false);
+    document.removeEventListener("visibilitychange", this._onTab);
+    window.clearTimeout(this._liveTimer);
+    window.clearTimeout(this._startTimer);
+    this._liveTimer = this._startTimer = undefined;
   }
 
   private get _fit(): string {
@@ -125,7 +175,8 @@ export class LayerCardVideo extends LitElement {
 
   /** Fits the video inside Home Assistant's camera player, which ignores the layer's fit by itself. */
   private _fitCamera(): void {
-    if (videoKind(this.config) !== "camera") return;
+    const kind = videoKind(this.config);
+    if (kind !== "camera" && kind !== "webrtc") return;
     const fit = this._fit;
     const pos = this.config.position ?? "center";
     const walk = (root: ParentNode) => {
@@ -140,6 +191,7 @@ export class LayerCardVideo extends LitElement {
             st.objectFit = fit;
             st.objectPosition = pos;
           }
+          if (tag === "VIDEO" && (el as HTMLVideoElement).controls && !this.config.controls) (el as HTMLVideoElement).controls = false;
         } else if (tag.includes("-")) {
           el.style.display = "block";
           el.style.width = "100%";
@@ -148,8 +200,31 @@ export class LayerCardVideo extends LitElement {
         if (el.shadowRoot) walk(el.shadowRoot);
       }
     };
-    const cam = this.renderRoot?.querySelector("ha-camera-stream") as HTMLElement | null;
+    const cam = this.renderRoot?.querySelector("ha-camera-stream, webrtc-camera") as HTMLElement | null;
     if (cam?.shadowRoot) walk(cam.shadowRoot);
+    if (cam && cam.tagName === "WEBRTC-CAMERA") walk(cam);
+  }
+
+  /** The WebRTC Camera card for a stream name, made once and kept while its settings stay the same. */
+  private _rtc?: { key: string; el: HTMLElement & { setConfig?: (c: unknown) => void; hass?: unknown } };
+
+  private _rtcCard(name: string): HTMLElement {
+    const c = this.config;
+    const cfg = { url: name, mode: c.mode || "webrtc,mse,hls,mjpeg", media: c.sound ? "video,audio" : "video", muted: !c.sound, ui: !!c.controls, background: true, intersection: 0 };
+    const key = JSON.stringify(cfg);
+    if (this._rtc?.key !== key) {
+      const el = document.createElement("webrtc-camera") as HTMLElement & { setConfig?: (c: unknown) => void; hass?: unknown };
+      try {
+        el.setConfig?.(cfg);
+      } catch (e) {
+        console.warn("layer-card: WebRTC Camera card refused", cfg, e);
+      }
+      el.style.cssText = "display:block;width:100%;height:100%";
+      this._rtc = { key, el };
+    }
+    if (this.hass && this._rtc.el.hass !== this.hass) this._rtc.el.hass = this.hass;
+    window.setTimeout(() => this._fitCamera(), 300);
+    return this._rtc.el;
   }
 
   /**
@@ -204,6 +279,7 @@ export class LayerCardVideo extends LitElement {
   }
 
   protected updated(): void {
+    this._setLive();
     this._fitCamera();
     const v = this._video;
     if (!v) return this._sync();
@@ -445,7 +521,13 @@ export class LayerCardVideo extends LitElement {
     }
     if (kind === "webrtc") {
       const u = this.url || c.url || "";
-      if (!u) return html`<div class="msg">Paste a WebRTC or go2rtc stream page address</div>`;
+      if (!u) return html`<div class="msg">Type a go2rtc stream name (such as driveway) or paste a stream page address</div>`;
+      if (!this._live) return html``;
+      if (isStreamName(u)) {
+        if (!customElements.get("webrtc-camera"))
+          return html`<div class="msg">Stream names play through the WebRTC Camera card. Install it from HACS (AlexxIT/WebRTC), or paste a go2rtc stream page address.</div>`;
+        return html`${this._chromaFilter()}<div class="media rtc" style="${filter}">${this._rtcCard(u.trim())}</div>`;
+      }
       const page = streamPage(u);
       if (!page)
         return html`<div class="msg">That address opens Home Assistant itself. Use the go2rtc stream page, such as
@@ -455,6 +537,7 @@ export class LayerCardVideo extends LitElement {
     if (kind === "camera") {
       const st = c.entity ? this.hass?.states?.[c.entity] : undefined;
       if (!st) return html`<div class="msg">Pick a camera</div>`;
+      if (!this._live) return html``;
       if (this.still || !this.playing || !customElements.get("ha-camera-stream")) {
         const pic = st.attributes?.entity_picture as string | undefined;
         return html`${this._chromaFilter()}<img class="media" src=${pic ?? ""} alt="" style="object-fit:${fit};${filter}" />`;

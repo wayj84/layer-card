@@ -43,7 +43,7 @@ function textStyle(t: NonNullable<LayerConfig["text"]>): string {
   ].filter(Boolean).join(";");
 }
 
-export const CARD_VERSION = "0.20.38";
+export const CARD_VERSION = "0.20.39";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;

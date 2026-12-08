@@ -2,6 +2,11 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.39
+
+- Video layers: a go2rtc stream name (like `driveway`) or rtsp link plays through the WebRTC Camera card (HACS, AlexxIT) straight into the page, not a frame. Pick how it connects: WebRTC, MSE, HLS or MJPEG (`mode`). Fit works, and the browser's own video controls stay hidden.
+- Faster pages with several cameras: camera and WebRTC layers stop streaming 5 seconds after they're hidden (a visibility condition, scrolled off screen, or the browser tab in the background) and reconnect when they show. Layers hidden from the start never connect. "Keep streaming while hidden" (`keep_streaming: true`) keeps one running for instant switching.
+
 ## 0.20.38
 
 - Controls: an "Icon only" checkbox. A button drops its words. Sliders, knobs, toggles, steppers and gauges show the icon in place of the value: on the handle, in the middle of a knob or gauge, or inside the bar. Every control except Choice can now have an icon.

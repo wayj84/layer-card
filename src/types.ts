@@ -256,6 +256,10 @@ export interface VideoConfig {
   fit?: "contain" | "cover" | "stretch";
   position?: string;
   poster?: string;
+  /** WebRTC stream name: how the WebRTC Camera card connects (webrtc, mse, hls, mjpeg or a list). */
+  mode?: string;
+  /** Keep cameras and streams running while the layer is hidden or off screen (instant switching, more load). */
+  keep_streaming?: boolean;
   /** Green screen: makes one colour see-through. */
   chroma?: { color?: "green" | "blue" | "red" | "none"; strength?: number };
 }
