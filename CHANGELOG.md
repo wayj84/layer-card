@@ -5,6 +5,7 @@ All notable changes to Layer Card. Versions follow [semantic versioning](https:/
 ## 0.50.2
 
 - Typing on the canvas: **＋ Value** and **Font** open as their own window in the middle of the screen, so they can't end up off screen. Esc closes that window first.
+- The **Insert a value** window picks its entity with Home Assistant's own entity picker (search by name, area and device).
 - Readable everywhere: drop-down lists in the editor and on the card (Choice controls) use the theme's card colours, so light text no longer lands on a white list. Home Assistant's own pickers and menus in the dark editor panel get dark surfaces to match their light text, whatever theme Home Assistant uses.
 - Map style and horizontal pages: the card works out its size one frame later when the dashboard resizes, which stops a browser "ResizeObserver loop" warning.
 

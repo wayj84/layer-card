@@ -3,6 +3,7 @@ import { GOOGLE_FONTS, ensureFonts, escapeHtml, isRich, sanitizeRich } from "./r
 import { parseExpr, renderTemplate } from "./template";
 import { luminance, parseColor } from "./color";
 import type { Hass } from "./types";
+import { entitySelector, haSelector } from "./haselect";
 
 /** "State — on", then each attribute with its current value, for a value picker. */
 export function valueOptions(hass: Hass | undefined, id: string): [string, string][] {
@@ -492,9 +493,12 @@ export class LayerCardRte extends LitElement {
     const preview = b.entity ? renderTemplate(`{{ ${toExpr(b)} }}`, this.hass) : "";
     return html`<div class="pop" @mousedown=${(e: Event) => e.stopPropagation()}>
       ${this.inline ? html`<div class="dlg-title">${blk.el ? "Change the value" : "Insert a value"}</div>` : nothing}
-      <label>Entity <input list="rte-ents" .value=${b.entity} placeholder="Search entities…"
-        @change=${(e: Event) => set({ entity: (e.target as HTMLInputElement).value.trim(), attribute: "" })} /></label>
-      <datalist id="rte-ents">${this.entityIds.map((id) => html`<option value=${id}>${(this.hass?.states?.[id]?.attributes?.friendly_name as string) ?? ""}</option>`)}</datalist>
+      ${haSelector(this.hass, entitySelector(), b.entity || undefined, (v) => set({ entity: typeof v === "string" ? v : "", attribute: "" }), {
+        label: "Entity",
+        fallback: () => html`<label>Entity <input list="rte-ents" .value=${b.entity} placeholder="Search entities…"
+            @change=${(e: Event) => set({ entity: (e.target as HTMLInputElement).value.trim(), attribute: "" })} /></label>
+          <datalist id="rte-ents">${this.entityIds.map((id) => html`<option value=${id}>${(this.hass?.states?.[id]?.attributes?.friendly_name as string) ?? ""}</option>`)}</datalist>`,
+      })}
       <label>Value <select @change=${(e: Event) => set({ attribute: (e.target as HTMLSelectElement).value })}>
         ${valueOptions(this.hass, b.entity).map(([k, t]) => html`<option value=${k} ?selected=${b.attribute === k}>${t}</option>`)}
       </select></label>
