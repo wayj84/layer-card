@@ -574,6 +574,14 @@ export function setupPhone(h: PhoneHost): () => void {
       }
     }
   };
+  // iPhone Safari zooms the whole page on a pinch even when the page asks it not to; keep pinches for the canvas.
+  const noPageZoom = (e: Event) => e.preventDefault();
+  const noTouchZoom = (e: TouchEvent) => {
+    if (e.touches.length > 1) e.preventDefault();
+  };
+  dialog.addEventListener("gesturestart", noPageZoom);
+  dialog.addEventListener("gesturechange", noPageZoom);
+  dialog.addEventListener("touchmove", noTouchZoom, { passive: false });
   view.addEventListener("pointerdown", down, true);
   view.addEventListener("pointermove", move, true);
   view.addEventListener("pointerup", up, true);
@@ -616,5 +624,8 @@ export function setupPhone(h: PhoneHost): () => void {
     b.removeEventListener("config-json", onConfig);
     b.removeEventListener("state", onConfig);
     clearTimeout(hintTimer);
+    dialog.removeEventListener("gesturestart", noPageZoom);
+    dialog.removeEventListener("gesturechange", noPageZoom);
+    dialog.removeEventListener("touchmove", noTouchZoom);
   };
 }

@@ -2,6 +2,11 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 1.2.2
+
+- Pinch to zoom in the workspace is smooth: the spot between your fingers stays under them. Zooming used a slightly different placement than drawing, so once the canvas grew taller than the screen it jumped about.
+- iPhone Safari no longer zooms the whole page at the same time as the canvas.
+
 ## 1.2.1
 
 Phone editor fixes.
