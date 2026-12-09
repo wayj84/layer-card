@@ -232,7 +232,8 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
       <span class="title">Layer Card</span>
       <div class="menubar">
         <div class="m" data-menu="file"><button>File</button><div class="menu">
-          <button data-a="gallery">✨ Starter designs…</button>
+          <button data-a="ai">✨ Describe it (AI builder)…</button>
+          <button data-a="gallery">Starter designs…</button>
           <button data-a="import-design">Import design file…</button>
           <button data-a="import-yaml">Paste YAML (card or view)…</button>
           <button data-a="import-picture">Picture…</button>

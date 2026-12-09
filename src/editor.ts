@@ -21,6 +21,7 @@ import { analysePerformance } from "./perf";
 import { prefs, savePrefs, loadPrefs, onPrefs, textStyles, type NewLayerLook, type TextStyle } from "./prefs";
 import { toYaml } from "./yamlish";
 import { deconstruct } from "./deconstruct";
+import { aiEntities, aiPrompt, aiTaskEntities, cleanAiDesign, runAiTask } from "./ai";
 import { areaOf, assetFile, designConfig, designFileName, entitiesIn, exportDesign, parseDesign, renameIds, replaceEntities, slotsFor, suggestEntities, type DesignFile } from "./design";
 import { BUILTIN_TEMPLATES, mergeTemplates, remoteTemplates } from "./templates";
 import { BLENDABLE, BLEND_MODES, OUTER_FX, EFFECTS, layerEffects, newEffect, overlayGradient, param, type Effect, type EffectType, type ParamDef } from "./effects";
@@ -74,6 +75,7 @@ export class LayerCardEditor extends LitElement {
     _fxMenu: { state: true },
     _fxOpen: { state: true },
     _menu: { state: true },
+    _ai: { state: true },
     _modal: { state: true },
     _addTab: { state: true },
     _areaQuery: { state: true },
@@ -137,7 +139,11 @@ export class LayerCardEditor extends LitElement {
   /** Right-click menu at a screen position, for a layer (or -1 for the empty canvas). */
   private _menu?: { index: number; x: number; y: number; under?: number[] };
   /** Pop-up: the card editor, adding a layer (or changing a layer's card), or a shared space's options. */
-  private _modal?: { kind: "card" | "add" | "change" | "share" | "designs" | "design" | "export" | "view" | "perf" | "tips" | "yaml" | "save-design" | "swap" | "repeat"; index: number };
+  /** Describe-it AI builder. */
+  private _ai: { text: string; area: string; entity: string; mode: "replace" | "add"; busy?: boolean; error?: string; notes?: string[] } = {
+    text: "", area: "", entity: "", mode: "replace",
+  };
+  private _modal?: { kind: "ai" | "card" | "add" | "change" | "share" | "designs" | "design" | "export" | "view" | "perf" | "tips" | "yaml" | "save-design" | "swap" | "repeat"; index: number };
   /** The design being opened (starter design or file), with the entities and pictures picked for it. */
   private _design?: { file: DesignFile; map: Record<string, string>; pics: Record<string, File>; busy?: string; error?: string };
   private _templates: DesignFile[] = BUILTIN_TEMPLATES;
@@ -1402,6 +1408,7 @@ export class LayerCardEditor extends LitElement {
     const b = bus();
     switch (a) {
       case "gallery": return this._openGallery();
+      case "ai": return this._openModal({ kind: "ai", index: -1 });
       case "import-design": return this._pickDesignFile();
       case "import-yaml": this._yamlText = ""; return this._openModal({ kind: "yaml", index: -1 });
       case "import-picture": return this._importPicture();
@@ -4189,6 +4196,9 @@ export class LayerCardEditor extends LitElement {
     } else if (m.kind === "share" && l?.share) {
       title = `Shared space: ${l.name ?? ""}`;
       body = this._renderShareDialog(m.index, l);
+    } else if (m.kind === "ai") {
+      title = "✨ Describe it: AI builder";
+      body = this._renderAi();
     } else if (m.kind === "designs") {
       title = "Starter designs";
       body = this._renderGallery();
@@ -4305,6 +4315,7 @@ export class LayerCardEditor extends LitElement {
         ${mine ? html`<button class="tile-del" title="Remove from my designs" @click=${() => this._storeMyDesigns(this._myDesigns.filter((x) => x !== t))}>✕</button>` : nothing}
       </div>`;
     return html`<div class="gallery">
+      <button class="ai-start" @click=${() => this._openModal({ kind: "ai", index: -1 })}>✨ <b>Describe it</b> <span class="muted">and the AI builds it with your entities</span></button>
       ${this._myDesigns.length
         ? html`<div class="section-title">My designs</div>
             <div class="gallery-grid">${this._myDesigns.map((t) => tile(t, `m:${t.id ?? t.name}`, true))}</div>
@@ -4379,6 +4390,73 @@ export class LayerCardEditor extends LitElement {
   }
 
   /** Uploads the design's pictures, points it at the chosen entities and puts it on the card. */
+  private _renderAi(): TemplateResult {
+    const a = this._ai;
+    const set = (p: Partial<typeof a>) => (this._ai = { ...a, ...p });
+    const tasks = aiTaskEntities(this._hass);
+    const areas = Object.values((this._hass as unknown as { areas?: Record<string, { area_id: string; name: string }> } | undefined)?.areas ?? {});
+    const ideas = [
+      "A living room remote: big title, the lights as toggles, a brightness slider, temperature and humidity, dark glass panels",
+      "Wall tablet home screen: time-style heading, weather, who is home, and a row of scene buttons",
+      "Minimal bedroom card: lamp toggles, blinds slider, climate knob, soft warm colours",
+    ];
+    return html`<div class="design-fields ai-form">
+      <div class="muted">Say what you want and Home Assistant's AI Task builds it with your real entities. You can change everything afterwards, and Undo puts the card back.</div>
+      ${tasks.length
+        ? nothing
+        : html`<div class="warn">No AI Task is set up in Home Assistant yet. Add an AI integration (OpenAI, Google Gemini, Anthropic, Ollama…) and pick it under Settings › System › General › AI suggestions, then come back.</div>`}
+      <label>What should it look like?
+        <textarea rows="5" .value=${a.text} placeholder="e.g. ${ideas[0]}" @input=${(e: Event) => (this._ai = { ...this._ai, text: (e.target as HTMLTextAreaElement).value })}></textarea>
+      </label>
+      <div class="ai-ideas">${ideas.map((t) => html`<button class="chip" @click=${() => set({ text: t })}>${t.split(":")[0]}</button>`)}</div>
+      ${areas.length
+        ? html`<label>Use the entities in <select .value=${a.area} @change=${(e: Event) => set({ area: (e.target as HTMLSelectElement).value })}>
+            <option value="">The whole home</option>${areas.map((x) => html`<option value=${x.area_id} ?selected=${a.area === x.area_id}>${x.name}</option>`)}</select></label>`
+        : nothing}
+      ${tasks.length > 1
+        ? haSelector(this._hass, entitySelector(["ai_task"]), a.entity, (v) => set({ entity: String(v ?? "") }), {
+            label: "AI Task (empty = Home Assistant's default)",
+            fallback: () => html`<label>AI Task <select @change=${(e: Event) => set({ entity: (e.target as HTMLSelectElement).value })}>
+              <option value="">Default</option>${tasks.map((t) => html`<option value=${t} ?selected=${a.entity === t}>${t}</option>`)}</select></label>`,
+          })
+        : nothing}
+      <div class="ai-mode">
+        <label class="check"><input type="radio" name="ai-mode" .checked=${a.mode === "replace"} @change=${() => set({ mode: "replace" })} /> Replace this card's layers</label>
+        <label class="check"><input type="radio" name="ai-mode" .checked=${a.mode === "add"} @change=${() => set({ mode: "add" })} /> Add on top, in a folder</label>
+      </div>
+      <div class="actions">
+        <button class="primary-btn" ?disabled=${!!a.busy || !a.text.trim() || !tasks.length} @click=${() => this._runAi()}>${a.busy ? "Designing… (can take a minute)" : "✨ Build it"}</button>
+      </div>
+      ${a.error ? html`<div class="warn">${a.error}</div>` : nothing}
+      ${a.notes?.length ? html`<div class="muted">${a.notes.map((n) => html`<div>${n}</div>`)}</div>` : nothing}
+    </div>`;
+  }
+
+  private async _runAi(): Promise<void> {
+    const a = this._ai;
+    if (!this._config) return;
+    this._ai = { ...a, busy: true, error: undefined, notes: undefined };
+    try {
+      const d = designFor(this._config, bus().layout || undefined);
+      const size = { width: d?.width ?? Math.round(bus().canvas.width || 800), height: d?.height ?? Math.round(bus().canvas.height || 600) };
+      const prompt = aiPrompt(a.text.trim(), aiEntities(this._hass, a.area || undefined), size);
+      const answer = await runAiTask(this._hass, prompt, a.entity || undefined);
+      const { name, config, notes } = cleanAiDesign(answer, this._hass);
+      if (a.mode === "replace") {
+        this._commit(clean({ ...this._config, ...(config.background ? { background: config.background } : {}), layers: config.layers }));
+        this._select(-1);
+      } else {
+        const folder: LayerConfig = { name, id: newId("folder"), folder: {} };
+        this._setLayers([...this._layers, folder, ...config.layers.map((l) => ({ ...l, parent: folder.id }))]);
+      }
+      this._ai = { ...this._ai, busy: false, notes: [`Built “${name}” with ${config.layers.length} layers.`, ...notes] };
+      if (!notes.length) this._openModal(undefined);
+      this._note = `✨ Built “${name}”. Undo (Ctrl+Z) puts the card back.`;
+    } catch (e) {
+      this._ai = { ...this._ai, busy: false, error: (e as Error).message };
+    }
+  }
+
   private async _applyDesign(mode: "replace" | "add"): Promise<void> {
     const d = this._design;
     if (!d || !this._config) return;
@@ -6247,6 +6325,51 @@ export class LayerCardEditor extends LitElement {
     }
     .quick .pair input {
       flex: 1;
+    }
+
+    .warn {
+      background: rgba(255, 152, 0, 0.14);
+      border: 1px solid rgba(255, 152, 0, 0.45);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+    .ai-form textarea {
+      width: 100%;
+      box-sizing: border-box;
+      font: inherit;
+      padding: 8px;
+      border-radius: 6px;
+      resize: vertical;
+    }
+    .ai-mode {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 18px;
+    }
+    .ai-mode label {
+      display: inline-flex !important;
+      flex-direction: row !important;
+      align-items: center;
+      gap: 6px;
+    }
+    .ai-start {
+      align-self: flex-start;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--primary-color, #03a9f4);
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+    .ai-ideas {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .ai-ideas .chip {
+      cursor: pointer;
     }
 
     /* ---------- phone: the side panel is a bottom sheet with one part showing (v1.0) ---------- */
