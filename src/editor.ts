@@ -45,6 +45,7 @@ export class LayerCardEditor extends LitElement {
     hass: { attribute: false },
     lovelace: { attribute: false },
     workspace: { type: Boolean, reflect: true },
+    sheet: { type: String, reflect: true },
     _picEntity: { state: true },
     _config: { state: true },
     _selected: { state: true },
@@ -86,6 +87,8 @@ export class LayerCardEditor extends LitElement {
    * workspace. The launcher passes the workspace's changes on to Home Assistant.
    */
   workspace = false;
+  /** On a phone the side panel is a bottom sheet showing one part: "layers" or "settings". */
+  sheet?: string;
   private _hass?: Hass;
   private _config?: LayerCardConfig;
   private _selected = -1;
@@ -1423,6 +1426,16 @@ export class LayerCardEditor extends LitElement {
         this._setMulti([]);
         return this._select(-1);
       case "view-page": return this._openView("size");
+      case "close-popups":
+        this._addMenu = false;
+        this._menu = undefined;
+        return;
+      case "forward": return this._selected >= 0 && this._selected < this._layers.length - 1 ? this._move(this._selected, this._selected + 1) : undefined;
+      case "add": {
+        this._addAt = { top: Math.max(60, window.innerHeight * 0.3), right: 8 };
+        this._addMenu = true;
+        return;
+      }
       case "grid": return this._setView({ grid: b.grid ? 0 : prefs().grid || 10 });
       case "rulers": return this._setView({ rulers: !b.rulers });
       case "config": return this._openView("editing");
@@ -6234,6 +6247,63 @@ export class LayerCardEditor extends LitElement {
     }
     .quick .pair input {
       flex: 1;
+    }
+
+    /* ---------- phone: the side panel is a bottom sheet with one part showing (v1.0) ---------- */
+    :host([sheet="layers"]) .panel.settings,
+    :host([sheet="layers"]) .card-settings,
+    :host([sheet="settings"]) .panel.layers,
+    :host([sheet]) .split {
+      display: none !important;
+    }
+    :host([sheet="layers"]) .panel.layers {
+      flex: 1 !important;
+      height: auto !important;
+    }
+    :host([sheet]) .add-menu {
+      left: 8px !important;
+      right: 8px !important;
+      width: auto !important;
+      top: auto !important;
+      bottom: 64px !important;
+      max-height: 62vh;
+      box-sizing: border-box;
+      overflow: auto;
+      min-width: 0;
+    }
+    :host([sheet]) .ctx-menu {
+      left: 8px !important;
+      right: 8px !important;
+      top: auto !important;
+      bottom: 66px !important;
+      max-height: 60vh;
+      overflow: auto;
+      border-radius: 14px;
+    }
+    :host([sheet]) .ctx-menu button {
+      padding: 10px 14px;
+      font-size: 15px;
+    }
+    :host([sheet]) .am-row {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    :host([sheet]) .am-row button {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    :host([sheet]) button,
+    :host([sheet]) select,
+    :host([sheet]) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+      min-height: 34px;
+    }
+    :host([sheet]) .modal {
+      width: 100vw !important;
+      max-width: 100vw !important;
+      max-height: 92vh !important;
+      border-radius: 14px 14px 0 0 !important;
+      align-self: flex-end;
     }
 
     /* ---------- workspace side panel (v0.50) ---------- */

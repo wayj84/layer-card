@@ -21,6 +21,8 @@ interface DragState {
   pointerId: number;
   /** The rest of a multi-selection, moved by the same amount. */
   others: { index: number; rect: Rect; layer: OverlayLayer }[];
+  /** Moved past the touch slop (a few pixels). */
+  moved?: boolean;
 }
 
 /**
@@ -146,6 +148,41 @@ export class LayerCardOverlay extends LitElement {
           .map((i) => ({ index: i, rect: { ...this.rects[i] }, layer: { ...this.layers[i] } }))
       : [];
     this._drag = { index, mode, startX: e.clientX, startY: e.clientY, rect: { ...this.rects[index] }, layer: { ...layer }, pointerId: e.pointerId, others };
+    // Touch: holding still on a layer opens its menu, like a right-click.
+    clearTimeout(this._press);
+    if (e.pointerType === "touch" && mode === "move") {
+      const x = e.clientX, y = e.clientY;
+      this._press = window.setTimeout(() => {
+        const d = this._drag;
+        if (!d || d.index !== index || d.moved) return;
+        this.cancelDrag();
+        // The finger lifting would click whatever menu item opens under it.
+        const eat = (ev: Event) => {
+          ev.stopPropagation();
+          ev.preventDefault();
+        };
+        window.addEventListener("click", eat, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener("click", eat, { capture: true }), 900);
+        this._emit("lc-context", { index, x, y, under: this._under(x, y) });
+      }, 550);
+    }
+  }
+
+  private _press = 0;
+
+  /** Stops a drag and puts the layers back where they were (a second finger for pinch, or a long press). */
+  cancelDrag(): void {
+    clearTimeout(this._press);
+    const d = this._drag;
+    if (!d) return;
+    this._drag = undefined;
+    this._guides = { x: [], y: [] };
+    this._readout = undefined;
+    const back = (l: Partial<LayerSettings>) => ({ x: l.x, y: l.y, width: l.width, height: l.height, rotation: l.rotation });
+    if (d.moved) {
+      this._emit("lc-patch", { index: d.index, patch: back(d.layer), commit: false });
+      d.others.forEach((o) => this._emit("lc-patch", { index: o.index, patch: back(o.layer), commit: false }));
+    }
   }
 
   private _move = (e: PointerEvent) => {
@@ -156,6 +193,12 @@ export class LayerCardOverlay extends LitElement {
     const d = this._drag;
     if (!d || e.pointerId !== d.pointerId) return;
     const s = this.scale || 1;
+    if (!d.moved) {
+      // A finger wobbles: only start moving after a few pixels, so a tap or long press doesn't nudge the layer.
+      if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < (e.pointerType === "touch" ? 8 : 1)) return;
+      d.moved = true;
+      clearTimeout(this._press);
+    }
     const dx = (e.clientX - d.startX) / s;
     const dy = (e.clientY - d.startY) / s;
     const r = d.rect;
@@ -287,6 +330,7 @@ export class LayerCardOverlay extends LitElement {
     }
     const d = this._drag;
     if (!d || e.pointerId !== d.pointerId) return;
+    clearTimeout(this._press);
     this._drag = undefined;
     this._guides = { x: [], y: [] };
     this._readout = undefined;
@@ -326,6 +370,11 @@ export class LayerCardOverlay extends LitElement {
       .map((j) => ({ index: j, patch: this._strip(j, patchFor(this.layers[j])) }));
     this._emit("lc-patch", { index: i, patch: patchFor(l), commit: true, more });
   };
+
+  /** Moves the selection one step, like an arrow key (the phone's nudge pad). */
+  nudge(key: string, big = false): void {
+    this._key({ key, shiftKey: big, preventDefault() {}, stopPropagation() {} } as unknown as KeyboardEvent);
+  }
 
   /** A pointer position in a layer's own axes, measured from the layer's centre. */
   private _local(e: { clientX: number; clientY: number }, i: number): [number, number] {
@@ -822,6 +871,11 @@ export class LayerCardOverlay extends LitElement {
     .rotate,
     .tag {
       scale: var(--inv, 1);
+    }
+    /* Touch screens: bigger handles to grab (the workspace sets --lc-touch). */
+    .handle,
+    .rotate {
+      scale: calc(var(--inv, 1) * var(--lc-touch, 1));
     }
     .handle {
       position: absolute;

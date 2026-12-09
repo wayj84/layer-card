@@ -747,6 +747,20 @@ export class LayerCard extends LitElement {
     this._layout();
   }
 
+  private _overlayEl(): (HTMLElement & { cancelDrag(): void; nudge(k: string, big?: boolean): void }) | null {
+    return this.renderRoot?.querySelector("layer-card-overlay") as never;
+  }
+
+  /** Drops a layer drag that has started (a second finger arrived to pinch). */
+  cancelDrag(): void {
+    this._overlayEl()?.cancelDrag();
+  }
+
+  /** Nudges the selected layers like an arrow key. */
+  nudge(key: string, big = false): void {
+    this._overlayEl()?.nudge(key, big);
+  }
+
   zoomBy(factor: number, px?: number, py?: number): void {
     this.zoomTo((this._scale || 1) * factor, px, py);
   }
