@@ -422,7 +422,7 @@ test("Magic Move: a tap switches scene and the layers glide there, fading out wh
   await page.close();
 });
 
-test("on a phone the workspace has bottom tabs and sheets", async () => {
+test("on a phone the workspace has bottom tabs, pages and layer chips", async () => {
   const page = await mount(
     { layers: [{ name: "First", shape: { type: "rectangle", fill: "red" }, x: 10, y: 10, width: 50, height: 50 }] },
     [],
@@ -438,13 +438,19 @@ test("on a phone the workspace has bottom tabs and sheets", async () => {
   const ws = page.locator("dialog.lc-ws");
   await ws.waitFor();
   assert.ok(await ws.evaluate((d) => d.classList.contains("phone")), "phone layout");
-  await ws.locator('.ptabs [data-p="layers"]').click();
+  await ws.locator('.p-tabs [data-p="layers"]').click();
   await page.waitForFunction(() => {
     const find = (r) => { for (const e of r.querySelectorAll("*")) { if (e.tagName === "DIALOG") return e; if (e.shadowRoot) { const x = find(e.shadowRoot); if (x) return x; } } };
     const d = find(document) ?? document.querySelector("dialog");
-    return d.classList.contains("sheet-open") && d.querySelector("layer-card-editor").getAttribute("sheet") === "layers";
+    return d.classList.contains("page-open") && d.querySelector("layer-card-editor").getAttribute("sheet") === "layers";
   });
-  await ws.locator("layer-card-editor").getByText("First", { exact: true }).first().waitFor();
+  await ws.locator("layer-card-editor").getByText("First", { exact: true }).first().click();
+  // Picking a layer closes the page and shows its quick controls.
+  await ws.locator(".p-chips").waitFor();
+  assert.ok(await ws.evaluate((d) => d.classList.contains("has-sel") && !d.classList.contains("page-open")), "layer chips");
+  await ws.locator('.p-chips [data-chip="size"]').click();
+  await ws.locator(".p-strip .vw").waitFor();
+  assert.equal(await ws.locator(".p-strip .vw").textContent(), "50%");
   assert.deepEqual(await page.evaluate(() => window.errors), []);
   await page.close();
 });

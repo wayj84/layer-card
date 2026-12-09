@@ -2,6 +2,7 @@ import { bus, emit } from "./bus";
 import type { Hass, LayerCardConfig } from "./types";
 import { designFor, pageHeight, pageWidth } from "./layout";
 import { analysePerformance } from "./perf";
+import { PHONE_CSS, PHONE_HEAD, PHONE_HTML, PHONE_TITLE, PHONE_TOP, setupPhone } from "./phone";
 
 /**
  * The workspace: a full-window, Photoshop-style editor. A tools bar on the left (Move, Hand, Zoom),
@@ -154,52 +155,7 @@ const STYLE = `
 .lc-ws .status .st-hint { color: #888; }
 .lc-ws .status .spacer { flex: 1; }
 
-/* ---------- phone (v1.0): full-screen canvas, bottom tabs, sheets ---------- */
-.lc-ws .pm-btn, .lc-ws .ptabs, .lc-ws .psel, .lc-ws .pnudge, .lc-ws .pmenu, .lc-ws .pm-back { display: none; }
-.lc-ws.touch { --lc-touch: 2; }
-.lc-ws.touch .view { touch-action: none; }
-.lc-ws.phone .ws { grid-template-columns: 1fr; grid-template-rows: 46px 1fr 58px; position: relative; }
-.lc-ws.phone .tools, .lc-ws.phone .grip, .lc-ws.phone .status, .lc-ws.phone .menubar, .lc-ws.phone .opts .title,
-.lc-ws.phone .opts .vsep, .lc-ws.phone .opts [data-a="in"], .lc-ws.phone .opts [data-a="out"], .lc-ws.phone .opts [data-a="100"],
-.lc-ws.phone .opts .ver, .lc-ws.phone .nav, .lc-ws.phone .cond-text { display: none !important; }
-.lc-ws.phone .opts { gap: 4px; padding: 0 6px; }
-.lc-ws.phone .opts button { min-width: 38px; min-height: 34px; }
-.lc-ws.phone .pm-btn { display: inline-block; font-size: 18px; }
-.lc-ws.phone .view { grid-row: 2; grid-column: 1; }
-.lc-ws.phone .side { position: absolute; left: 0; right: 0; top: 100%; height: calc(62% - 58px); z-index: 30;
-  border-left: none; border-radius: 14px 14px 0 0; box-shadow: 0 -10px 30px rgba(0,0,0,.5); transition: top .22s ease; }
-.lc-ws.phone.sheet-open .side { top: 38%; }
-.lc-ws.phone.sheet-full .side { top: 46px; height: calc(100% - 104px); }
-.lc-ws.phone .sheet-grab { display: block; height: 22px; flex: none; touch-action: none; cursor: grab; position: relative; }
-.lc-ws .sheet-grab { display: none; }
-.lc-ws .sheet-grab::after { content: ""; position: absolute; left: 50%; top: 8px; width: 40px; height: 5px; margin-left: -20px;
-  border-radius: 3px; background: #666; }
-.lc-ws.phone .ptabs { display: flex; grid-row: 3; grid-column: 1; background: #323232; border-top: 1px solid #1a1a1a; z-index: 31;
-  padding-bottom: env(safe-area-inset-bottom); }
-.lc-ws .ptabs button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  background: transparent; border: none; border-radius: 0; font-size: 11px; color: #aaa; padding: 4px 0; }
-.lc-ws .ptabs button .ic { font-size: 19px; line-height: 1; }
-.lc-ws .ptabs button.on { color: var(--primary-color, #03a9f4); }
-.lc-ws.phone .psel.on { display: flex; position: absolute; left: 50%; bottom: 68px; translate: -50% 0; z-index: 25; gap: 4px;
-  background: #323232; border: 1px solid #555; border-radius: 22px; padding: 5px; box-shadow: 0 6px 20px rgba(0,0,0,.5); }
-.lc-ws.phone.sheet-open .psel { display: none; }
-.lc-ws .psel button { min-width: 42px; min-height: 36px; border-radius: 18px; font-size: 16px; background: transparent; border-color: transparent; }
-.lc-ws .psel button.on { background: #555; }
-.lc-ws.phone .pnudge.on { display: grid; position: absolute; right: 12px; bottom: 120px; z-index: 25; grid-template-columns: repeat(3, 46px);
-  grid-template-rows: repeat(3, 46px); gap: 4px; background: rgba(40,40,40,.92); border: 1px solid #555; border-radius: 14px; padding: 6px; }
-.lc-ws.phone.sheet-open .pnudge { display: none; }
-.lc-ws .pnudge button { font-size: 18px; padding: 0; border-radius: 10px; }
-.lc-ws .pnudge .step { font-size: 11px; }
-.lc-ws.phone .pm-back.on { display: block; position: absolute; inset: 0; z-index: 70; background: rgba(0,0,0,.5); }
-.lc-ws.phone .pmenu.on { display: flex; flex-direction: column; position: absolute; left: 0; top: 0; bottom: 0; width: min(300px, 84vw); z-index: 71;
-  background: #2b2b2b; overflow-y: auto; box-shadow: 10px 0 30px rgba(0,0,0,.5); padding: 8px 0 20px; }
-.lc-ws .pmenu h4 { margin: 12px 16px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #888; font-weight: 600; }
-.lc-ws .pmenu button { background: transparent; border: none; border-radius: 0; text-align: left; padding: 11px 16px; font-size: 15px;
-  display: flex; justify-content: space-between; }
-.lc-ws .pmenu button .k { display: none; }
-.lc-ws .pmenu button.on::after { content: "✓"; color: var(--primary-color, #03a9f4); }
-.lc-ws.phone .cond-toggle { right: 8px; top: 8px; padding: 4px; }
-.lc-ws.phone .mode-bar { top: 8px; }
+${PHONE_CSS}
 `;
 
 export function isExpandedOpen(): boolean {
@@ -228,7 +184,7 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
   dialog.className = "lc-ws";
   dialog.innerHTML = `<style>${STYLE}</style><div class="ws">
     <div class="opts">
-      <button class="pm-btn" data-p="menu" title="Menu">☰</button>
+      ${PHONE_TOP}
       <span class="title">Layer Card</span>
       <div class="menubar">
         <div class="m" data-menu="file"><button>File</button><div class="menu">
@@ -287,6 +243,7 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
       <button data-a="fit" title="Fit on screen (Ctrl 0)">Fit</button>
       <button data-a="100" title="Actual pixels (Ctrl 1)">100%</button>
       <span class="spacer"></span>
+      ${PHONE_TITLE}
       <span class="ver"></span>
       <button data-a="done" class="primary">Done</button>
     </div>
@@ -310,7 +267,7 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
         ["Gradient: add a colour", "Click the gradient line"], ["Gradient: remove a colour", "Drag it off the line"], ["This list", "?"],
       ].map(([a, k]) => `<div class="k"><span>${a}</span><kbd>${k}</kbd></div>`).join("")}</div></div></div>
     </div>
-    <div class="side"><div class="sheet-grab" title="Drag up or down"></div>
+    <div class="side">${PHONE_HEAD}
       <div class="nav"><div class="nav-head"><span>Navigator</span><button data-a="navigator" title="Fold or open the navigator">▾</button></div>
         <div class="nav-box" title="Drag the red box to move around; click to jump there"><canvas></canvas></div>
         <div class="nav-zoom"><span class="nav-pct">100%</span><span>▴</span><input type="range" min="-3" max="3" step="0.01" title="Zoom" /><span style="font-size:15px">▲</span></div>
@@ -318,16 +275,7 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
       <div class="side-ed"></div>
     </div>
     <div class="grip" title="Drag to make the side panel wider or narrower"></div>
-    <div class="psel"><button data-p="edit" title="Settings">✎</button><button data-p="nudge" title="Nudge pad">✥</button>
-      <button data-p="duplicate" title="Duplicate">⧉</button><button data-p="front" title="Bring forward">⬆</button>
-      <button data-p="delete" title="Delete">🗑</button><button data-p="deselect" title="Deselect">✕</button></div>
-    <div class="pnudge"><span></span><button data-n="ArrowUp">▲</button><span></span>
-      <button data-n="ArrowLeft">◀</button><button class="step" data-n="step">1 px</button><button data-n="ArrowRight">▶</button>
-      <span></span><button data-n="ArrowDown">▼</button><span></span></div>
-    <div class="ptabs"><button data-p="move" class="on"><span class="ic">✥</span>Move</button><button data-p="layers"><span class="ic">☰</span>Layers</button>
-      <button data-p="add"><span class="ic">＋</span>Add</button><button data-p="settings"><span class="ic">⚙</span>Settings</button>
-      <button data-p="view"><span class="ic">▣</span>View</button></div>
-    <div class="pm-back"></div><div class="pmenu"></div>
+    ${PHONE_HTML}
     <div class="status"><button class="perf light" data-a="perf" title="How hard a wall tablet works to show this card. Click for the heaviest layers">● Performance: Light</button>
       <span class="st-size"></span><span class="st-layers"></span><span class="st-hint">Space+drag pans · Ctrl+wheel zooms · wheel scrolls</span>
       <span class="spacer"></span><span class="st-zoom"></span><button data-a="preview" title="Try it like on the device: scroll, tap, pinned layers">▶ Preview</button></div>
@@ -736,196 +684,16 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
   };
 
 
-  // ---------- phone (v1.0) ----------
-  const phoneMq = window.matchMedia("(max-width: 700px)");
-  const touchMq = window.matchMedia("(pointer: coarse)");
-  let sheet: "" | "layers" | "settings" = "";
-  const pnudge = dialog.querySelector(".pnudge") as HTMLElement;
-  const psel = dialog.querySelector(".psel") as HTMLElement;
-  const pmenu = dialog.querySelector(".pmenu") as HTMLElement;
-  const pmBack = dialog.querySelector(".pm-back") as HTMLElement;
-  const isPhone = () => !!dialog?.classList.contains("phone");
-  const paintTabs = () => {
-    dialog?.querySelectorAll<HTMLElement>(".ptabs button").forEach((el) =>
-      el.classList.toggle("on", (el.dataset.p === "move" && !sheet) || el.dataset.p === sheet));
-    psel.classList.toggle("on", b.selected >= 0 || b.multi.length > 0);
-    if (!psel.classList.contains("on")) pnudge.classList.remove("on");
-    psel.querySelector('[data-p="nudge"]')?.classList.toggle("on", pnudge.classList.contains("on"));
-  };
-  const setSheet = (s2: typeof sheet, full = false) => {
-    sheet = s2;
-    dialog?.classList.toggle("sheet-open", !!s2 && isPhone());
-    dialog?.classList.toggle("sheet-full", !!s2 && full && isPhone());
-    if (editor) {
-      if (isPhone() && s2) editor.setAttribute("sheet", s2);
-      else if (isPhone()) editor.setAttribute("sheet", "layers");
-      else editor.removeAttribute("sheet");
-    }
-    paintTabs();
-  };
-  const applyPhone = () => {
-    if (!dialog) return;
-    dialog.classList.toggle("touch", touchMq.matches || phoneMq.matches);
-    const was = isPhone();
-    dialog.classList.toggle("phone", phoneMq.matches);
-    if (was !== phoneMq.matches) {
-      setSheet("");
-      requestAnimationFrame(() => card?.zoomTo(0));
-    }
-  };
-  // The ☰ menu lists the menu bar's menus, for a phone.
-  pmenu.innerHTML = menus0()
-    .map(([name, items]) => `<h4>${name}</h4>${items}`)
-    .join("");
-  function menus0(): [string, string][] {
-    return [...dialog!.querySelectorAll<HTMLElement>(".menubar > .m")].map((m) => [
-      (m.querySelector(":scope > button") as HTMLElement).textContent ?? "",
-      [...m.querySelectorAll<HTMLElement>(".menu button")].map((x) => x.outerHTML).join(""),
-    ]);
-  }
-  const closePm = () => {
-    pmenu.classList.remove("on");
-    pmBack.classList.remove("on");
-  };
-  pmBack.addEventListener("pointerdown", closePm);
-  pmenu.querySelectorAll<HTMLElement>("button[data-a]").forEach((el) =>
-    el.addEventListener("click", () => {
-      closePm();
-      const a = el.dataset.a!;
-      // Pages that open in the editor need the sheet up on a phone.
-      act(a);
-    }),
-  );
-  let nudgeBig = false;
-  pnudge.querySelectorAll<HTMLElement>("button").forEach((el) =>
-    el.addEventListener("click", () => {
-      const n = el.dataset.n!;
-      if (n === "step") {
-        nudgeBig = !nudgeBig;
-        el.textContent = nudgeBig ? "10 px" : "1 px";
-        return;
-      }
-      (card as unknown as { nudge(k: string, big: boolean): void })?.nudge(n, nudgeBig);
-    }),
-  );
-  const pAct = (p: string) => {
-    if (p !== "add") b.dispatchEvent(new CustomEvent("menu", { detail: "close-popups" }));
-    if (p === "menu") {
-      const on = !pmenu.classList.contains("on");
-      if (on) {
-        const flags: Record<string, boolean> = { grid: b.grid > 0, rulers: b.rulers, navigator: navOn, conditions: !b.showAll };
-        pmenu.querySelectorAll<HTMLElement>("button.tg").forEach((el) => el.classList.toggle("on", !!flags[el.dataset.a!]));
-      }
-      pmenu.classList.toggle("on", on);
-      pmBack.classList.toggle("on", on);
-    } else if (p === "move") setSheet("");
-    else if (p === "layers") setSheet(sheet === "layers" ? "" : "layers");
-    else if (p === "settings" || p === "edit") setSheet(sheet === "settings" && p === "settings" ? "" : "settings");
-    else if (p === "add") {
-      setSheet("layers");
-      b.dispatchEvent(new CustomEvent("menu", { detail: "add" }));
-    } else if (p === "view") {
-      setSheet("");
-      act("view-page");
-    } else if (p === "nudge") pnudge.classList.toggle("on");
-    else if (p === "front") b.dispatchEvent(new CustomEvent("menu", { detail: "forward" }));
-    else b.dispatchEvent(new CustomEvent("menu", { detail: p }));
-    paintTabs();
-  };
-  dialog.querySelectorAll<HTMLElement>("[data-p]").forEach((el) =>
-    el.addEventListener("click", (e) => {
-      e.stopPropagation();
-      pAct(el.dataset.p!);
-    }),
-  );
-  // Drag the sheet's grab bar: up for the whole screen, down to close.
-  const grab = dialog.querySelector(".sheet-grab") as HTMLElement;
-  grab.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    grab.setPointerCapture(e.pointerId);
-    const y0 = e.clientY;
-    const up = (u: PointerEvent) => {
-      grab.removeEventListener("pointerup", up);
-      const dy = u.clientY - y0;
-      if (dy > 60) setSheet(dialog?.classList.contains("sheet-full") ? sheet : "", false);
-      else if (dy < -40) setSheet(sheet, true);
-      else if (Math.abs(dy) < 6) setSheet(sheet, !dialog?.classList.contains("sheet-full"));
-    };
-    grab.addEventListener("pointerup", up);
+  // ---------- phone ----------
+  const phoneOff = setupPhone({
+    dialog,
+    view,
+    card: () => card as never,
+    editor: () => editor,
+    hass: () => card?.hass,
+    act: (a) => act(a),
+    flags: () => ({ grid: b.grid > 0, rulers: b.rulers, navigator: navOn, conditions: !b.showAll }),
   });
-  const onPhoneSel = () => paintTabs();
-  b.addEventListener("select", onPhoneSel);
-  b.addEventListener("multi", onPhoneSel);
-  phoneMq.addEventListener("change", applyPhone);
-  touchMq.addEventListener("change", applyPhone);
-  applyPhone();
-  paintTabs();
-
-  // Two fingers on the canvas pinch to zoom and pan; on a phone one finger on the empty pasteboard pans.
-  const touches = new Map<number, { x: number; y: number }>();
-  let pinch: { d: number; x: number; y: number } | undefined;
-  let fingerPan: { id: number; x: number; y: number; moved: boolean } | undefined;
-  const mid = () => {
-    const [a, c] = [...touches.values()];
-    return { d: Math.hypot(a.x - c.x, a.y - c.y), x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 };
-  };
-  const onBox = (e: Event) => (e.composedPath() as HTMLElement[]).some((el) => el?.classList?.contains?.("box") || el?.classList?.contains?.("handle") || el?.classList?.contains?.("rotate") || el?.classList?.contains?.("cond-toggle") || el?.classList?.contains?.("mode-bar") || el?.classList?.contains?.("pv"));
-  view.addEventListener("pointerdown", (e) => {
-    if (e.pointerType !== "touch") return;
-    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (touches.size === 2) {
-      e.stopPropagation();
-      e.preventDefault();
-      (card as unknown as { cancelDrag(): void })?.cancelDrag();
-      fingerPan = undefined;
-      pinch = mid();
-    } else if (touches.size === 1 && isPhone() && !onBox(e)) {
-      e.stopPropagation();
-      e.preventDefault();
-      fingerPan = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false };
-    }
-  }, true);
-  view.addEventListener("pointermove", (e) => {
-    if (!touches.has(e.pointerId)) return;
-    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (pinch && touches.size >= 2) {
-      e.stopPropagation();
-      const m = mid();
-      const r = view.getBoundingClientRect();
-      if (pinch.d > 0 && m.d > 0) card?.zoomBy(m.d / pinch.d, m.x - r.left, m.y - r.top);
-      card?.panBy(m.x - pinch.x, m.y - pinch.y);
-      pinch = m;
-    } else if (fingerPan && e.pointerId === fingerPan.id) {
-      e.stopPropagation();
-      const dx = e.clientX - fingerPan.x, dy = e.clientY - fingerPan.y;
-      if (!fingerPan.moved && Math.hypot(dx, dy) < 6) return;
-      fingerPan.moved = true;
-      card?.panBy(dx, dy);
-      fingerPan.x = e.clientX;
-      fingerPan.y = e.clientY;
-    }
-  }, true);
-  const touchEnd = (e: PointerEvent) => {
-    if (!touches.has(e.pointerId)) return;
-    touches.delete(e.pointerId);
-    if (pinch) {
-      e.stopPropagation();
-      if (touches.size < 2) pinch = undefined;
-    } else if (fingerPan && e.pointerId === fingerPan.id) {
-      e.stopPropagation();
-      // A tap on the empty pasteboard deselects.
-      if (!fingerPan.moved && e.type === "pointerup") b.dispatchEvent(new CustomEvent("menu", { detail: "deselect" }));
-      fingerPan = undefined;
-    }
-  };
-  view.addEventListener("pointerup", touchEnd, true);
-  view.addEventListener("pointercancel", touchEnd, true);
-  const phoneOff = () => {
-    phoneMq.removeEventListener("change", applyPhone);
-    touchMq.removeEventListener("change", applyPhone);
-    b.removeEventListener("select", onPhoneSel);
-    b.removeEventListener("multi", onPhoneSel);
-  };
 
   // ---------- keyboard ----------
   const typing = (e: KeyboardEvent) => {

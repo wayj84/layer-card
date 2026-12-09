@@ -1,6 +1,6 @@
 {
   "name": "layer-card",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Home Assistant card that layers other cards on top of each other, with per-layer effects and conditions",
   "author": "wayj84",
   "homepage": "https://github.com/wayj84/layer-card#readme",

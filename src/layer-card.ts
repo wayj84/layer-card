@@ -19,7 +19,7 @@ import "./control";
 import { renderTemplate } from "./template";
 import { checkConditions, TEMPLATE_EVENT } from "./conditions";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
-import { containers, descendants, designFor, inLayout, inScene, layerTree, pageHeight, pageWidth, routeLayout, warpMatrix } from "./layout";
+import { containers, descendants, designFor, inLayout, inScene, layerTree, pageHeight, pageWidth, routeLayout, routeScene, warpMatrix } from "./layout";
 import { attachMap, clampView, mapLimits, startView, zoomAt, type MapBox, type MapView } from "./mapview";
 import { templateEntities, templateTimed } from "./template";
 import { cameraOf } from "./camera";
@@ -46,7 +46,7 @@ function textStyle(t: NonNullable<LayerConfig["text"]>): string {
   ].filter(Boolean).join(";");
 }
 
-export const CARD_VERSION = "1.1.0";
+export const CARD_VERSION = "1.2.0";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -755,7 +755,12 @@ export class LayerCard extends LitElement {
     this._layout();
   }
 
-  private _overlayEl(): (HTMLElement & { cancelDrag(): void; nudge(k: string, big?: boolean): void }) | null {
+  /** Phone: drags the selected layer from anywhere on the canvas. */
+  remoteDrag(e: PointerEvent, factor = 0.5): boolean {
+    return this._overlayEl()?.remoteDrag(e, factor) ?? false;
+  }
+
+  private _overlayEl(): (HTMLElement & { cancelDrag(): void; nudge(k: string, big?: boolean): void; remoteDrag(e: PointerEvent, f: number): boolean }) | null {
     return this.renderRoot?.querySelector("layer-card-overlay") as never;
   }
 
@@ -841,7 +846,16 @@ export class LayerCard extends LitElement {
       return;
     }
     const lay = this._layoutId();
-    if (lay) {
+    const sc = this.preview ? bus().scene || undefined : undefined;
+    if (sc) {
+      // Editing a scene: position and size go into the scene.
+      const ls = this._config.layers;
+      d = {
+        ...d,
+        patch: routeScene(ls[d.index], d.patch, sc),
+        more: d.more?.map((m) => ({ index: m.index, patch: routeScene(ls[m.index], m.patch, sc) })),
+      };
+    } else if (lay) {
       const ls = this._config.layers;
       d = {
         ...d,

@@ -23,6 +23,8 @@ interface DragState {
   others: { index: number; rect: Rect; layer: OverlayLayer }[];
   /** Moved past the touch slop (a few pixels). */
   moved?: boolean;
+  /** Finger moves this much per pixel: a drag away from the layer moves it finer (phone). */
+  factor?: number;
 }
 
 /**
@@ -199,8 +201,8 @@ export class LayerCardOverlay extends LitElement {
       d.moved = true;
       clearTimeout(this._press);
     }
-    const dx = (e.clientX - d.startX) / s;
-    const dy = (e.clientY - d.startY) / s;
+    const dx = ((e.clientX - d.startX) * (d.factor ?? 1)) / s;
+    const dy = ((e.clientY - d.startY) * (d.factor ?? 1)) / s;
     const r = d.rect;
     const l = d.layer;
     const { W, H } = this;
@@ -370,6 +372,25 @@ export class LayerCardOverlay extends LitElement {
       .map((j) => ({ index: j, patch: this._strip(j, patchFor(this.layers[j])) }));
     this._emit("lc-patch", { index: i, patch: patchFor(l), commit: true, more });
   };
+
+  /** Phone: a finger anywhere on the canvas drags the selected layers, at `factor` of its speed. */
+  remoteDrag(e: PointerEvent, factor = 0.5): boolean {
+    const index = this.selected;
+    const layer = this.layers[index];
+    const rect = this.rects[index];
+    if (!layer || layer.locked || !rect?.width) return false;
+    (this.renderRoot.querySelector(".overlay") as HTMLElement)?.setPointerCapture(e.pointerId);
+    const others = this.multi
+      .filter((i) => i !== index && this.layers[i] && !this.layers[i].locked && this.rects[i]?.width)
+      .map((i) => ({ index: i, rect: { ...this.rects[i] }, layer: { ...this.layers[i] } }));
+    this._drag = { index, mode: "move", startX: e.clientX, startY: e.clientY, rect: { ...rect }, layer: { ...layer }, pointerId: e.pointerId, others, factor };
+    return true;
+  }
+
+  /** Whether a drag is running. */
+  get dragging(): boolean {
+    return !!this._drag?.moved;
+  }
 
   /** Moves the selection one step, like an arrow key (the phone's nudge pad). */
   nudge(key: string, big = false): void {
