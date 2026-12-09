@@ -19,13 +19,14 @@ import "./control";
 import { renderTemplate } from "./template";
 import { checkConditions, TEMPLATE_EVENT } from "./conditions";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
-import { containers, descendants, designFor, inLayout, layerTree, pageHeight, routeLayout, warpMatrix } from "./layout";
-import { templateEntities } from "./template";
+import { containers, descendants, designFor, inLayout, layerTree, pageHeight, pageWidth, routeLayout, warpMatrix } from "./layout";
+import { attachMap, clampView, mapLimits, startView, zoomAt, type MapBox, type MapView } from "./mapview";
+import { templateEntities, templateTimed } from "./template";
 import { cameraOf } from "./camera";
 import { luminance, parseColor, pictureLuminance } from "./color";
 import type { Rect } from "./geometry";
-import { computeLayer } from "./style";
-import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
+import { computeLayer, localKey } from "./style";
+import type { ActionConfig, Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
 /** A text layer's own styles. */
@@ -40,10 +41,12 @@ function textStyle(t: NonNullable<LayerConfig["text"]>): string {
     `align-items:${t.valign === "middle" ? "center" : t.valign === "bottom" ? "flex-end" : "flex-start"}`,
     t.line_height ? `line-height:${t.line_height}` : "",
     t.letter_spacing ? `letter-spacing:${t.letter_spacing}px` : "",
+    t.transform ? `text-transform:${t.transform}` : "",
+    t.padding ? `padding:${t.padding}px;box-sizing:border-box` : "",
   ].filter(Boolean).join(";");
 }
 
-export const CARD_VERSION = "0.20.41";
+export const CARD_VERSION = "0.50.0";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -317,6 +320,22 @@ export class LayerCard extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     this.addEventListener("lc-video-blocked", this._onVideoBlocked);
+    this.addEventListener("lc-local-action", this._onLocalAction as EventListener);
+    this._mapOff ??= attachMap({
+      el: this,
+      viewport: () => (this._moveMode() === "map" ? (this.renderRoot?.querySelector("ha-card") as HTMLElement | null) : null),
+      box: () => (this._moveMode() === "map" ? this._mapBox() : undefined),
+      cfg: () => this._config?.map,
+      get: () => this._mapView ?? { s: this._scale || 1, x: 0, y: 0 },
+      set: (v, animate) => this._setMapView(v, animate),
+      cancelTap: () => {
+        const st = this._tapState;
+        if (st?.timer) window.clearTimeout(st.timer);
+        if (st?.pending) window.clearTimeout(st.pending);
+        this._tapState = undefined;
+      },
+      idle: () => this._mapIdle(),
+    });
     this._editorOpen = bus().active > 0;
     if (!this._io && typeof IntersectionObserver !== "undefined") {
       this._io = new IntersectionObserver(([e]) => {
@@ -346,6 +365,10 @@ export class LayerCard extends LitElement {
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    this._mapOff?.();
+    this._mapOff = undefined;
+    window.clearTimeout(this._springTimer);
+    window.clearTimeout(this._snapTimer);
     this._unlistenScroll();
     window.clearInterval(this._picTimer);
     this._picTimer = undefined;
@@ -497,8 +520,25 @@ export class LayerCard extends LitElement {
       offsetY = Math.max(pad / 2, (hostH - h * scale) / 2) + this._panY;
     } else if (design && design.width > 0 && design.height > 0) {
       layoutW = design.width;
-      scale = fitScale({ width: design.width, height: pageHeight(design) }, hostW, this._availHeight(), c.fit ?? "width");
-      offsetX = Math.max(0, (hostW - design.width * scale) / 2);
+      const mode = this._moveMode();
+      const one = fitScale({ width: pageWidth(design), height: pageHeight(design) }, hostW, this._availHeight(), c.fit ?? "width");
+      if (mode === "map" && hostW > 0) {
+        // Map style: a viewport one screen big; the canvas moves and zooms inside it.
+        const vp = { w: hostW, h: Math.round(pageHeight(design) * one) };
+        if (vp.w !== this._vp.w || vp.h !== this._vp.h) this._vp = vp;
+        const box = this._mapBox();
+        if (box) this._mapView = !this._mapView || !this._mapTouched ? startView(box, c.map) : clampView(this._mapView, box, c.map);
+        scale = this._mapView?.s ?? one;
+        offsetX = 0;
+      } else if (mode === "horizontal" && hostW > 0) {
+        scale = one;
+        offsetX = 0;
+        const vp = { w: hostW, h: Math.round(design.height * one) };
+        if (vp.w !== this._vp.w || vp.h !== this._vp.h) this._vp = vp;
+      } else {
+        scale = fitScale({ width: design.width, height: pageHeight(design) }, hostW, this._availHeight(), c.fit ?? "width");
+        offsetX = Math.max(0, (hostW - design.width * scale) / 2);
+      }
     } else if (this._inEditor) {
       const want = this._wantedWidth();
       if (want && hostW) {
@@ -514,11 +554,162 @@ export class LayerCard extends LitElement {
       this._lastZoomSent = scale;
       this.dispatchEvent(new CustomEvent("lc-zoom", { detail: { scale, fit: this._zoom === 0 } }));
     }
+    if (this.expanded) {
+      const key = `${scale.toFixed(4)}|${Math.round(offsetX)}|${Math.round(offsetY)}|${hostW}|${this.clientHeight}|${this._canvasH}`;
+      if (key !== this._lastViewSent) {
+        this._lastViewSent = key;
+        this.dispatchEvent(new CustomEvent("lc-view"));
+      }
+    }
     const canvas = this.renderRoot?.querySelector(".canvas") as HTMLElement | null;
     if (canvas && canvas.clientHeight !== this._canvasH) this._canvasH = canvas.clientHeight;
   };
 
   private _lastZoomSent = 0;
+  private _lastViewSent = "";
+
+  // ---- Horizontal pages and map style (dashboard only; the editor always shows the whole canvas) ----
+  private _vp = { w: 0, h: 0 };
+  private _mapView?: MapView;
+  private _mapTouched = false;
+  private _mapOff?: () => void;
+  private _springTimer?: number;
+  private _snapTimer?: number;
+  private _hPage = 0;
+  private _vPage = 0;
+
+  /** How the card moves on the dashboard, or undefined when it doesn't (or is being edited). */
+  private _moveMode(): "vertical" | "horizontal" | "map" | undefined {
+    const c = this._config;
+    if (!c || this.expanded || this._inEditor || this._editing) return undefined;
+    const d = this._design();
+    if (!d || !(d.width > 0 && d.height > 0)) return undefined;
+    const m = c.movement ?? ((d.pages ?? 1) > 1 ? "vertical" : undefined);
+    if (m === "horizontal") return (d.pages_across ?? 1) > 1 ? "horizontal" : undefined;
+    if (m === "vertical") return (d.pages ?? 1) > 1 ? "vertical" : undefined;
+    return m === "map" ? "map" : undefined;
+  }
+
+  private _mapBox(): MapBox | undefined {
+    const d = this._design();
+    if (!d || !this._vp.w || !this._vp.h) return undefined;
+    return { vw: this._vp.w, vh: this._vp.h, cw: d.width, ch: d.height, pw: pageWidth(d), ph: pageHeight(d) };
+  }
+
+  private _setMapView(v: MapView, animate = false): void {
+    this._mapView = v;
+    this._mapTouched = true;
+    this._scale = v.s;
+    window.clearTimeout(this._springTimer);
+    this._applyMap(animate);
+  }
+
+  /** Moves the canvas without a full render (gestures run at 60 fps). */
+  private _applyMap(animate = false): void {
+    const v = this._mapView;
+    const sc = this.renderRoot?.querySelector(".scaler") as HTMLElement | null;
+    if (!v || !sc) return;
+    sc.style.transition = animate ? "transform 0.35s ease" : "";
+    sc.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.s})`;
+    if (animate) window.setTimeout(() => (sc.style.transition = ""), 400);
+    const box = this._mapBox();
+    const mm = this.renderRoot?.querySelector(".mm-view") as HTMLElement | null;
+    if (mm && box) {
+      const l = Math.max(0, -v.x / v.s / box.cw);
+      const t = Math.max(0, -v.y / v.s / box.ch);
+      mm.style.left = `${l * 100}%`;
+      mm.style.top = `${t * 100}%`;
+      mm.style.width = `${Math.min(1 - l, box.vw / v.s / box.cw) * 100}%`;
+      mm.style.height = `${Math.min(1 - t, box.vh / v.s / box.ch) * 100}%`;
+    }
+    const reset = this.renderRoot?.querySelector(".map-reset") as HTMLElement | null;
+    if (reset && box) {
+      const st = startView(box, this._config?.map);
+      reset.classList.toggle("off", Math.abs(st.s - v.s) < 0.001 && Math.abs(st.x - v.x) < 1 && Math.abs(st.y - v.y) < 1);
+    }
+    this._applyPins();
+  }
+
+  /** The user let go: spring back after a while, if asked. */
+  private _mapIdle(): void {
+    window.clearTimeout(this._springTimer);
+    const secs = Number(this._config?.map?.spring_back) || 0;
+    if (secs > 0) this._springTimer = window.setTimeout(() => this._mapReset(), secs * 1000);
+  }
+
+  private _mapReset(): void {
+    const box = this._mapBox();
+    if (!box) return;
+    this._setMapView(startView(box, this._config?.map), true);
+    this._mapTouched = false;
+  }
+
+  private _mapZoom(k: number): void {
+    const box = this._mapBox();
+    if (!box || !this._mapView) return;
+    this._setMapView(zoomAt(this._mapView, k, box.vw / 2, box.vh / 2, box, this._config?.map), true);
+    this._mapIdle();
+  }
+
+  private _onHScroll = (e: Event): void => {
+    const el = e.currentTarget as HTMLElement;
+    const pw = this._vp.w || el.clientWidth;
+    const page = pw ? Math.round(el.scrollLeft / pw) : 0;
+    if (page !== this._hPage) this._hPage = page;
+    this.renderRoot?.querySelectorAll(".dots span").forEach((d, k) => d.classList.toggle("on", k === page));
+    this._applyPins();
+  };
+
+  private _goHPage(k: number): void {
+    const el = this.renderRoot?.querySelector(".hscroller") as HTMLElement | null;
+    if (!el) return;
+    const left = k * (this._vp.w || el.clientWidth);
+    el.scrollTo({ left, behavior: "smooth" });
+    // A layout change can cancel a smooth scroll: make sure it gets there.
+    window.setTimeout(() => {
+      if (Math.abs(el.scrollLeft - left) > 2) el.scrollTo({ left });
+    }, 700);
+  }
+
+  /** Vertical pages: keeps the page dots on the part of the card on screen, and settles on whole pages. */
+  private _vertical(): void {
+    const c = this._config;
+    const d = this._design();
+    const canvas = this.renderRoot?.querySelector(".canvas") as HTMLElement | null;
+    if (!c || !d || !canvas || this._moveMode() !== "vertical") return;
+    const n = d.pages ?? 1;
+    const r = canvas.getBoundingClientRect();
+    const ph = r.height / n;
+    const header = parseFloat(getComputedStyle(this).getPropertyValue("--header-height")) || 56;
+    const page = Math.max(0, Math.min(n - 1, Math.round((header - r.top) / ph)));
+    this._vPage = page;
+    const dots = this.renderRoot?.querySelector(".dots") as HTMLElement | null;
+    if (dots) {
+      dots.querySelectorAll("span").forEach((s, k) => s.classList.toggle("on", k === page));
+      const top = Math.max(0, header - r.top);
+      const bottom = Math.min(r.height, window.innerHeight - r.top);
+      const pos = c.page_dots;
+      const y = pos === "top" ? top + 8 : pos === "bottom" ? bottom - 24 : (top + bottom) / 2;
+      dots.style.top = `${Math.max(0, Math.min(r.height - 16, y))}px`;
+    }
+    if (c.pages_snap) {
+      window.clearTimeout(this._snapTimer);
+      this._snapTimer = window.setTimeout(() => {
+        const r2 = canvas.getBoundingClientRect();
+        // Only while the card fills the screen, so scrolling past it is never fought.
+        if (r2.top > header + 2 || r2.bottom < window.innerHeight - 2) return;
+        const k = Math.max(0, Math.min(n - 1, Math.round((header - r2.top) / (r2.height / n))));
+        if (Math.abs(r2.top + k * (r2.height / n) - header) > 4) this._scrollToPage(k + 1);
+      }, 180);
+    }
+  };
+
+  /** Workspace: where the canvas sits in the view, for the navigator. */
+  get viewInfo(): { scale: number; offsetX: number; offsetY: number; viewW: number; viewH: number; canvasW: number; canvasH: number } {
+    const d = this._design();
+    const h = d && d.width > 0 && d.height > 0 ? d.height : this._canvasH;
+    return { scale: this._scale || 1, offsetX: this._offsetX, offsetY: this._offsetY, viewW: this.clientWidth, viewH: this.clientHeight, canvasW: this._layoutW, canvasH: h };
+  }
 
   /** Workspace: zoom to a scale, keeping the point (px, py) of the view still. 0 fits the view. */
   zoomTo(next: number, px?: number, py?: number): void {
@@ -638,6 +829,18 @@ export class LayerCard extends LitElement {
     emit("patch", d);
   };
 
+  /** Double-click on a text layer: the editor opens a box over it to type in, with a small toolbar. */
+  private _onOverlayDbl = (e: MouseEvent): void => {
+    const i = this._selected;
+    const l = this._config?.layers[i];
+    if (!l?.text || !this.expanded) return;
+    const el = this.renderRoot?.querySelector(`.layer[data-layer="${i}"]:not(.ghost)`) as HTMLElement | null;
+    const r = el?.getBoundingClientRect();
+    if (!r || e.clientX < r.left - 4 || e.clientX > r.right + 4 || e.clientY < r.top - 4 || e.clientY > r.bottom + 4) return;
+    e.stopPropagation();
+    emit("edit-text", { index: i, left: r.left, top: r.top, width: r.width, height: r.height });
+  };
+
   private _onOverlaySelect = (e: Event): void => {
     e.stopPropagation();
     const i = (e as CustomEvent<number>).detail;
@@ -702,6 +905,7 @@ export class LayerCard extends LitElement {
     if (this._pinFrame) return;
     this._pinFrame = requestAnimationFrame(() => {
       this._pinFrame = 0;
+      this._vertical();
       this._applyPins();
     });
   };
@@ -710,6 +914,11 @@ export class LayerCard extends LitElement {
   private _applyPins(): void {
     const ls = this._config?.layers ?? [];
     if (!ls.some((l) => l.pinned)) return;
+    const mode = this._moveMode();
+    if (mode === "map" || mode === "horizontal") {
+      this._applyPinsMoving(mode);
+      return;
+    }
     const off = this.expanded || this._editing || this._inEditor;
     const s = this._scale || 1;
     const S = off ? 0 : this._scrolled() / s;
@@ -725,6 +934,50 @@ export class LayerCard extends LitElement {
       const o = Math.min(S, room);
       for (const e of els) e.style.marginTop = o > 0 ? `${o}px` : "";
     });
+  }
+
+  /** Pinned layers on a horizontal or map card stay where they started on screen (and their size, on a map). */
+  private _applyPinsMoving(mode: "map" | "horizontal"): void {
+    const ls = this._config?.layers ?? [];
+    const box = this._mapBox();
+    const v = this._mapView;
+    const st = mode === "map" && box ? startView(box, this._config?.map) : undefined;
+    const hs = this.renderRoot?.querySelector(".hscroller") as HTMLElement | null;
+    const sl = mode === "horizontal" && hs ? hs.scrollLeft / (this._scale || 1) : 0;
+    ls.forEach((l, i) => {
+      if (!l.pinned || l.folder) return;
+      const els = Array.from(this.renderRoot?.querySelectorAll(`.layer[data-layer="${i}"]`) ?? []) as HTMLElement[];
+      for (const e of els) {
+        e.style.marginTop = "";
+        if (mode === "horizontal") {
+          e.style.translate = sl ? `${sl}px 0px` : "";
+          continue;
+        }
+        if (!v || !st) continue;
+        const cx = e.offsetLeft + e.offsetWidth / 2;
+        const cy = e.offsetTop + e.offsetHeight / 2;
+        const dx = (st.x + st.s * cx - v.x) / v.s - cx;
+        const dy = (st.y + st.s * cy - v.y) / v.s - cy;
+        e.style.translate = `${dx}px ${dy}px`;
+        e.style.scale = String(st.s / v.s);
+      }
+    });
+  }
+
+  /** Text set to shrink to fit: steps the font size down until the words fit their box. */
+  private _shrinkText(): void {
+    const els = this.renderRoot?.querySelectorAll(".text.shrink") as NodeListOf<HTMLElement> | undefined;
+    if (!els?.length) return;
+    for (const el of els) {
+      const base = Number(el.dataset.size) || 24;
+      el.style.fontSize = `${base}px`;
+      for (let k = 0; k < 4; k++) {
+        const over = Math.max(el.scrollHeight / Math.max(1, el.clientHeight), el.scrollWidth / Math.max(1, el.clientWidth));
+        if (over <= 1.01) break;
+        const now = parseFloat(el.style.fontSize) || base;
+        el.style.fontSize = `${Math.max(6, Math.floor((now / over) * 0.98))}px`;
+      }
+    }
   }
 
   /** A picture's dominant colour arrived: redraw the layers that use it. */
@@ -767,11 +1020,11 @@ export class LayerCard extends LitElement {
       const showAll = this.expanded && bus().showAll;
       const onPicture = this._onPicture;
       const pics = this._shownPics;
-      views = this._config.layers.map((l, i) => computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now, showAll, onPicture, shownPicture: pics.get(i) }));
+      views = this._config.layers.map((l, i) => computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now, showAll, onPicture, shownPicture: pics.get(i), local: this._local }));
       this._config.layers.forEach((l, i) => {
         if (l.auto_color !== true) return;
         const color = this._autoColor(i, views);
-        if (color) views[i] = computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now, color, showAll, onPicture, shownPicture: pics.get(i) });
+        if (color) views[i] = computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now, color, showAll, onPicture, shownPicture: pics.get(i), local: this._local });
       });
     } catch (e) {
       this._error = (e as Error).message;
@@ -870,6 +1123,8 @@ export class LayerCard extends LitElement {
       }
     }
     for (const l of this._config.layouts ?? []) if (l.media) queries.add(l.media);
+    // Text showing the time or "5 minutes ago" is redrawn as time passes.
+    timed ||= this._config.layers.some((l) => templateTimed(l.text?.content));
     const turns = this._config.layers.some((l) => l.share?.arrange === "turns");
     const refresh = this._config.layers.some((l) => Number(l.background_image?.refresh) > 0) || Number(this._config.background_image?.refresh) > 0;
     if (turns || timed || refresh) {
@@ -937,10 +1192,12 @@ export class LayerCard extends LitElement {
   });
 
   protected updated(changed: PropertyValues): void {
+    const vert = this._moveMode() === "vertical" && !!(this._config?.page_dots && this._config.page_dots !== "none" || this._config?.pages_snap);
     const pins = !!this._config?.layers.some((l) => l.pinned);
-    if (pins) this._listenScroll();
+    if (pins || vert) this._listenScroll();
     else this._unlistenScroll();
     if (pins) this._applyPins();
+    if (vert) this._vertical();
     // Cards draw their pictures later (album art changes with the song), so look again every couple of seconds.
     const wantScan = (this._config?.layers ?? []).some((l) => (l.effects ?? []).some((e) => e.type === "dominant_color"));
     if (wantScan && !this._picTimer) {
@@ -954,6 +1211,8 @@ export class LayerCard extends LitElement {
     this.renderRoot?.querySelectorAll(".warped, .gradfx").forEach((el) => this._warpRo.observe(el));
     this._measureClips();
     this._syncPageDefs();
+    this._shrinkText();
+    if (this._moveMode() === "map") this._applyMap();
     if (!this._sizeRo) {
       const canvas = this.renderRoot?.querySelector(".canvas");
       if (canvas) {
@@ -1066,9 +1325,73 @@ export class LayerCard extends LitElement {
 
   private _tapState?: { i: number; timer?: number; held: boolean; last: number; pending?: number };
 
+  // ---------- actions inside the card: show, hide and toggle layers, scroll to a page ----------
+
+  /** Layers shown (true) or hidden (false) by taps inside the card, by id or name. Kept until the page reloads. */
+  private _local = new Map<string, boolean>();
+  private _localTimer?: number;
+
+  /** A control in this card asked for a `layer-card` action. */
+  private _onLocalAction = (e: CustomEvent<ActionConfig>): void => {
+    e.stopPropagation();
+    if (!this._editing) this.runLocalAction(e.detail);
+  };
+
+  /** Runs a `layer-card` action. */
+  runLocalAction(a: ActionConfig): void {
+    const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : v === undefined || v === null || v === "" ? [] : [String(v)]);
+    const before = new Map(this._local);
+    const layers = this._config?.layers ?? [];
+    const shownNow = (key: string): boolean => {
+      if (this._local.has(key)) return this._local.get(key)!;
+      const l = layers.find((x) => localKey(x) === key);
+      return !!l && !l.hidden;
+    };
+    for (const k of list(a.hide)) this._local.set(k, false);
+    for (const k of list(a.show)) this._local.set(k, true);
+    for (const k of list(a.toggle)) this._local.set(k, !shownNow(k));
+    if (a.page !== undefined) this._scrollToPage(Number(a.page));
+    const secs = Number(a.reset_after);
+    if (secs > 0) {
+      window.clearTimeout(this._localTimer);
+      this._localTimer = window.setTimeout(() => {
+        this._local = before;
+        this._recompute(true);
+        this.requestUpdate();
+      }, secs * 1000);
+    }
+    this._recompute(true);
+    this.requestUpdate();
+  }
+
+  /** Scrolls whatever holds the card so page `n` of a scrolling design is at the top of the screen. */
+  private _scrollToPage(n: number): void {
+    const d = designFor(this._config!, this._layoutId());
+    const pages = d?.pages ?? 1;
+    const canvas = this.renderRoot?.querySelector(".canvas") as HTMLElement | null;
+    if (!canvas || !d) return;
+    const page = Math.max(1, Math.min(pages, Math.round(n) || 1));
+    const r = canvas.getBoundingClientRect();
+    const target = r.top + (r.height / pages) * (page - 1);
+    // The innermost box around the card that scrolls, else the window.
+    let n2: Node | null = this;
+    let hops = 0;
+    while (n2 && hops++ < 200) {
+      const p: Node | null = (n2 as Element).parentElement ?? ((n2.getRootNode() as ShadowRoot).host || null);
+      if (p instanceof HTMLElement && /auto|scroll|overlay/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight) {
+        p.scrollBy({ top: target - p.getBoundingClientRect().top, behavior: "smooth" });
+        return;
+      }
+      n2 = p;
+    }
+    window.scrollBy({ top: target, behavior: "smooth" });
+  }
+
   private _fireAction(i: number, action: "tap" | "hold" | "double_tap"): void {
     const l = this._config?.layers[i];
     if (!l) return;
+    const own = l[`${action}_action`];
+    if (own?.action === "layer-card") return this.runLocalAction(own);
     const entity = l.entity ?? (l.card as { entity?: string } | undefined)?.entity;
     const config = { entity, tap_action: l.tap_action, hold_action: l.hold_action, double_tap_action: l.double_tap_action };
     this.dispatchEvent(new CustomEvent("hass-action", { detail: { config, action }, bubbles: true, composed: true }));
@@ -1344,6 +1667,7 @@ export class LayerCard extends LitElement {
       )}${catcher}</div>`;
     }
     let content: unknown = nothing;
+    if (typeof l.font === "string" && l.font) ensureFonts([l.font]);
     if (l.shape) content = renderShape(l.shape);
     else if (l.picture) {
       const pc = l.picture;
@@ -1361,7 +1685,7 @@ export class LayerCard extends LitElement {
       const t = l.text;
       const ts = textStyle(t);
       ensureFonts(fontsIn(t.content, t.font));
-      content = html`<div class="text" style=${ts}>${v.rich ? html`<div class="rt-body">${unsafeHTML(v.text ?? "")}</div>` : v.text}</div>`;
+      content = html`<div class="text ${t.fit === "shrink" ? "shrink" : ""}" data-size=${Number(t.size ?? 24)} style=${ts}>${v.rich ? html`<div class="rt-body">${unsafeHTML(v.text ?? "")}</div>` : v.text}</div>`;
     } else if (l.card) {
       const cam = cameraOf(l);
       if (cam && this._camerasPaused()) {
@@ -1389,6 +1713,43 @@ export class LayerCard extends LitElement {
         style="${base}; filter: url(#${this._fxPrefix}-${i}-g${j}); mix-blend-mode: ${String(e.blend)}; pointer-events: none">${clip(content)}</div>`,
     );
     return html`${ghosts}${main}`;
+  }
+
+  /** Wraps the canvas for horizontal pages (a scroller with snap points) and adds dots, mini map and zoom buttons. */
+  private _moveWrap(move: ReturnType<LayerCard["_moveMode"]>, inner: unknown): unknown {
+    const c = this._config!;
+    const d = this._design();
+    const dotsAt = c.page_dots && c.page_dots !== "none" ? c.page_dots : undefined;
+    const dots = (n: number, on: number, go: (k: number) => void) =>
+      dotsAt && n > 1
+        ? html`<div class="dots map-ui dots-${dotsAt}">${Array.from({ length: n }, (_, k) => html`<span class=${k === on ? "on" : ""} @click=${(e: Event) => {
+            e.stopPropagation();
+            go(k);
+          }}></span>`)}</div>`
+        : nothing;
+    if (move === "horizontal" && d) {
+      const across = d.pages_across ?? 1;
+      const pw = this._vp.w;
+      return html`<div class="hscroller ${c.pages_snap === false ? "" : "snap"}" @scroll=${this._onHScroll}>
+          ${inner}
+          <div class="hspace" style="width:${pw * across}px"></div>
+          ${Array.from({ length: across }, (_, k) => html`<div class="snap-pt" style="left:${k * pw}px;width:${pw}px"></div>`)}
+        </div>
+        ${dots(across, this._hPage, (k) => this._goHPage(k))}`;
+    }
+    if (move === "vertical" && d) return html`${inner}${dots(d.pages ?? 1, this._vPage, (k) => this._scrollToPage(k + 1))}`;
+    if (move === "map" && d) {
+      const mm = c.map?.minimap && c.map.minimap !== "none" ? c.map.minimap : undefined;
+      const stop = (e: Event) => e.stopPropagation();
+      return html`${inner}
+        ${mm ? html`<div class="minimap map-ui mm-${mm}" style="aspect-ratio:${d.width} / ${d.height}"><div class="mm-view"></div></div>` : nothing}
+        <div class="map-btns map-ui ${mm === "bottom-left" ? "right" : ""}" @pointerdown=${stop} @pointerup=${stop}>
+          <button aria-label="Zoom in" @click=${() => this._mapZoom(1.5)}>＋</button>
+          <button aria-label="Zoom out" @click=${() => this._mapZoom(1 / 1.5)}>－</button>
+          <button class="map-reset off" aria-label="Back to the start" @click=${() => this._mapReset()}>⤢</button>
+        </div>`;
+    }
+    return inner;
   }
 
   protected render() {
@@ -1422,15 +1783,21 @@ export class LayerCard extends LitElement {
     const tree = layerTree(c.layers);
     const scaled = this._layoutW > 0;
     const ex = this.expanded;
-    const scalerStyle = scaled
-      ? `width:${this._layoutW}px;transform:scale(${this._scale});${ex ? "" : `margin-left:${this._offsetX}px;`}--inv:${1 / (this._scale || 1)}`
-      : "";
-    let heightStyle = scaled && this._canvasH ? `; height:${Math.ceil(this._canvasH * this._scale)}px` : "";
+    const move = this._moveMode();
+    const mv = move === "map" ? this._mapView : undefined;
+    const scalerStyle = mv
+      ? `width:${this._layoutW}px;transform:translate(${mv.x}px, ${mv.y}px) scale(${mv.s});--inv:${1 / mv.s}`
+      : scaled
+        ? `width:${this._layoutW}px;transform:scale(${this._scale});${ex || move === "horizontal" ? "" : `margin-left:${this._offsetX}px;`}--inv:${1 / (this._scale || 1)}`
+        : "";
+    let heightStyle = (move === "map" || move === "horizontal") && this._vp.h
+      ? `; height:${this._vp.h}px`
+      : scaled && this._canvasH ? `; height:${Math.ceil(this._canvasH * this._scale)}px` : "";
     if (ex && scaled) heightStyle += `; width:${this._layoutW * this._scale}px; position:absolute; left:${this._offsetX}px; top:${this._offsetY}px`;
     const d = design && design.width > 0 && design.height > 0 ? design : undefined;
     return html`
-      <ha-card style=${cardStyle + heightStyle} class="${this._editing ? "editing" : ""} ${this._inEditor ? "in-editor" : ""} ${ex ? "workspace" : ""} ${c.show_outside ? "spill" : ""}">
-        <div class="scaler ${scaled ? "scaled" : ""}" style=${scalerStyle}>
+      <ha-card style=${cardStyle + heightStyle} class="${move ? `move-${move}` : ""} ${this._editing ? "editing" : ""} ${this._inEditor ? "in-editor" : ""} ${ex ? "workspace" : ""} ${c.show_outside ? "spill" : ""}">
+        ${this._moveWrap(move, html`        <div class="scaler ${scaled ? "scaled" : ""}" style=${scalerStyle}>
         <div class="canvas" style=${canvasStyle}>
           ${this._views.some((v) => v.ghosts.length || v.effects.some((e) => e.enabled !== false && isSvgEffect(e)))
             ? html`<svg class="defs" width="0" height="0" aria-hidden="true">
@@ -1451,8 +1818,9 @@ export class LayerCard extends LitElement {
             : nothing}
           ${tree.top.map((i) => this._renderLayer(i, tree))}
           ${this._inEditor && d
-            ? html`<div class="frame"><span class="frame-label">${d.width} × ${pageHeight(d)} px${(d.pages ?? 1) > 1 ? ` · ${d.pages} pages` : ""}</span>
-                ${Array.from({ length: (d.pages ?? 1) - 1 }, (_, k) => html`<div class="page-line" style="top:${(100 * (k + 1)) / (d.pages ?? 1)}%"><span>Page ${k + 2}</span></div>`)}
+            ? html`<div class="frame"><span class="frame-label">${pageWidth(d)} × ${pageHeight(d)} px${(d.pages ?? 1) * (d.pages_across ?? 1) > 1 ? ` · ${(d.pages ?? 1) * (d.pages_across ?? 1)} ${c.movement === "map" ? "screens" : "pages"}` : ""}</span>
+                ${Array.from({ length: (d.pages ?? 1) - 1 }, (_, k) => html`<div class="page-line" style="top:${(100 * (k + 1)) / (d.pages ?? 1)}%"><span>${(d.pages_across ?? 1) > 1 ? "" : `Page ${k + 2}`}</span></div>`)}
+                ${Array.from({ length: (d.pages_across ?? 1) - 1 }, (_, k) => html`<div class="page-line across" style="left:${(100 * (k + 1)) / (d.pages_across ?? 1)}%"></div>`)}
                 ${ex
                   ? html`<div class="page-ctl" @pointerdown=${(e: Event) => e.stopPropagation()}>
                       <button title="Make the page one screen taller, for a scrolling page" @click=${() => bus().dispatchEvent(new CustomEvent("pages", { detail: 1 }))}>＋ Add page</button>
@@ -1482,6 +1850,7 @@ export class LayerCard extends LitElement {
               @lc-multi=${this._onOverlayMulti}
               @lc-patch=${this._onOverlayPatch}
               @lc-select=${this._onOverlaySelect}
+              @dblclick=${this._onOverlayDbl}
               @lc-context=${(e: CustomEvent) => {
                 e.stopPropagation();
                 emit("context", e.detail);
@@ -1492,7 +1861,7 @@ export class LayerCard extends LitElement {
               }}
             ></layer-card-overlay>`
           : nothing}
-        </div>
+        </div>`)}
       </ha-card>
     `;
   }
@@ -1562,6 +1931,16 @@ export class LayerCard extends LitElement {
       right: 0;
       border-top: calc(2px * var(--inv, 1)) dashed rgba(3, 169, 244, 0.7);
     }
+    .page-line.across {
+      top: 0;
+      bottom: 0;
+      right: auto;
+      border-top: none;
+      border-left: calc(2px * var(--inv, 1)) dashed rgba(3, 169, 244, 0.7);
+    }
+    .page-line span:empty {
+      display: none;
+    }
     .page-line span {
       position: absolute;
       right: 0;
@@ -1611,6 +1990,146 @@ export class LayerCard extends LitElement {
     }
     .scaler.scaled {
       transform-origin: 0 0;
+    }
+    /* Horizontal pages: the card is a sideways scroller; map style: a fixed viewport the canvas moves in. */
+    ha-card.move-horizontal,
+    ha-card.move-map {
+      position: relative;
+      overflow: hidden;
+    }
+    ha-card.move-map {
+      touch-action: none;
+      user-select: none;
+    }
+    ha-card.move-map .scaler {
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+    .hscroller {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow-x: auto;
+      overflow-y: hidden;
+      scrollbar-width: none;
+      overscroll-behavior-x: contain;
+    }
+    .hscroller::-webkit-scrollbar {
+      display: none;
+    }
+    .hscroller.snap {
+      scroll-snap-type: x mandatory;
+    }
+    .hscroller > .scaler {
+      position: absolute;
+      top: 0;
+      left: 0;
+    }
+    .hspace {
+      height: 1px;
+    }
+    .snap-pt {
+      position: absolute;
+      top: 0;
+      height: 1px;
+      scroll-snap-align: start;
+      pointer-events: none;
+    }
+    .dots {
+      position: absolute;
+      z-index: 10000;
+      display: flex;
+      gap: 7px;
+      padding: 5px 8px;
+      border-radius: 99px;
+      background: rgba(0, 0, 0, 0.25);
+      left: 50%;
+      transform: translateX(-50%);
+    }
+    .dots-bottom {
+      bottom: 8px;
+    }
+    .dots-top {
+      top: 8px;
+    }
+    .dots-right {
+      right: 8px;
+      left: auto;
+      transform: translateY(-50%);
+      flex-direction: column;
+      top: 50%;
+    }
+    ha-card.move-vertical .dots {
+      bottom: auto;
+    }
+    ha-card.move-vertical .dots-right {
+      transform: translateY(-50%);
+    }
+    .dots span {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.5);
+      cursor: pointer;
+    }
+    .dots span.on {
+      background: #fff;
+    }
+    .minimap {
+      position: absolute;
+      z-index: 10000;
+      width: 90px;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.5);
+      border-radius: 4px;
+      pointer-events: none;
+    }
+    .mm-bottom-right {
+      right: 8px;
+      bottom: 8px;
+    }
+    .mm-bottom-left {
+      left: 8px;
+      bottom: 8px;
+    }
+    .mm-top-right {
+      right: 8px;
+      top: 8px;
+    }
+    .mm-top-left {
+      left: 8px;
+      top: 8px;
+    }
+    .mm-view {
+      position: absolute;
+      border: 1.5px solid #ff5252;
+      box-sizing: border-box;
+    }
+    .map-btns {
+      position: absolute;
+      z-index: 10000;
+      left: 8px;
+      bottom: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .map-btns.right {
+      left: auto;
+      right: 8px;
+    }
+    .map-btns button {
+      width: 30px;
+      height: 30px;
+      border: none;
+      border-radius: 6px;
+      background: rgba(0, 0, 0, 0.45);
+      color: #fff;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    .map-btns button.off {
+      display: none;
     }
     .canvas {
       position: relative;
@@ -1954,5 +2473,6 @@ if (!customElements.get("layer-card")) {
     preview: true,
     documentationURL: "https://github.com/wayj84/layer-card",
   });
+  (window as unknown as { __layerCardVersion?: string }).__layerCardVersion = CARD_VERSION;
   console.info(`%c LAYER-CARD %c ${CARD_VERSION} `, "color: white; background: #3b6ee8; font-weight: 700", "color: #3b6ee8");
 }

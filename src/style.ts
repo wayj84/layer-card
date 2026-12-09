@@ -70,6 +70,18 @@ export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number
     push("-webkit-backdrop-filter", backdrops.join(" "));
   }
 
+  if (s.font) {
+    const f = /[,'"]|^var\(/.test(s.font) ? s.font : `'${s.font}', var(--ha-font-family-body, Roboto, sans-serif)`;
+    push("font-family", f);
+    for (const v of ["--ha-font-family-body", "--ha-font-family-heading", "--paper-font-common-base_-_font-family", "--mdc-typography-font-family", "--primary-font-family"])
+      push(v, f);
+  }
+  if (typeof s.font_scale === "number" && s.font_scale > 0 && s.font_scale !== 1) {
+    const k = s.font_scale;
+    const sizes: [string, number][] = [["xs", 10], ["s", 12], ["m", 14], ["l", 16], ["xl", 20], ["2xl", 24], ["3xl", 28], ["4xl", 32], ["5xl", 40]];
+    for (const [n, px] of sizes) push(`--ha-font-size-${n}`, `${Math.round(px * k * 10) / 10}px`);
+    push("--lc-font-scale", String(k));
+  }
   if (s.color) {
     push("color", s.color);
     for (const v of ["--primary-text-color", "--secondary-text-color", "--state-icon-color", "--paper-item-icon-color", "--ha-card-header-color", "--mdc-theme-text-primary-on-background"])
@@ -213,16 +225,24 @@ export const ADJUST_DEFAULTS: Record<string, { label: string; amount: number; mi
 };
 
 /** Full computation for one layer: visibility + resolved style string. */
+/** The name a `layer-card` action uses for a layer: its id, else its name. */
+export function localKey(l: LayerConfig): string | undefined {
+  return (l.id as string | undefined) || l.name || undefined;
+}
+
 export function computeLayer(
   layer: LayerConfig,
   index: number,
   hass: Hass,
   matchMedia?: MediaMatcher,
   fxPrefix = "lc-fx",
-  opts: { layout?: string; color?: string; now?: number; showAll?: boolean; onPicture?: () => void; shownPicture?: string } = {},
+  opts: { layout?: string; color?: string; now?: number; showAll?: boolean; onPicture?: () => void; shownPicture?: string; local?: Map<string, boolean> } = {},
 ) {
   const visible = opts.showAll || checkConditions(layer.visibility, hass, matchMedia);
   const settings = resolveBindings(resolveSettings(layer, hass, matchMedia, opts.layout), hass) as ResolvedSettings;
+  // Shown or hidden by a tap inside the card (a popup, a tab), until the page reloads.
+  const key = localKey(layer);
+  if (!opts.showAll && key && opts.local?.has(key)) settings.hidden = !opts.local.get(key);
   // A dominant colour fill becomes a colour overlay in the picture's most dominant colour.
   const fxs = layerEffects(settings);
   if (fxs.some((e) => e.type === "dominant_color")) {
@@ -282,7 +302,7 @@ export function computeLayer(
     bg: backgroundOf(settings, opts.now, hass),
     text: layer.text
       ? isRich(layer.text.content)
-        ? renderTemplate(sanitizeRich(String(layer.text.content)), hass, true)
+        ? sanitizeRich(renderTemplate(sanitizeRich(String(layer.text.content)), hass, true))
         : renderTemplate(String(layer.text.content ?? ""), hass)
       : undefined,
     rich: !!layer.text && isRich(layer.text.content),

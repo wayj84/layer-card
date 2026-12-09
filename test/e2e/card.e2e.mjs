@@ -251,3 +251,140 @@ test("the editor uses Home Assistant's own pickers when they are loaded", async 
   );
   await page.close();
 });
+
+test("taps inside the card show, hide and toggle layers: a popup without helpers", async () => {
+  const page = await mount(
+    {
+      layers: [
+        { name: "Open", shape: { type: "rectangle", fill: "blue" }, width: 20, height: 20, tap_action: { action: "layer-card", toggle: "menu" } },
+        { name: "Menu", id: "menu", folder: {}, hidden: true },
+        { name: "Panel", parent: "menu", shape: { type: "rectangle", fill: "white" }, x: 30, y: 30, width: 40, height: 40 },
+        { name: "Close", parent: "menu", shape: { type: "ellipse", fill: "red" }, x: 60, y: 30, width: 10, height: 10, tap_action: { action: "layer-card", hide: "menu" } },
+        { name: "Toast", shape: { type: "rectangle", fill: "green" }, hidden: true, x: 0, y: 80, width: 100, height: 20 },
+        { name: "Ping", shape: { type: "rectangle", fill: "grey" }, x: 80, y: 0, width: 20, height: 20, tap_action: { action: "layer-card", show: "Toast", reset_after: 1 } },
+      ],
+    },
+    [],
+  );
+  const menuShown = () =>
+    page.evaluate(() => {
+      const el = window.card.shadowRoot.querySelector('[data-layer="1"]');
+      return !!el && getComputedStyle(el).display !== "none";
+    });
+  assert.equal(await menuShown(), false);
+  const press = (i) => page.locator("layer-card").locator(`[data-layer="${i}"] > .tap`).click();
+  await press(0);
+  await page.waitForFunction(() => getComputedStyle(window.card.shadowRoot.querySelector('[data-layer="1"]')).display !== "none");
+  await press(3);
+  await page.waitForFunction(() => getComputedStyle(window.card.shadowRoot.querySelector('[data-layer="1"]')).display === "none");
+  // Nothing went to Home Assistant.
+  assert.deepEqual(await page.evaluate(() => window.actions), []);
+  // A layer shown for a while hides itself again.
+  await press(5);
+  await page.waitForFunction(() => getComputedStyle(window.card.shadowRoot.querySelector('[data-layer="4"]')).display !== "none");
+  await page.waitForFunction(() => getComputedStyle(window.card.shadowRoot.querySelector('[data-layer="4"]')).display === "none", null, { timeout: 3000 });
+  await page.close();
+});
+
+test("text shows how long ago and local numbers", async () => {
+  const page = await mount(
+    { layers: [{ name: "T", text: { content: "{{ sensor.p | number(0) }} W · {{ binary_sensor.d.last_changed | ago }}" } }] },
+    [["sensor.p", "12345.6"], ["binary_sensor.d", "on"]],
+  );
+  await page.evaluate(() => {
+    const h = window.card.hass ?? window.card._hass;
+    const d = { ...h.states["binary_sensor.d"], last_changed: new Date(Date.now() - 3 * 3600_000).toISOString() };
+    window.card.hass = { ...h, states: { ...h.states, "binary_sensor.d": d } };
+  });
+  await page.waitForFunction(() => window.card.shadowRoot.querySelector(".text")?.textContent.includes("3 hours ago"));
+  const t = await page.evaluate(() => window.card.shadowRoot.querySelector(".text").textContent.trim());
+  assert.equal(t, "12,346 W · 3 hours ago");
+  await page.close();
+});
+
+test("the editor sets up show and hide actions for layers in this card", async () => {
+  const page = await mount(
+    {
+      layers: [
+        { name: "Open", shape: { type: "rectangle", fill: "blue" }, tap_action: { action: "layer-card", toggle: "menu" } },
+        { name: "Menu", id: "menu", folder: {}, hidden: true },
+      ],
+    },
+    [],
+  );
+  await page.evaluate(async () => {
+    const ed = await customElements.get("layer-card").getConfigElement();
+    ed.hass = window.card._hass ?? window.card.hass;
+    ed.setConfig(JSON.parse(window.card.configJson));
+    document.body.appendChild(ed);
+  });
+  await page.locator("layer-card-editor").locator("button.edit-btn").click();
+  const ws = page.locator("dialog.lc-ws layer-card-editor");
+  await ws.getByText("Open", { exact: true }).first().click();
+  await ws.locator(".tabs button", { hasText: "Actions" }).first().click();
+  const row = ws.locator(".local-action").first();
+  await row.waitFor();
+  const sel = row.locator("label", { hasText: "menu" }).locator("select");
+  assert.equal(await sel.inputValue(), "toggle");
+  await sel.selectOption("show");
+  assert.equal(await row.locator("label", { hasText: "menu" }).locator("select").inputValue(), "show");
+  assert.deepEqual(await page.evaluate(() => window.errors), []);
+  await page.close();
+});
+
+test("map style: a drag moves the card and doesn't tap; a plain tap still does", async () => {
+  const page = await mount(
+    {
+      movement: "map",
+      map: { start: "center" },
+      design: { width: 400, height: 300, pages: 2, pages_across: 2 },
+      layers: [
+        { name: "Bg", shape: { type: "rectangle", fill: "#333" }, x: 0, y: 0, width: 100, height: 100 },
+        { name: "Go", shape: { type: "rectangle", fill: "red" }, x: 40, y: 40, width: 20, height: 20, tap_action: { action: "call-service", service: "light.toggle", target: { entity_id: "light.a" } } },
+      ],
+    },
+    [["light.a", "on"]],
+    { viewport: { width: 500, height: 700 } },
+  );
+  await page.evaluate(() => (document.getElementById("host").style.width = "400px"));
+  await page.waitForFunction(() => window.card.shadowRoot.querySelector("ha-card.move-map"));
+  const transform = () => page.evaluate(() => window.card.shadowRoot.querySelector(".scaler").style.transform);
+  const t0 = await transform();
+  const r = await page.evaluate(() => {
+    const b = window.card.shadowRoot.querySelector('[data-layer="1"]').getBoundingClientRect();
+    return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+  });
+  await page.mouse.move(r.x, r.y);
+  await page.mouse.down();
+  await page.mouse.move(r.x + 80, r.y + 60, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  assert.notEqual(await transform(), t0);
+  assert.equal(await page.evaluate(() => window.actions.length), 0);
+  const r2 = await page.evaluate(() => {
+    const b = window.card.shadowRoot.querySelector('[data-layer="1"]').getBoundingClientRect();
+    return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+  });
+  await page.mouse.click(r2.x, r2.y);
+  await page.waitForFunction(() => window.actions.length > 0, null, { timeout: 3000 });
+  assert.deepEqual(await page.evaluate(() => window.errors), []);
+  await page.close();
+});
+
+test("horizontal pages scroll sideways with page dots", async () => {
+  const page = await mount(
+    {
+      movement: "horizontal",
+      page_dots: "bottom",
+      design: { width: 400, height: 300, pages_across: 3 },
+      layers: [{ name: "A", shape: { type: "rectangle", fill: "red" }, x: 0, y: 0, width: 33, height: 100 }],
+    },
+    [],
+  );
+  await page.evaluate(() => (document.getElementById("host").style.width = "400px"));
+  await page.waitForFunction(() => window.card.shadowRoot.querySelectorAll(".dots span").length === 3 && window.card.shadowRoot.querySelector(".hscroller").clientWidth === 400);
+  await page.waitForTimeout(200);
+  await page.evaluate(() => window.card.shadowRoot.querySelectorAll(".dots span")[2].click());
+  await page.waitForFunction(() => window.card.shadowRoot.querySelector(".hscroller").scrollLeft > 700, null, { timeout: 3000 });
+  await page.close();
+});

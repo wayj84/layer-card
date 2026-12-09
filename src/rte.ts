@@ -12,7 +12,13 @@ export function valueOptions(hass: Hass | undefined, id: string): [string, strin
     const s = typeof v === "object" ? JSON.stringify(v) : String(v);
     return s.length > 40 ? `${s.slice(0, 40)}…` : s;
   };
-  return [["", `State — ${short(st.state)}`], ...Object.entries(st.attributes ?? {}).map(([k, v]) => [k, `${k} — ${short(v)}`] as [string, string])];
+  return [
+    ["", `State — ${short(st.state)}`],
+    ...Object.entries(st.attributes ?? {}).map(([k, v]) => [k, `${k} — ${short(v)}`] as [string, string]),
+    ...(["last_changed", "last_updated"] as const)
+      .filter((k) => (st as unknown as Record<string, unknown>)[k])
+      .map((k) => [k, `${k === "last_changed" ? "Last changed" : "Last updated"} — ${short((st as unknown as Record<string, unknown>)[k])}`] as [string, string]),
+  ];
 }
 
 interface Block {
@@ -22,11 +28,18 @@ interface Block {
   unit: boolean;
   textCase: "" | "upper" | "lower" | "title";
   fallback: string;
+  /** "" as it is, or a way to show it: ago, time, date, datetime, number (local digits). */
+  show: string;
+  /** Filters the menu has no setting for, kept as they are. */
+  extra: string[];
 }
 
 function toExpr(b: Block): string {
   const f: string[] = [];
-  if (b.round !== "") f.push(`round(${b.round})`);
+  if (b.show === "number") f.push(b.round !== "" ? `number(${b.round})` : "number");
+  else if (b.round !== "") f.push(`round(${b.round})`);
+  if (b.show && b.show !== "number") f.push(b.show);
+  f.push(...b.extra);
   if (b.unit) f.push("unit");
   if (b.textCase) f.push(b.textCase);
   if (b.fallback) f.push(`default('${b.fallback.replace(/'/g, "’")}')`);
@@ -35,7 +48,7 @@ function toExpr(b: Block): string {
 
 function fromExpr(expr: string): Block {
   const p = parseExpr(expr);
-  const b: Block = { entity: p?.entity ?? "", attribute: p?.attribute ?? "", round: "", unit: false, textCase: "", fallback: "" };
+  const b: Block = { entity: p?.entity ?? "", attribute: p?.attribute ?? "", round: "", unit: false, textCase: "", fallback: "", show: "", extra: [] };
   for (const f of p?.filters ?? []) {
     const m = /^(\w+)(?:\((.*)\))?$/.exec(f);
     if (!m) continue;
@@ -44,6 +57,11 @@ function fromExpr(expr: string): Block {
     else if (m[1] === "unit") b.unit = true;
     else if (m[1] === "upper" || m[1] === "lower" || m[1] === "title") b.textCase = m[1];
     else if (m[1] === "default") b.fallback = arg;
+    else if (m[1] === "number") {
+      b.show = "number";
+      if (arg) b.round = arg;
+    } else if (["ago", "time", "date", "datetime"].includes(m[1]) && !arg) b.show = m[1];
+    else b.extra.push(f);
   }
   return b;
 }
@@ -384,7 +402,7 @@ export class LayerCardRte extends LitElement {
 
   private _openBlock(el?: HTMLElement): void {
     const top = el ? el.offsetTop + el.offsetHeight + 46 : 46;
-    this._block = { el, at: this._range?.cloneRange(), b: el ? fromExpr(el.dataset.expr ?? "") : { entity: "", attribute: "", round: "", unit: false, textCase: "", fallback: "" }, top };
+    this._block = { el, at: this._range?.cloneRange(), b: el ? fromExpr(el.dataset.expr ?? "") : { entity: "", attribute: "", round: "", unit: false, textCase: "", fallback: "", show: "", extra: [] }, top };
   }
 
   private _applyBlock(): void {
@@ -439,6 +457,11 @@ export class LayerCardRte extends LitElement {
       <datalist id="rte-ents">${this.entityIds.map((id) => html`<option value=${id}>${(this.hass?.states?.[id]?.attributes?.friendly_name as string) ?? ""}</option>`)}</datalist>
       <label>Value <select @change=${(e: Event) => set({ attribute: (e.target as HTMLSelectElement).value })}>
         ${valueOptions(this.hass, b.entity).map(([k, t]) => html`<option value=${k} ?selected=${b.attribute === k}>${t}</option>`)}
+      </select></label>
+      <label>Show as <select @change=${(e: Event) => set({ show: (e.target as HTMLSelectElement).value })}>
+        ${[["", "As it is"], ["number", "Number in your language (1,234.5)"], ["ago", "How long ago (5 minutes ago)"], ["time", "Time"], ["date", "Date"], ["datetime", "Date and time"]].map(
+          ([v, t]) => html`<option value=${v} ?selected=${b.show === v}>${t}</option>`,
+        )}
       </select></label>
       <div class="grid2">
         <label>Round <select @change=${(e: Event) => set({ round: (e.target as HTMLSelectElement).value })}>
@@ -557,7 +580,7 @@ export class LayerCardRte extends LitElement {
     .tb.i { font-style: italic; }
     .tb.u { text-decoration: underline; }
     .tb.s { text-decoration: line-through; }
-    .tb.value { background: #e3f2fd; border-color: #90caf9; }
+    .tb.value { background: #e3f2fd; border-color: #90caf9; color: #0d47a1; }
     .tb.on { background: #e3f2fd; }
     .colour {
       display: inline-flex;

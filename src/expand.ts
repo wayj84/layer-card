@@ -1,6 +1,7 @@
 import { bus, emit } from "./bus";
 import type { Hass, LayerCardConfig } from "./types";
-import { designFor, pageHeight } from "./layout";
+import { designFor, pageHeight, pageWidth } from "./layout";
+import { analysePerformance } from "./perf";
 
 /**
  * The workspace: a full-window, Photoshop-style editor. A tools bar on the left (Move, Hand, Zoom),
@@ -18,6 +19,7 @@ type WorkCard = HTMLElement & {
   zoomTo(s: number, x?: number, y?: number): void;
   zoomBy(f: number, x?: number, y?: number): void;
   panBy(dx: number, dy: number): void;
+  viewInfo: { scale: number; offsetX: number; offsetY: number; viewW: number; viewH: number; canvasW: number; canvasH: number };
 };
 type WorkEditor = HTMLElement & { hass?: Hass; setConfig(c: unknown): void; workspace?: boolean; lovelace?: unknown };
 type Tool = "move" | "hand" | "zoom";
@@ -34,7 +36,7 @@ const STYLE = `
   font: 13px var(--ha-font-family-body, Roboto, sans-serif);
 }
 .lc-ws::backdrop { background: rgba(0,0,0,.6); }
-.lc-ws .ws { display: grid; height: 100%; grid-template-columns: 44px 1fr var(--lc-side, 400px); grid-template-rows: 40px 1fr 24px; }
+.lc-ws .ws { display: grid; height: 100%; grid-template-columns: 44px 1fr var(--lc-side, 400px); grid-template-rows: 40px 1fr 30px; }
 .lc-ws .opts { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; padding: 0 10px;
   background: #323232; border-bottom: 1px solid #1a1a1a; }
 .lc-ws .opts .title { font-weight: 500; margin-right: 12px; color: #fff; }
@@ -62,9 +64,40 @@ const STYLE = `
 .lc-ws .view.panning, .lc-ws .view.panning * { cursor: grabbing !important; }
 .lc-ws .view.zoom, .lc-ws .view.zoom * { cursor: zoom-in !important; }
 .lc-ws .view.zoom.out, .lc-ws .view.zoom.out * { cursor: zoom-out !important; }
-.lc-ws .side { grid-row: 2 / 4; grid-column: 3; overflow: auto; background: var(--card-background-color, #fff);
-  color: var(--primary-text-color, #212121); border-left: 1px solid #1a1a1a; padding: 8px; }
-.lc-ws .grip { grid-row: 2 / 4; grid-column: 3; justify-self: start; width: 8px; margin-left: -4px; z-index: 6;
+.lc-ws .side { grid-row: 2; grid-column: 3; overflow: hidden; display: flex; flex-direction: column; min-height: 0;
+  background: #2b2b2b; color: #ddd; border-left: 1px solid #1a1a1a;
+  --card-background-color: #2b2b2b; --primary-text-color: #e0e0e0; --secondary-text-color: #9e9e9e; --divider-color: #3a3a3a;
+  --primary-background-color: #1f1f1f; --secondary-background-color: #252525; --input-fill-color: #1f1f1f;
+  --mdc-text-field-fill-color: #1f1f1f; --mdc-select-fill-color: #1f1f1f; --mdc-text-field-ink-color: #e0e0e0;
+  --mdc-text-field-label-ink-color: #9e9e9e; --mdc-select-ink-color: #e0e0e0; --mdc-select-label-ink-color: #9e9e9e;
+  --code-editor-background-color: #1f1f1f; --sidebar-background-color: #252525; --ha-card-background: #2b2b2b; }
+.lc-ws .side-ed { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.lc-ws .side-ed > layer-card-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.lc-ws .nav { border-bottom: 6px solid #1a1a1a; padding: 8px 12px 10px; flex: none; }
+.lc-ws .nav-head { display: flex; align-items: center; justify-content: space-between; font-weight: 600; color: #fff; font-size: 13px; }
+.lc-ws .nav-head button { background: transparent; border: none; padding: 2px 6px; color: #aaa; }
+.lc-ws .nav-box { position: relative; height: 120px; margin-top: 8px; background: #1f1f1f; border-radius: 6px; overflow: hidden; cursor: pointer; touch-action: none; }
+.lc-ws .nav-box canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lc-ws .nav-zoom { display: flex; align-items: center; gap: 8px; margin-top: 8px; color: #aaa; font-size: 12px; }
+.lc-ws .nav-zoom input { flex: 1; accent-color: #ddd; }
+.lc-ws .nav.folded .nav-box, .lc-ws .nav.folded .nav-zoom { display: none; }
+.lc-ws .menubar { display: flex; align-items: center; gap: 2px; }
+.lc-ws .menubar > .m { position: relative; }
+.lc-ws .menubar > .m > button { background: transparent; border-color: transparent; padding: 5px 10px; }
+.lc-ws .menubar > .m.open > button, .lc-ws .menubar > .m > button:hover { background: #4a4a4a; color: #fff; }
+.lc-ws .menu { position: absolute; left: 0; top: calc(100% + 4px); z-index: 60; min-width: 240px; display: none; flex-direction: column;
+  background: #383838; border: 1px solid #1a1a1a; border-radius: 6px; padding: 5px 0; box-shadow: 0 10px 30px rgba(0,0,0,.6); }
+.lc-ws .m.open .menu { display: flex; }
+.lc-ws .menu button { display: flex; justify-content: space-between; gap: 24px; background: transparent; border: none; border-radius: 0;
+  padding: 7px 16px; text-align: left; color: #ddd; }
+.lc-ws .menu button:hover { background: var(--primary-color, #03a9f4); color: #fff; }
+.lc-ws .menu button .k { color: #999; }
+.lc-ws .menu button:hover .k { color: #fff; }
+.lc-ws .menu button.on::before { content: "✓ "; }
+.lc-ws .menu hr { border: none; border-top: 1px solid #4a4a4a; margin: 5px 0; width: 100%; }
+.lc-ws .opts .vsep { width: 1px; height: 22px; background: #555; margin: 0 6px; }
+.lc-ws .opts .ver { color: #888; margin-right: 6px; font-size: 12px; }
+.lc-ws .grip { grid-row: 2; grid-column: 3; justify-self: start; width: 8px; margin-left: -4px; z-index: 6;
   cursor: col-resize; touch-action: none; }
 .lc-ws .grip:hover, .lc-ws .grip.on { background: var(--primary-color, #03a9f4); opacity: .6; }
 .lc-ws .tools .sep { width: 24px; border-top: 1px solid #555; margin: 4px 0; }
@@ -88,8 +121,15 @@ const STYLE = `
   background: #fff; transition: left .15s; }
 .lc-ws .cond-toggle.on .sw { background: var(--primary-color, #03a9f4); }
 .lc-ws .cond-toggle.on .sw::after { left: 16px; }
-.lc-ws .status { grid-column: 1 / 3; background: #323232; border-top: 1px solid #1a1a1a; display: flex;
+.lc-ws .status { grid-column: 1 / -1; background: #323232; border-top: 1px solid #1a1a1a; display: flex;
   align-items: center; gap: 16px; padding: 0 10px; font-size: 12px; color: #aaa; }
+.lc-ws .status button { padding: 2px 10px; font-size: 12px; }
+.lc-ws .status .perf { border-radius: 4px; }
+.lc-ws .status .perf.light { background: #24391f; color: #9ccc65; border-color: #2f4a28; }
+.lc-ws .status .perf.medium { background: #3d3418; color: #ffca28; border-color: #5a4a1a; }
+.lc-ws .status .perf.heavy { background: #3d1f1f; color: #ef9a9a; border-color: #5a2828; }
+.lc-ws .status .st-hint { color: #888; }
+.lc-ws .status .spacer { flex: 1; }
 `;
 
 export function isExpandedOpen(): boolean {
@@ -119,17 +159,60 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
   dialog.innerHTML = `<style>${STYLE}</style><div class="ws">
     <div class="opts">
       <span class="title">Layer Card</span>
+      <div class="menubar">
+        <div class="m" data-menu="file"><button>File</button><div class="menu">
+          <button data-a="gallery">✨ Starter designs…</button>
+          <button data-a="import-design">Import design file…</button>
+          <button data-a="import-yaml">Paste YAML (card or view)…</button>
+          <button data-a="import-picture">Picture…</button>
+          <hr><button data-a="export">Export design…</button>
+          <button data-a="save-design">Save selection as my design…</button>
+          <hr><button data-a="copy-yaml">Copy card YAML</button>
+        </div></div>
+        <div class="m" data-menu="edit"><button>Edit</button><div class="menu">
+          <button data-a="undo">Undo <span class="k">Ctrl Z</span></button>
+          <button data-a="redo">Redo <span class="k">Ctrl Shift Z</span></button>
+          <hr><button data-a="copy">Copy <span class="k">Ctrl C</span></button>
+          <button data-a="paste">Paste <span class="k">Ctrl V</span></button>
+          <button data-a="duplicate">Duplicate <span class="k">Ctrl D</span></button>
+          <button data-a="delete">Delete <span class="k">Del</span></button>
+          <hr><button data-a="select-all">Select all <span class="k">Ctrl A</span></button>
+          <button data-a="deselect">Deselect <span class="k">Esc</span></button>
+          <hr><button data-a="repeat">Repeat for each entity…</button>
+          <button data-a="swap">Swap entities (another room)…</button>
+        </div></div>
+        <div class="m" data-menu="view"><button>View</button><div class="menu">
+          <button data-a="view-page">This card's view settings…</button>
+          <hr><button data-a="grid" class="tg">Grid</button>
+          <button data-a="rulers" class="tg">Rulers</button>
+          <button data-a="navigator" class="tg">Navigator</button>
+          <button data-a="conditions" class="tg">Show layers by their conditions</button>
+          <hr><button data-a="fit">Fit on screen <span class="k">Ctrl 0</span></button>
+          <button data-a="100">Actual pixels <span class="k">Ctrl 1</span></button>
+          <button data-a="preview">Preview <span class="k">P</span></button>
+        </div></div>
+        <div class="m" data-menu="config"><button>Config</button><div class="menu">
+          <button data-a="config">Preferences…</button>
+          <button data-a="config-look">Default look for new layers…</button>
+          <button data-a="config-styles">Saved styles and fonts…</button>
+        </div></div>
+        <div class="m" data-menu="help"><button>Help</button><div class="menu">
+          <button data-a="keys">Keyboard shortcuts <span class="k">?</span></button>
+          <button data-a="guide">Guide (opens GitHub)</button>
+          <button data-a="tips">Canvas tips</button>
+        </div></div>
+      </div>
+      <span class="vsep"></span>
       <button data-a="undo" title="Undo (Ctrl+Z)">↶</button>
       <button data-a="redo" title="Redo (Ctrl+Shift+Z)">↷</button>
-      <span style="width:12px"></span>
+      <span style="width:8px"></span>
       <button data-a="out" title="Zoom out (Ctrl -)">−</button>
       <span class="zoom-val">100%</span>
       <button data-a="in" title="Zoom in (Ctrl +)">+</button>
       <button data-a="fit" title="Fit on screen (Ctrl 0)">Fit</button>
       <button data-a="100" title="Actual pixels (Ctrl 1)">100%</button>
       <span class="spacer"></span>
-      <button data-a="preview" title="Try it like on the device: scroll, tap, pinned layers">▶ Preview</button>
-      <button data-a="keys" title="Keyboard shortcuts (?)">?</button>
+      <span class="ver"></span>
       <button data-a="done" class="primary">Done</button>
     </div>
     <div class="tools">
@@ -152,9 +235,17 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
         ["Gradient: add a colour", "Click the gradient line"], ["Gradient: remove a colour", "Drag it off the line"], ["This list", "?"],
       ].map(([a, k]) => `<div class="k"><span>${a}</span><kbd>${k}</kbd></div>`).join("")}</div></div></div>
     </div>
-    <div class="side"></div>
+    <div class="side">
+      <div class="nav"><div class="nav-head"><span>Navigator</span><button data-a="navigator" title="Fold or open the navigator">▾</button></div>
+        <div class="nav-box" title="Drag the red box to move around; click to jump there"><canvas></canvas></div>
+        <div class="nav-zoom"><span class="nav-pct">100%</span><span>▴</span><input type="range" min="-3" max="3" step="0.01" title="Zoom" /><span style="font-size:15px">▲</span></div>
+      </div>
+      <div class="side-ed"></div>
+    </div>
     <div class="grip" title="Drag to make the side panel wider or narrower"></div>
-    <div class="status"><span class="st-zoom"></span><span class="st-hint">Space+drag pans · Ctrl+wheel zooms · wheel scrolls</span></div>
+    <div class="status"><button class="perf light" data-a="perf" title="How hard a wall tablet works to show this card. Click for the heaviest layers">● Performance: Light</button>
+      <span class="st-size"></span><span class="st-layers"></span><span class="st-hint">Space+drag pans · Ctrl+wheel zooms · wheel scrolls</span>
+      <span class="spacer"></span><span class="st-zoom"></span><button data-a="preview" title="Try it like on the device: scroll, tap, pinned layers">▶ Preview</button></div>
   </div>`;
   const view = dialog.querySelector(".view") as HTMLElement;
   const keys = dialog.querySelector(".keys") as HTMLElement;
@@ -217,7 +308,7 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
   card.addEventListener("lc-zoom", (e) => {
     const pct = `${Math.round((e as CustomEvent<{ scale: number }>).detail.scale * 100)}%`;
     zoomVal.textContent = pct;
-    stZoom.textContent = `Zoom ${pct}`;
+    stZoom.textContent = pct;
   });
 
   editor = document.createElement("layer-card-editor") as WorkEditor;
@@ -225,7 +316,7 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
   if (lovelace) editor.lovelace = lovelace;
   if (hass) editor.hass = hass;
   editor.setConfig(JSON.parse(b.configJson));
-  dialog.querySelector(".side")!.appendChild(editor);
+  dialog.querySelector(".side-ed")!.appendChild(editor);
   // The side panel's width: drag its left edge; remembered.
   const ws = dialog.querySelector(".ws") as HTMLElement;
   const grip = dialog.querySelector(".grip") as HTMLElement;
@@ -335,8 +426,197 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
     else if (a === "preview") openPreview();
     else if (a === "mode-done") setMode("move");
     else if (a === "mode-reset") b.dispatchEvent(new CustomEvent("mode-reset", { detail: b.mode }));
+    else if (a === "navigator") {
+      navOn = !navOn;
+      nav.classList.toggle("folded", !navOn);
+      try {
+        localStorage.setItem("layer-card-nav", navOn ? "1" : "0");
+      } catch {
+        /* private mode */
+      }
+      paintMenus();
+      drawNav();
+    } else if (a === "conditions") cond.click();
+    else if (a === "guide") window.open("https://github.com/wayj84/layer-card#readme", "_blank", "noopener");
+    // Everything else (File, Edit, View settings, Config, grid, rulers, performance) is the editor's.
+    else b.dispatchEvent(new CustomEvent("menu", { detail: a }));
+    paintMenus();
   };
-  dialog.querySelectorAll<HTMLElement>(".opts button, .mode-bar button").forEach((el) => el.addEventListener("click", () => act(el.dataset.a!)));
+  dialog.querySelectorAll<HTMLElement>(".opts button[data-a], .mode-bar button, .status button, .nav-head button").forEach((el) =>
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      closeMenus();
+      act(el.dataset.a!);
+    }),
+  );
+
+  // ---------- menu bar ----------
+  const menus = [...dialog.querySelectorAll<HTMLElement>(".menubar > .m")];
+  const closeMenus = () => menus.forEach((m) => m.classList.remove("open"));
+  const paintMenus = () => {
+    const on: Record<string, boolean> = { grid: b.grid > 0, rulers: b.rulers, navigator: navOn, conditions: !b.showAll };
+    dialog?.querySelectorAll<HTMLElement>(".menu button.tg").forEach((el) => el.classList.toggle("on", !!on[el.dataset.a!]));
+  };
+  menus.forEach((m) => {
+    const top = m.querySelector(":scope > button") as HTMLElement;
+    top.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const was = m.classList.contains("open");
+      closeMenus();
+      if (!was) {
+        paintMenus();
+        m.classList.add("open");
+      }
+    });
+    top.addEventListener("pointerenter", () => {
+      if (menus.some((x) => x.classList.contains("open")) && !m.classList.contains("open")) {
+        closeMenus();
+        paintMenus();
+        m.classList.add("open");
+      }
+    });
+  });
+  dialog.addEventListener("pointerdown", (e) => {
+    if (!(e.composedPath() as HTMLElement[]).some((el) => el?.classList?.contains?.("m"))) closeMenus();
+  }, true);
+  (dialog.querySelector(".ver") as HTMLElement).textContent = `v${(window as unknown as { __layerCardVersion?: string }).__layerCardVersion ?? ""}`;
+
+  // ---------- navigator ----------
+  const nav = dialog.querySelector(".nav") as HTMLElement;
+  const navBox = nav.querySelector(".nav-box") as HTMLElement;
+  const navCanvas = nav.querySelector("canvas") as HTMLCanvasElement;
+  const navRange = nav.querySelector(".nav-zoom input") as HTMLInputElement;
+  const navPct = nav.querySelector(".nav-pct") as HTMLElement;
+  let navOn = localStorage.getItem("layer-card-nav") !== "0";
+  nav.classList.toggle("folded", !navOn);
+  const pics = new Map<string, HTMLImageElement>();
+  const picOf = (url: string) => {
+    let im = pics.get(url);
+    if (!im) {
+      im = new Image();
+      im.onload = () => drawNav();
+      im.src = url;
+      pics.set(url, im);
+    }
+    return im.complete && im.naturalWidth ? im : undefined;
+  };
+  /** Where the whole canvas sits in the navigator box. */
+  const navMap = () => {
+    const v = card?.viewInfo;
+    const W = navBox.clientWidth;
+    const H = navBox.clientHeight;
+    if (!v || !v.canvasW || !v.canvasH || !W || !H) return undefined;
+    const k = Math.min((W - 12) / v.canvasW, (H - 12) / v.canvasH);
+    return { v, k, x0: (W - v.canvasW * k) / 2, y0: (H - v.canvasH * k) / 2, W, H };
+  };
+  const drawNav = () => {
+    if (!navOn || !dialog) return;
+    const m = navMap();
+    const dpr = window.devicePixelRatio || 1;
+    navCanvas.width = Math.round(navBox.clientWidth * dpr);
+    navCanvas.height = Math.round(navBox.clientHeight * dpr);
+    const g = navCanvas.getContext("2d");
+    if (!g || !m) return;
+    g.scale(dpr, dpr);
+    const { v, k, x0, y0 } = m;
+    let cfg: LayerCardConfig | undefined;
+    try {
+      cfg = JSON.parse(b.configJson ?? "null");
+    } catch {
+      cfg = undefined;
+    }
+    const plain = (c: unknown) => (typeof c === "string" && !/^(default|transparent|none)$/.test(c) ? c : undefined);
+    g.fillStyle = plain(cfg?.background) ?? (cfg?.background_gradient?.colors?.[0] as string | undefined) ?? "#3a3a3a";
+    g.fillRect(x0, y0, v.canvasW * k, v.canvasH * k);
+    const bgPic = cfg?.background_image?.url ? picOf(cfg.background_image.url) : undefined;
+    if (bgPic) g.drawImage(bgPic, x0, y0, v.canvasW * k, v.canvasH * k);
+    (cfg?.layers ?? []).forEach((l, i) => {
+      const r = b.rects[i];
+      if (!r || !r.width || !r.height || l.hidden || l.folder || l.adjust) return;
+      const x = x0 + r.left * k, y = y0 + r.top * k, w = r.width * k, h = r.height * k;
+      const url = l.picture?.url && !/\{\{/.test(l.picture.url) ? picOf(l.picture.url) : undefined;
+      if (url) {
+        g.drawImage(url, x, y, w, h);
+        return;
+      }
+      const fill = plain(l.shape?.fill) ?? (l.shape?.gradient?.colors?.[0] as string | undefined) ?? plain(l.background);
+      if (l.text) {
+        g.fillStyle = plain(l.text.color) ?? plain(l.color) ?? "rgba(255,255,255,.8)";
+        g.fillRect(x, y + h * 0.3, w * 0.8, Math.max(1.5, h * 0.4));
+      } else {
+        g.fillStyle = fill ?? "rgba(255,255,255,.16)";
+        g.fillRect(x, y, w, h);
+      }
+    });
+    // The part of the canvas on screen.
+    // Clamped to the canvas, like Photoshop: zoomed out, the box is the whole canvas.
+    const vx = Math.max(0, -v.offsetX / v.scale), vy = Math.max(0, -v.offsetY / v.scale);
+    const vw = Math.min(v.canvasW, -v.offsetX / v.scale + v.viewW / v.scale) - vx;
+    const vh = Math.min(v.canvasH, -v.offsetY / v.scale + v.viewH / v.scale) - vy;
+    g.strokeStyle = "#e53935";
+    g.lineWidth = 2;
+    if (vw > 0 && vh > 0) g.strokeRect(x0 + vx * k + 1, y0 + vy * k + 1, Math.max(2, vw * k - 2), Math.max(2, vh * k - 2));
+    navRange.value = String(Math.log2(v.scale));
+    navPct.textContent = `${Math.round(v.scale * 100)}%`;
+  };
+  const navTo = (e: PointerEvent) => {
+    const m = navMap();
+    if (!m || !card) return;
+    const r = navBox.getBoundingClientRect();
+    const cx = (e.clientX - r.left - m.x0) / m.k;
+    const cy = (e.clientY - r.top - m.y0) / m.k;
+    const { v } = m;
+    card.panBy(v.viewW / 2 - cx * v.scale - v.offsetX, v.viewH / 2 - cy * v.scale - v.offsetY);
+  };
+  navBox.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    navBox.setPointerCapture(e.pointerId);
+    navTo(e);
+    const move = (m: PointerEvent) => navTo(m);
+    const up = () => {
+      navBox.removeEventListener("pointermove", move);
+      navBox.removeEventListener("pointerup", up);
+    };
+    navBox.addEventListener("pointermove", move);
+    navBox.addEventListener("pointerup", up);
+  });
+  navRange.addEventListener("input", () => card?.zoomTo(2 ** Number(navRange.value)));
+
+  // ---------- status bar ----------
+  const stSize = dialog.querySelector(".st-size") as HTMLElement;
+  const stLayers = dialog.querySelector(".st-layers") as HTMLElement;
+  const perfBtn = dialog.querySelector(".perf") as HTMLElement;
+  const paintStatus = () => {
+    if (!dialog) return;
+    let cfg: LayerCardConfig | undefined;
+    try {
+      cfg = JSON.parse(b.configJson ?? "null");
+    } catch {
+      cfg = undefined;
+    }
+    const d = cfg ? designFor(cfg, b.layout || undefined) : undefined;
+    const lay = b.layout ? (cfg?.layouts ?? []).find((x) => x.id === b.layout)?.name ?? b.layout : "";
+    const screens = d ? (d.pages ?? 1) * (d.pages_across ?? 1) : 1;
+    const mv = cfg?.movement === "map" ? "map" : (d?.pages_across ?? 1) > 1 ? "across" : "down";
+    stSize.textContent = d
+      ? `${pageWidth(d)} × ${pageHeight(d)} px${screens > 1 ? ` · ${mv === "map" ? `${d.pages_across ?? 1}×${d.pages ?? 1} screens` : `${screens} pages ${mv}`}` : ""}${lay ? ` · ${lay}` : ""}`
+      : `Fluid · ${Math.round(b.canvas.width)} × ${Math.round(b.canvas.height)} px`;
+    const n = cfg?.layers?.length ?? 0;
+    const sel = b.multi.length || (b.selected >= 0 ? 1 : 0);
+    stLayers.textContent = `${n} layer${n === 1 ? "" : "s"}${sel ? ` · ${sel} selected` : ""}`;
+    const p = cfg ? analysePerformance(cfg) : undefined;
+    if (p) {
+      perfBtn.className = `perf ${p.level}`;
+      perfBtn.textContent = `● Performance: ${p.level === "light" ? "Light" : p.level === "medium" ? "Medium" : "Heavy"}`;
+    }
+    drawNav();
+  };
+  const onBusChange = () => paintStatus();
+  ["select", "multi", "measured", "state", "config-json"].forEach((t) => b.addEventListener(t, onBusChange));
+  card.addEventListener("lc-view", () => drawNav());
+  const navResize = new ResizeObserver(() => drawNav());
+  navResize.observe(navBox);
+  requestAnimationFrame(() => paintStatus());
 
   // ---------- preview ----------
   let preview: HTMLElement | undefined;
@@ -383,6 +663,12 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
         e.stopPropagation();
         closePreview();
       }
+      return;
+    }
+    if (e.key === "Escape" && menus.some((m) => m.classList.contains("open"))) {
+      e.preventDefault();
+      e.stopPropagation();
+      closeMenus();
       return;
     }
     if (typing(e)) return;
@@ -441,6 +727,8 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
     window.removeEventListener("keyup", up, true);
     b.removeEventListener("select", onSelect);
     b.removeEventListener("state", syncMode);
+    ["select", "multi", "measured", "state", "config-json"].forEach((t) => b.removeEventListener(t, onBusChange));
+    navResize.disconnect();
     b.mode = "move";
   };
 
@@ -450,7 +738,7 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
       e.preventDefault();
       return;
     }
-    if (pan || b.mode !== "move" || keys.classList.contains("on") || (b as unknown as { modal?: boolean }).modal) e.preventDefault();
+    if (pan || b.mode !== "move" || keys.classList.contains("on") || (b as unknown as { modal?: boolean }).modal || menus.some((m) => m.classList.contains("open"))) e.preventDefault();
   });
   dialog.addEventListener("close", () => {
     const d = dialog;

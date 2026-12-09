@@ -164,7 +164,7 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | `control` | | A control layer: `{ type: slider/knob/toggle/button/stepper/select/gauge, style, entity, attribute, min, max, step, vertical, color, track, thumb, thickness, start_angle, sweep, label, text, icon, action, options }`. What it changes is picked from the entity's kind when `attribute` is left out. `style` is one of the looks listed above; `action` (buttons) is a Home Assistant action; `options` (choice) limits which options show. |
 | `clip_to_below` | `false` | Clipping mask: shows the layer only inside the shape, text or picture of the layer below it. |
 | `picture` | | A picture layer: `{ url, fit, position, fade_with }`; `fade_with` fades it in with a light's brightness (or fully when an entity is on); `url` can be a live value such as `{{ media_player.x.entity_picture }}`; `fit` is `contain` (default), `cover` or `stretch`. Transparent PNGs keep their see-through parts, so shadows, glows and strokes follow the outline. In the editor, **⤒ Upload** next to any picture field sends a picture from your device to Home Assistant and fills in its address. |
-| `text` | | A text layer: `{ content, line_height, letter_spacing }` (older `size`, `weight`, `font`, `align`, `valign` and `color` still work as defaults). `content` is plain text or a safe subset of HTML (`b`, `i`, `u`, `s`, `span` and `div` with font, size, colour and alignment styles). Google Fonts named in `font` or the content load automatically. `content` can hold live values: `{{ sensor.x }}`, `{{ light.x.brightness }}`, with filters `round(n)`, `unit`, `upper`, `lower`, `title`, `default('text')`. |
+| `text` | | A text layer: `{ content, line_height, letter_spacing }` (older `size`, `weight`, `font`, `align`, `valign` and `color` still work as defaults). `content` is plain text or a safe subset of HTML (`b`, `i`, `u`, `s`, `span` and `div` with font, size, colour and alignment styles). Google Fonts named in `font` or the content load automatically. `content` can hold live values: `{{ sensor.x }}`, `{{ light.x.brightness }}`, `{{ sensor.x.last_changed }}`, `{{ now }}`, with filters (see [Values in text](#values-in-text)), or any Home Assistant template. |
 | `adjust` | | An adjustment layer: `{ type, amount, color }`; `type` is `hue` (degrees), `colorize` (with `color`), `saturation`, `grayscale`, `invert`, `sepia`, `brightness` or `contrast` (%). |
 | `folder` | | Makes this layer a folder (give it an `id`). Layers with `parent: <id>` sit inside it. A folder's `rotation`, `skew_x`, `skew_y` and `warp` turn, slant and add perspective to everything inside as one, around the area its layers fill (select the folder and press T). |
 | `share` | | Makes this layer a shared space (give it an `id`): `{ arrange: row/column/grid/turns, gap, interval, align }`. Members have `parent: <id>`. |
@@ -198,7 +198,7 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | `skew_x`, `skew_y` | | Free Transform slant, in degrees. |
 | `warp` | | Free Transform perspective: corner offsets `[tlx, tly, trx, try, brx, bry, blx, bly]` in % of the layer's size. |
 | `crop` | | `{ top, right, bottom, left }` in % hidden from each edge. Effects and shadow follow the cropped edge, as in Photoshop. |
-| `tap_action`, `hold_action`, `double_tap_action` | | Home Assistant actions (toggle, more-info, navigate, url, perform-action, assist) that make any layer a button. They take over from the card's own taps. `entity` sets the entity they use. |
+| `tap_action`, `hold_action`, `double_tap_action` | | Home Assistant actions (toggle, more-info, navigate, url, perform-action, assist) that make any layer a button. They take over from the card's own taps. `entity` sets the entity they use. `action: layer-card` works inside the card instead (see [Popups, tabs and pages](#popups-tabs-and-pages)). |
 | `lock_scale` | | `{ width, height }` base size in px. The card is laid out at that size and zoomed to fill the layer, so resizing makes its contents bigger or smaller. Toggle it with ⤡ in the layers panel. |
 | `live_in_editor` | `false` | Camera cards (built-in, WebRTC, Frigate) show a still snapshot while any Layer Card editor is open, and every camera layer pauses while the card is off screen or the tab is hidden. `true` keeps the live video in the editor. |
 | `interactive` | `true` | `false` lets taps pass through to the layers below. |
@@ -209,6 +209,50 @@ Lengths: a bare number or `NN%` is a percentage of the canvas; `NNpx` is pixels.
 | `css` | | Extra CSS declarations for the layer wrapper. |
 | `visibility` | | Conditions that must all pass for the layer to show. |
 | `overrides` | | Rules of `conditions` + `set`. For each setting, the first matching rule wins. |
+
+## Values in text
+
+Text layers (and picture and video addresses) can show live values. The card works these out itself:
+
+| Write | Shows |
+| --- | --- |
+| `{{ sensor.power }}`, `{{ light.lounge.brightness }}` | The state, or an attribute |
+| `{{ binary_sensor.door.last_changed \| ago }}` | How long ago: "5 minutes ago" |
+| `{{ now \| time }}`, `{{ now \| date('long') }}` | A clock or today's date (`short`, `medium`, `long`, `full`) |
+| `{{ sensor.next_alarm \| datetime }}` | A date and time from a state |
+| `{{ sensor.power \| number(1) }}` | A number in your language: 1,234.5 or 1.234,5 |
+| `{{ sensor.power \| divide(1000) \| round(2) }} kW` | Maths: `multiply`, `divide`, `add`, `subtract`, `abs` |
+| `{{ cover.garage \| map('open', 'Open!', 'closed', 'Shut') }}` | Other words for states (a last odd value is the fallback) |
+| `{{ sensor.x \| round(1) \| unit }}`, `upper`, `lower`, `title`, `default('n/a')`, `replace('a', 'b')` | As before |
+
+In the text editor, a value block's **Show as** menu sets these. Anything else, such as
+`{{ states('sensor.a') | float + states('sensor.b') | float }}` or text with `{% if %}` blocks, is sent to Home
+Assistant and kept up to date, so any template that works in Home Assistant works here.
+
+## Popups, tabs and pages
+
+A tap can show, hide or toggle layers inside the card, with no helper entity in Home Assistant. In **Tap actions**
+(or a button control's **When tapped**) pick **In this card**, then choose what happens to each layer. Layers are
+named by their `id` (folders have one) or their name.
+
+```yaml
+# A popup: a hidden folder, a button that opens it and a close button inside it
+- name: Lights button
+  card: { type: tile, entity: light.lounge }
+  tap_action: { action: layer-card, show: lights_popup }
+- name: Lights popup
+  id: lights_popup
+  folder: {}
+  hidden: true
+- name: Close
+  parent: lights_popup
+  shape: { type: ellipse, fill: "#0008" }
+  tap_action: { action: layer-card, hide: lights_popup }
+```
+
+`show`, `hide` and `toggle` take one name or a list, so tabs are a button that shows one folder and hides the
+others. `page: 2` scrolls a scrolling design (`design.pages`) to that page. `reset_after: 10` puts everything back
+after 10 seconds, for a popup that closes itself. What a tap shows or hides lasts until the page is reloaded.
 
 ## Values from entities
 

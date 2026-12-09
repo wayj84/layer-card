@@ -27,7 +27,14 @@ export function designFor(c: LayerCardConfig, layout: string | undefined): Layer
   const d = own && own.width > 0 && own.height > 0 ? own : c.design;
   // Scrolling pages: the canvas is that many screens tall; `height` stays one screen.
   const n = Math.max(1, Math.round(Number(d?.pages) || 1));
-  return d && n > 1 ? { ...d, height: d.height * n, pages: n } : d;
+  const a = Math.max(1, Math.round(Number(d?.pages_across) || 1));
+  return d && (n > 1 || a > 1) ? { ...d, height: d.height * n, width: d.width * a, pages: n, pages_across: a } : d;
+}
+
+/** One screen of a design: its width before extra pages across. */
+export function pageWidth(d: LayerCardConfig["design"]): number {
+  if (!d) return 0;
+  return d.width / Math.max(1, Math.round(Number(d.pages_across) || 1));
 }
 
 /** One screen of a design: its height before extra pages. */
