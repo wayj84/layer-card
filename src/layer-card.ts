@@ -46,7 +46,7 @@ function textStyle(t: NonNullable<LayerConfig["text"]>): string {
   ].filter(Boolean).join(";");
 }
 
-export const CARD_VERSION = "1.2.1";
+export const CARD_VERSION = "1.2.2";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -748,10 +748,13 @@ export class LayerCard extends LitElement {
     // The canvas point under (x, y) stays under it after the zoom.
     const cx = (x - this._offsetX) / s;
     const cy = (y - this._offsetY) / s;
-    const h = this._design()?.height || this._canvasH;
+    // The same placement as _layout(), so the point really stays put (a mismatch made pinching jump about).
+    const d = this._design();
+    const h = d && d.width > 0 && d.height > 0 ? pageHeight(d) : this._canvasH;
+    const pad = 48;
     this._zoom = next;
     this._panX = x - cx * next - (W - this._layoutW * next) / 2;
-    this._panY = y - cy * next - (H - h * next) / 2;
+    this._panY = y - cy * next - Math.max(pad / 2, (H - h * next) / 2);
     this._layout();
   }
 
