@@ -14,6 +14,7 @@ import type { ActionConfig, AdjustConfig, Condition, Hass, LayerCardConfig, Laye
 import { isStreamName, videoKind } from "./video";
 import { CONTROL_STYLES, controlChoices, controlTarget } from "./control";
 import "./iconpicker";
+import { entitySelector, haSelector, haSelectorReady, loadHaSelector } from "./haselect";
 import { assetFile, designConfig, designFileName, exportDesign, parseDesign, renameIds, suggestEntities, type DesignFile } from "./design";
 import { BUILTIN_TEMPLATES, mergeTemplates, remoteTemplates } from "./templates";
 import { BLENDABLE, BLEND_MODES, OUTER_FX, EFFECTS, layerEffects, newEffect, overlayGradient, param, type Effect, type EffectType, type ParamDef } from "./effects";
@@ -335,6 +336,7 @@ export class LayerCardEditor extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     this._loadHaEditors();
+    if (!haSelectorReady()) loadHaSelector().then((ok) => ok && this.requestUpdate());
     const b = bus();
     if (!this.workspace) {
       if (!this._registered) {
@@ -759,6 +761,52 @@ export class LayerCardEditor extends LitElement {
     }
     this._haReady = !!customElements.get("hui-card-element-editor");
     this._pickerReady = !!customElements.get("hui-card-picker");
+  }
+
+  /** Home Assistant's icon picker, with our own grid (which also has emoji) as a fallback and for emoji. */
+  private _iconField(value: string | undefined, set: (v: string) => void): TemplateResult {
+    const own = (): TemplateResult => html`<layer-card-icon-picker .value=${value ?? ""} @value-changed=${(e: CustomEvent<{ value: string }>) => {
+      e.stopPropagation();
+      set(e.detail.value);
+    }}></layer-card-icon-picker>`;
+    if (!this._hass || !haSelectorReady()) return own();
+    const emoji = !!value && !value.includes(":");
+    return html`${haSelector(this._hass, { icon: {} }, emoji ? undefined : value || undefined, (v) => set(typeof v === "string" ? v : ""), { label: "Icon", fallback: own })}
+      <details class="emoji-pick" ?open=${emoji}><summary>Emoji or icon grid${emoji ? html` · ${value}` : nothing}</summary>${own()}</details>`;
+  }
+
+  /**
+   * Home Assistant's own action editor (toggle, more info, navigate with its view picker, URL, perform action
+   * with its action, target and data editors, assist…). `undefined` means none or the default.
+   */
+  private _haAction(label: string, value: ActionConfig | undefined, set: (v: ActionConfig | undefined) => void, helper?: string): TemplateResult {
+    return haSelector(
+      this._hass,
+      { ui_action: {} },
+      value,
+      (v) => {
+        const a = v as ActionConfig | undefined;
+        set(a && typeof a === "object" && a.action ? a : undefined);
+      },
+      { label, helper, fallback: () => html`` },
+    );
+  }
+
+  /**
+   * An entity field: Home Assistant's own entity picker (search, icons, areas) when it is loaded,
+   * otherwise a text box that suggests entity ids. `domains` limits what it offers.
+   */
+  private _entityField(label: string, value: string | undefined, set: (id: string) => void, domains?: string[], placeholder = ""): TemplateResult {
+    const id = `lc-ents-${(domains ?? ["all"]).join("-")}`;
+    return haSelector(this._hass, entitySelector(domains), value || undefined, (v) => set(typeof v === "string" ? v : ""), {
+      label,
+      placeholder,
+      fallback: () => html`<label>${label} <input type="text" list=${id} .value=${value ?? ""} placeholder=${placeholder}
+          @change=${(e: Event) => set((e.target as HTMLInputElement).value.trim())} /></label>
+        <datalist id=${id}>${this._entityIds()
+          .filter((e) => !domains?.length || domains.includes(e.split(".")[0]))
+          .map((e) => html`<option value=${e}>${(this._hass?.states?.[e]?.attributes?.friendly_name as string) ?? ""}</option>`)}</datalist>`,
+    });
   }
 
   // ---------- config helpers ----------
@@ -1666,14 +1714,12 @@ export class LayerCardEditor extends LitElement {
     const attr = /\{\{\s*[\w]+\.[\w]+\.(\w+)/.exec(url)?.[1] ?? "";
     const opts = valueOptions(this._hass, pe.entity);
     return html`<div class="pic-entity">
-      <label>Entity <input type="text" list="lc-pic-ents" .value=${pe.entity} placeholder="media_player.living_room"
-        @change=${(e: Event) => {
-          const id = (e.target as HTMLInputElement).value.trim();
-          this._picEntity = { ...pe, entity: id };
-          const st = this._hass?.states?.[id];
-          if (st && "entity_picture" in (st.attributes ?? {})) set(`{{ ${id}.entity_picture }}`);
-        }} /></label>
-      <datalist id="lc-pic-ents">${this._entityIds().map((id) => html`<option value=${id}></option>`)}</datalist>
+      ${this._entityField("Entity", pe.entity, (id) => {
+        this._picEntity = { ...pe, entity: id };
+        const st = this._hass?.states?.[id];
+        if (st && "entity_picture" in (st.attributes ?? {})) set(`{{ ${id}.entity_picture }}`);
+        else this.requestUpdate();
+      }, undefined, "media_player.living_room")}
       <label>Value <select ?disabled=${!pe.entity} @change=${(e: Event) => {
         const a = (e.target as HTMLSelectElement).value;
         set(`{{ ${pe.entity}${a ? `.${a}` : ""} }}`);
@@ -1695,11 +1741,11 @@ export class LayerCardEditor extends LitElement {
     const st = this._hass?.states?.[c.entity];
     const t = controlTarget(c, st, () => undefined);
     const ty = c.type;
-    const ok =
-      ty === "button" ? /^(light|switch|fan|cover|media_player|input_boolean|lock|automation|script|scene|button|input_button|siren|humidifier|climate|vacuum)\./
-      : ty === "select" ? /^(input_select|select|climate|fan|media_player|light|humidifier|water_heater)\./
-      : ty === "gauge" ? /^(sensor|counter|input_number|number|light|fan|cover|media_player|climate|water_heater)\./
-      : /^(light|fan|cover|media_player|climate|water_heater|input_number|number|switch|input_boolean|lock|automation|script|siren|humidifier)\./;
+    const okDomains =
+      ty === "button" ? ["light", "switch", "fan", "cover", "media_player", "input_boolean", "lock", "automation", "script", "scene", "button", "input_button", "siren", "humidifier", "climate", "vacuum"]
+      : ty === "select" ? ["input_select", "select", "climate", "fan", "media_player", "light", "humidifier", "water_heater"]
+      : ty === "gauge" ? ["sensor", "counter", "input_number", "number", "light", "fan", "cover", "media_player", "climate", "water_heater"]
+      : ["light", "fan", "cover", "media_player", "climate", "water_heater", "input_number", "number", "switch", "input_boolean", "lock", "automation", "script", "siren", "humidifier"];
     const styles = CONTROL_STYLES[ty] ?? [];
     const valued = ty === "slider" || ty === "knob" || ty === "stepper" || ty === "gauge";
     const ch = ty === "select" ? controlChoices(c, st, () => undefined) : undefined;
@@ -1724,18 +1770,13 @@ export class LayerCardEditor extends LitElement {
           ${styles.map(([k, n]) => html`<option value=${k} ?selected=${(c.style ?? styles[0]?.[0]) === k}>${n}</option>`)}
         </select></label>
       </div>
-      <label>Entity${ty === "button" ? html` <span class="muted">(optional with an action)</span>` : nothing}
-        <input type="text" list="lc-ctl-ents" .value=${c.entity ?? ""} placeholder=${ty === "gauge" ? "sensor.lounge_temperature" : ty === "select" ? "input_select.mode" : "light.lounge"}
-        @change=${(e: Event) => set({ entity: (e.target as HTMLInputElement).value.trim() })} /></label>
-      <datalist id="lc-ctl-ents">${this._entityIds().filter((id) => ok.test(id)).map((id) => html`<option value=${id}>${(this._hass?.states?.[id]?.attributes?.friendly_name as string) ?? ""}</option>`)}</datalist>
+      ${this._entityField(ty === "button" ? "Entity (optional with an action)" : "Entity", c.entity, (id) => set({ entity: id }), okDomains,
+        ty === "gauge" ? "sensor.lounge_temperature" : ty === "select" ? "input_select.mode" : "light.lounge")}
       ${t && valued
         ? html`<div class="muted">${ty === "gauge" ? "Shows" : "Changes"} ${{ light: "brightness", fan: "speed", cover: "position", media_player: "volume", climate: "target temperature", water_heater: "temperature", input_number: "the number", number: "the number", sensor: "the reading", counter: "the count" }[c.entity.split(".")[0]] ?? "on and off"} · now ${Math.round(t.value * 10) / 10}${t.unit} (${t.min} to ${t.max})</div>`
         : nothing}
       ${ty !== "select"
-        ? html`<layer-card-icon-picker .value=${c.icon ?? ""} @value-changed=${(e: CustomEvent<{ value: string }>) => {
-              e.stopPropagation();
-              set({ icon: e.detail.value || undefined });
-            }}></layer-card-icon-picker>
+        ? html`${this._iconField(c.icon, (v) => set({ icon: v || undefined }))}
             <label class="check"><input type="checkbox" .checked=${!!c.icon_only}
               @change=${(e: Event) => set({ icon_only: (e.target as HTMLInputElement).checked || undefined })} />
               Icon only (no words or numbers)</label>
@@ -1746,7 +1787,9 @@ export class LayerCardEditor extends LitElement {
             <label>Text <input type="text" .value=${c.text ?? ""} placeholder=${st ? String(st.attributes?.friendly_name ?? "") : "Goodnight"}
               @change=${(e: Event) => set({ text: (e.target as HTMLInputElement).value })} /></label>
           </div>
-          <label>When tapped <select @change=${(e: Event) => {
+          ${haSelectorReady() && this._hass
+            ? this._haAction("When tapped", a, (v) => set({ action: v }), "Leave empty for the default: toggle, run the scene or script, or press.")
+            : html`<label>When tapped <select @change=${(e: Event) => {
             const v = (e.target as HTMLSelectElement).value;
             setAction(v === "default" ? undefined : { action: v as ActionConfig["action"] });
           }}>
@@ -1756,7 +1799,7 @@ export class LayerCardEditor extends LitElement {
           </select></label>
           ${a?.action === "navigate" ? html`<label>View path <input type="text" placeholder="/lovelace/lights" .value=${a.navigation_path ?? ""} @change=${(e: Event) => setAction({ navigation_path: (e.target as HTMLInputElement).value.trim() })} /></label>` : nothing}
           ${a?.action === "url" ? html`<label>Web address <input type="text" placeholder="https://…" .value=${a.url_path ?? ""} @change=${(e: Event) => setAction({ url_path: (e.target as HTMLInputElement).value.trim() })} /></label>` : nothing}
-          ${a?.action === "perform-action" || a?.action === "call-service" ? this._actionPicker(a, setAction, c.entity) : nothing}`
+          ${a?.action === "perform-action" || a?.action === "call-service" ? this._actionPicker(a, setAction, c.entity) : nothing}`}`
         : nothing}
       ${ty === "select" && ch
         ? html`<div class="muted">Options: ${ch.options.length ? ch.options.join(", ") : "none (this kind of entity has nothing to pick)"}</div>
@@ -1844,10 +1887,13 @@ export class LayerCardEditor extends LitElement {
         )}
       </select></label>
       ${kind === "camera"
-        ? html`<label>Camera <select @change=${(e: Event) => put({ entity: (e.target as HTMLSelectElement).value })}>
+        ? html`${haSelector(this._hass, entitySelector(["camera"]), v.entity || undefined, (id) => put({ entity: typeof id === "string" ? id : undefined }), {
+              label: "Camera",
+              fallback: () => html`<label>Camera <select @change=${(e: Event) => put({ entity: (e.target as HTMLSelectElement).value })}>
               <option value="" ?selected=${!v.entity}>Pick a camera…</option>
               ${cams.map((id) => html`<option value=${id} ?selected=${v.entity === id}>${(this._hass?.states?.[id]?.attributes?.friendly_name as string) ?? id}</option>`)}
-            </select></label>
+            </select></label>`,
+            })}
             <div class="muted">Uses Home Assistant's own live stream for the camera. RTSP cameras work this way: add them to Home Assistant (or go2rtc) first, since browsers can't play rtsp:// links.</div>`
         : html`<div class="pic-field">
             <label>${kind === "youtube" ? "YouTube link" : kind === "webrtc" ? "Stream name or page address" : "Video address"}
@@ -1929,9 +1975,8 @@ export class LayerCardEditor extends LitElement {
     return html`<div class="section">
       ${this._pictureField("Picture", pc.url, "/local/logo.png or https://…", (url) => set({ url }))}
       <div class="muted">Transparent PNGs, SVGs and GIFs keep their see-through parts, so shadows, glows and strokes follow the picture's outline.</div>
-      <label>Fade in with <input type="text" list="lc-fade-ents" .value=${pc.fade_with ?? ""} placeholder="always shown (or pick a light)"
-        @change=${(e: Event) => set({ fade_with: (e.target as HTMLInputElement).value.trim() || undefined })} /></label>
-      <datalist id="lc-fade-ents">${this._entityIds().filter((id) => /^(light|switch|fan|cover|media_player|input_boolean|binary_sensor)\./.test(id)).map((id) => html`<option value=${id}></option>`)}</datalist>
+      ${this._entityField("Fade in with", pc.fade_with, (id) => set({ fade_with: id || undefined }),
+        ["light", "switch", "fan", "cover", "media_player", "input_boolean", "binary_sensor"], "always shown (or pick a light)")}
       ${pc.fade_with
         ? html`<div class="muted">Light-on photo: take one photo of the room with this light on and one with it off (same spot, same zoom). Use the off photo as the background and this one here. It fades in with the light's brightness.</div>`
         : nothing}
@@ -2228,10 +2273,12 @@ export class LayerCardEditor extends LitElement {
         <b>${label}</b> follows an entity
         <button class="unlink" title="Stop following the entity" @click=${() => this._patchLayer(i, { [key]: undefined })}>Unlink</button>
       </div>
-      <label>Entity <input type="text" list="lc-entities" .value=${b.entity}
-        @change=${(e: Event) => set({ entity: (e.target as HTMLInputElement).value.trim() })} /></label>
-      <label>Attribute (optional) <input type="text" .value=${b.attribute ?? ""} placeholder="state"
-        @change=${(e: Event) => set({ attribute: (e.target as HTMLInputElement).value.trim() || undefined })} /></label>
+      ${this._entityField("Entity", b.entity, (id) => set({ entity: id }))}
+      ${haSelector(this._hass, { attribute: { entity_id: b.entity } }, b.attribute || undefined, (v) => set({ attribute: (typeof v === "string" && v) || undefined }), {
+        label: "Attribute (optional, empty uses the state)",
+        fallback: () => html`<label>Attribute (optional) <input type="text" .value=${b.attribute ?? ""} placeholder="state"
+        @change=${(e: Event) => set({ attribute: (e.target as HTMLInputElement).value.trim() || undefined })} /></label>`,
+      })}
       ${current !== undefined ? html`<div class="muted">Now: ${current}</div>` : nothing}
       <label>How
         <select .value=${mode} @change=${(e: Event) => {
@@ -2734,10 +2781,11 @@ export class LayerCardEditor extends LitElement {
     return html`<details class="section" ?open=${any}>
       <summary>Tap actions ${any ? html`<span class="badge">on</span>` : nothing}</summary>
       <div class="muted">Make this layer a button. When set, these take over from the card's own taps.</div>
-      <label>Entity <input type="text" list="lc-entities" .value=${ent} placeholder="e.g. light.kitchen"
-        @change=${(e: Event) => this._patchLayer(i, { entity: (e.target as HTMLInputElement).value.trim() || undefined })} /></label>
+      ${this._entityField("Entity", ent, (id) => this._patchLayer(i, { entity: id || undefined }), undefined, "e.g. light.kitchen")}
       ${kinds.map(([k, label]) => {
         const a = l[k];
+        if (haSelectorReady() && this._hass)
+          return html`<div class="action-row">${this._haAction(label, a, (v) => this._patchLayer(i, { [k]: v }))}</div>`;
         const set = (patch: Partial<ActionConfig> | undefined) => {
           if (!patch) return this._patchLayer(i, { [k]: undefined });
           const next: Record<string, unknown> = { ...(a ?? { action: "none" }), ...patch };
@@ -3038,12 +3086,8 @@ export class LayerCardEditor extends LitElement {
         ${f.slots.length
           ? html`<div class="section-title">Your entities</div>
               ${f.slots.map((s) => {
-                const ids = this._entityIds().filter((id) => id.startsWith(`${s.domain}.`));
-                return html`<label>${s.label ?? s.id}${s.optional ? html` <span class="muted">(optional, leave empty to leave it out)</span>` : nothing}
-                  <input type="text" list="lc-slot-${s.domain}" .value=${d.map[s.id] ?? ""} placeholder=${s.id}
-                    @change=${(e: Event) => set({ map: { ...d.map, [s.id]: (e.target as HTMLInputElement).value.trim() } })} />
-                  <datalist id="lc-slot-${s.domain}">${ids.map((id) => html`<option value=${id}>${(this._hass?.states?.[id]?.attributes?.friendly_name as string) ?? ""}</option>`)}</datalist>
-                </label>`;
+                return this._entityField(`${s.label ?? s.id}${s.optional ? " (optional, leave empty to leave it out)" : ""}`, d.map[s.id],
+                  (id) => set({ map: { ...d.map, [s.id]: id } }), [s.domain], s.id);
               })}`
           : nothing}
         ${asks.length

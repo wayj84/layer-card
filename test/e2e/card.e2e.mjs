@@ -1,0 +1,253 @@
+// Browser tests: the built card (dist/layer-card.js) in Chromium with a stand-in Home Assistant.
+// Run with `npm run e2e` after `npm run build`.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, "../..");
+let server, browser, base;
+
+before(async () => {
+  server = http.createServer((req, res) => {
+    const url = new URL(req.url, "http://x").pathname;
+    const file = url === "/" ? path.join(here, "fixture.html") : path.join(root, "dist", path.basename(url));
+    if (!fs.existsSync(file)) return res.writeHead(404).end();
+    res.setHeader("content-type", file.endsWith(".js") ? "text/javascript" : "text/html");
+    res.end(fs.readFileSync(file));
+  });
+  await new Promise((r) => server.listen(0, r));
+  base = `http://localhost:${server.address().port}/`;
+  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+});
+after(async () => {
+  await browser?.close();
+  server?.close();
+});
+
+/** Opens the fixture with a card of `config` and entity `states`. */
+async function mount(config, states, opts = {}) {
+  const page = await browser.newPage(opts);
+  await page.goto(base);
+  await page.waitForFunction(() => customElements.get("layer-card"));
+  await page.evaluate(
+    ([config, states]) => {
+      const el = document.createElement("layer-card");
+      el.setConfig({ type: "custom:layer-card", ...config });
+      el.hass = window.makeHass(Object.fromEntries(states.map(([id, s, a]) => [id, window.ent(id, s, a)])));
+      document.getElementById("host").appendChild(el);
+      window.card = el;
+    },
+    [config, states],
+  );
+  await page.waitForFunction(() => window.card.shadowRoot?.querySelector(".layer"));
+  return page;
+}
+
+/** Changes an entity's state, as Home Assistant does: a new hass object. */
+function setState(page, id, state, attributes = {}) {
+  return page.evaluate(
+    ([id, state, attributes]) => {
+      const h = window.card.hass ?? window.card._hass;
+      window.card.hass = { ...h, states: { ...h.states, [id]: window.ent(id, state, attributes) } };
+    },
+    [id, state, attributes],
+  );
+}
+
+const shown = (page, i) =>
+  page.evaluate((i) => {
+    const el = window.card.shadowRoot.querySelector(`[data-layer="${i}"]`);
+    return !!el && getComputedStyle(el).display !== "none" && getComputedStyle(el).visibility !== "hidden";
+  }, i);
+
+test("draws shapes, text with live values, and cards", async () => {
+  const page = await mount(
+    {
+      aspect_ratio: "2:1",
+      layers: [
+        { name: "Bg", shape: { type: "rectangle", fill: "#123456" } },
+        { name: "Temp", text: { content: "It is {{ sensor.t | round(1) | unit }}" }, x: 10, y: 10, width: 50, height: 20 },
+        { name: "Child", card: { type: "stub", text: "hello" }, x: 50, y: 50, width: 40, height: 40 },
+      ],
+    },
+    [["sensor.t", "21.456", { unit_of_measurement: "°C" }]],
+  );
+  const text = await page.evaluate(() => window.card.shadowRoot.querySelector('[data-layer="1"] .text').textContent.trim());
+  assert.equal(text, "It is 21.5°C");
+  await setState(page, "sensor.t", "19", { unit_of_measurement: "°C" });
+  await page.waitForFunction(() => window.card.shadowRoot.querySelector('[data-layer="1"] .text').textContent.includes("19.0°C"));
+  const child = await page.evaluate(() => window.card.shadowRoot.querySelector("stub-card")?.textContent);
+  assert.equal(child, "hello");
+  assert.deepEqual(await page.evaluate(() => window.errors), []);
+  await page.close();
+});
+
+test("visibility conditions and overrides follow entities", async () => {
+  const page = await mount(
+    {
+      layers: [
+        { name: "Lamp", shape: { type: "ellipse", fill: "gold" }, visibility: [{ condition: "state", entity: "light.a", state: "on" }] },
+        {
+          name: "Dim",
+          shape: { type: "rectangle", fill: "red" },
+          overrides: [{ conditions: [{ condition: "state", entity: "light.a", state: "off" }], set: { opacity: 0.25 } }],
+        },
+      ],
+    },
+    [["light.a", "on"]],
+  );
+  assert.equal(await shown(page, 0), true);
+  await setState(page, "light.a", "off");
+  await page.waitForFunction(() => {
+    const el = window.card.shadowRoot.querySelector('[data-layer="0"]');
+    return !el || getComputedStyle(el).display === "none";
+  });
+  const op = await page.evaluate(() => getComputedStyle(window.card.shadowRoot.querySelector('[data-layer="1"]')).opacity);
+  assert.equal(op, "0.25");
+  await page.close();
+});
+
+test("sliders work from the keyboard and tell screen readers their value", async () => {
+  const page = await mount(
+    { layers: [{ name: "Dimmer", control: { type: "slider", entity: "light.a" }, x: 10, y: 40, width: 80, height: 20 }] },
+    [["light.a", "on", { brightness: 128, friendly_name: "Lounge lamp" }]],
+  );
+  const slider = page.locator("layer-card").locator('[role="slider"]');
+  assert.equal(await slider.getAttribute("aria-label"), "Lounge lamp");
+  assert.equal(await slider.getAttribute("tabindex"), "0");
+  await slider.focus();
+  await page.keyboard.press("End");
+  await page.waitForFunction(() => window.calls.length > 0, null, { timeout: 3000 });
+  const last = await page.evaluate(() => window.calls.at(-1));
+  assert.equal(last.domain, "light");
+  assert.equal(last.service, "turn_on");
+  await page.close();
+});
+
+test("toggles switch with Space", async () => {
+  const page = await mount(
+    { layers: [{ name: "Fan", control: { type: "toggle", entity: "switch.fan" }, x: 10, y: 10, width: 20, height: 10 }] },
+    [["switch.fan", "off", { friendly_name: "Fan" }]],
+  );
+  const sw = page.locator("layer-card").locator('[role="switch"]');
+  assert.equal(await sw.getAttribute("aria-checked"), "false");
+  await sw.focus();
+  await page.keyboard.press(" ");
+  await page.waitForFunction(() => window.calls.length > 0, null, { timeout: 3000 });
+  assert.match(JSON.stringify(await page.evaluate(() => window.calls)), /switch|homeassistant/);
+  await page.close();
+});
+
+test("layers with tap actions can be reached with Tab and pressed with Enter", async () => {
+  const page = await mount(
+    { layers: [{ name: "Door", shape: { type: "rectangle", fill: "blue" }, tap_action: { action: "more-info" }, entity: "lock.door" }] },
+    [["lock.door", "locked"]],
+  );
+  const btn = page.locator("layer-card").locator('.tap[role="button"]');
+  assert.equal(await btn.getAttribute("aria-label"), "Door");
+  await btn.focus();
+  await page.keyboard.press("Enter");
+  const a = await page.evaluate(() => window.actions);
+  assert.equal(a.length, 1);
+  assert.equal(a[0].action, "tap");
+  assert.equal(a[0].config.tap_action.action, "more-info");
+  await page.close();
+});
+
+test("loop animations stop for people who ask for less motion", async () => {
+  const page = await mount(
+    { layers: [{ name: "Fan", shape: { type: "ellipse", fill: "grey" }, animation: { type: "spin", duration: 2 } }] },
+    [],
+    { reducedMotion: "reduce" },
+  );
+  const dur = await page.evaluate(() => {
+    const el = window.card.shadowRoot.querySelector('[data-layer="0"]');
+    const all = [el, ...el.querySelectorAll("*")].map((e) => getComputedStyle(e)).filter((s) => s.animationName !== "none");
+    return all.map((s) => s.animationDuration);
+  });
+  assert.ok(dur.length > 0, "the layer has an animation");
+  for (const d of dur) assert.ok(parseFloat(d) < 0.01, `animation ${d} should be cut short`);
+  await page.close();
+});
+
+test("the editor loads, shows its Edit button, and opens the workspace with the layers listed", async () => {
+  const page = await mount(
+    { layers: [{ name: "First", shape: { type: "rectangle", fill: "red" } }, { name: "Second", text: { content: "Hi" } }] },
+    [["light.a", "on"]],
+  );
+  await page.evaluate(async () => {
+    const ed = await customElements.get("layer-card").getConfigElement();
+    ed.hass = window.card._hass ?? window.card.hass;
+    ed.setConfig(JSON.parse(window.card.configJson));
+    document.body.appendChild(ed);
+    window.editor = ed;
+  });
+  const edit = page.locator("layer-card-editor").locator("button.edit-btn");
+  await edit.waitFor();
+  await edit.click();
+  const ws = page.locator("dialog.lc-ws");
+  await ws.waitFor();
+  // The layers panel lists every layer, top first.
+  await ws.locator("layer-card-editor").getByText("First", { exact: true }).first().waitFor();
+  await ws.locator("layer-card-editor").getByText("Second", { exact: true }).first().waitFor();
+  assert.deepEqual(await page.evaluate(() => window.errors), []);
+  await page.close();
+});
+
+test("the editor uses Home Assistant's own pickers when they are loaded", async () => {
+  const page = await mount(
+    { layers: [{ name: "Dimmer", control: { type: "slider", entity: "light.a" }, x: 10, y: 40, width: 80, height: 20 }] },
+    [["light.a", "on", { brightness: 128 }], ["light.b", "off"]],
+  );
+  // A stand-in for Home Assistant's ha-selector: it records what it was asked to pick.
+  await page.evaluate(() => {
+    customElements.define(
+      "ha-selector",
+      class extends HTMLElement {
+        set selector(v) {
+          this._s = v;
+          this.dataset.kind = Object.keys(v ?? {})[0] ?? "";
+        }
+        get selector() {
+          return this._s;
+        }
+      },
+    );
+  });
+  await page.evaluate(async () => {
+    const ed = await customElements.get("layer-card").getConfigElement();
+    ed.hass = window.card._hass ?? window.card.hass;
+    ed.setConfig(JSON.parse(window.card.configJson));
+    document.body.appendChild(ed);
+  });
+  await page.locator("layer-card-editor").locator("button.edit-btn").click();
+  const ws = page.locator("dialog.lc-ws layer-card-editor");
+  await ws.getByText("Dimmer", { exact: true }).first().click();
+  await ws.getByText("Control", { exact: true }).first().click();
+  const ent = ws.locator('ha-selector[data-kind="entity"]').first();
+  await ent.waitFor({ state: "attached" });
+  assert.equal(await ent.evaluate((el) => el.value), "light.a");
+  assert.ok((await ws.locator('ha-selector[data-kind="icon"]').count()) > 0, "icon picker");
+  // Picking an entity changes the layer: the picker then shows the new entity.
+  await ent.evaluate((el) => el.dispatchEvent(new CustomEvent("value-changed", { detail: { value: "light.b" }, bubbles: true, composed: true })));
+  await page.waitForFunction(
+    () => {
+      const find = (root) => {
+        for (const el of root.querySelectorAll("*")) {
+          if (el.tagName === "HA-SELECTOR" && el.dataset.kind === "entity" && el.value === "light.b") return true;
+          if (el.shadowRoot && find(el.shadowRoot)) return true;
+        }
+        return false;
+      };
+      return find(document);
+    },
+    null,
+    { timeout: 3000 },
+  );
+  await page.close();
+});

@@ -43,7 +43,7 @@ function textStyle(t: NonNullable<LayerConfig["text"]>): string {
   ].filter(Boolean).join(";");
 }
 
-export const CARD_VERSION = "0.20.40";
+export const CARD_VERSION = "0.20.41";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -1074,6 +1074,13 @@ export class LayerCard extends LitElement {
     this.dispatchEvent(new CustomEvent("hass-action", { detail: { config, action }, bubbles: true, composed: true }));
   }
 
+  /** What a screen reader says for a layer that acts as a button. */
+  private _actionLabel(l: LayerConfig): string {
+    const ent = l.entity ?? (l.card as { entity?: string } | undefined)?.entity;
+    const name = ent ? this._hass?.states?.[ent]?.attributes?.friendly_name : undefined;
+    return String(l.name || name || ent || "Button");
+  }
+
   private _tapDown(e: PointerEvent, i: number): void {
     const l = this._config!.layers[i];
     const prev = this._tapState?.i === i ? this._tapState : undefined;
@@ -1303,7 +1310,15 @@ export class LayerCard extends LitElement {
         : nothing;
     const actions = !this._editing && [l.tap_action, l.hold_action, l.double_tap_action].some((a) => a && a.action !== "none");
     const catcher = actions
-      ? html`<div class="tap" @pointerdown=${(e: PointerEvent) => this._tapDown(e, i)} @pointerup=${(e: PointerEvent) => this._tapUp(e, i)}
+      ? html`<div class="tap" role="button" tabindex="0" aria-label=${this._actionLabel(l)}
+          @keydown=${(e: KeyboardEvent) => {
+            if (e.key !== "Enter" && e.key !== " ") return;
+            e.preventDefault();
+            e.stopPropagation();
+            // Enter or Space is a tap, or a hold when the layer only has a hold action.
+            this._fireAction(i, l.tap_action && l.tap_action.action !== "none" ? "tap" : l.hold_action && l.hold_action.action !== "none" ? "hold" : "double_tap");
+          }}
+          @pointerdown=${(e: PointerEvent) => this._tapDown(e, i)} @pointerup=${(e: PointerEvent) => this._tapUp(e, i)}
           @click=${(e: Event) => e.stopPropagation()} @contextmenu=${(e: Event) => l.hold_action && e.preventDefault()}></div>`
       : nothing;
     const gradFx = v.effects.some((e) => e.type === "gradient_overlay" && e.enabled !== false);
@@ -1693,6 +1708,20 @@ export class LayerCard extends LitElement {
       z-index: 5;
       cursor: pointer;
       -webkit-tap-highlight-color: transparent;
+      border-radius: inherit;
+    }
+    .layer > .tap:focus-visible {
+      outline: 2px solid var(--primary-color, #03a9f4);
+      outline-offset: 2px;
+    }
+    /* People who ask their system for less motion get no looping animations or long transitions. */
+    @media (prefers-reduced-motion: reduce) {
+      .layer,
+      .layer * {
+        animation-duration: 0.001s !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001s !important;
+      }
     }
     .layer.folder > .layer {
       pointer-events: auto;

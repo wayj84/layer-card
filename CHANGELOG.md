@@ -2,6 +2,13 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.41
+
+- The editor uses Home Assistant's own pickers where it can: entity pickers (search by name, area and device, with icons) for controls, camera videos, light-on photos, pictures from entities, values from entities, tap actions and starter-design entities; the attribute picker for values from entities; the icon picker for controls (the emoji and icon grid is still there under "Emoji or icon grid"); and Home Assistant's action editor for tap, hold and double tap actions and buttons, with its view, action, target and data pickers. If Home Assistant hasn't loaded its pickers yet, the editor's own fields show instead.
+- Keyboard and screen readers: sliders, knobs and steppers take the arrow keys (Page Up and Down move a tenth, Home and End go to the ends), toggles switch with Space or Enter, and choices, buttons and gauges are announced with their names and values. Layers with tap actions can be reached with Tab and pressed with Enter or Space. Focus shows a ring.
+- Loop animations and long transitions stop when the device is set to reduce motion.
+- Browser tests of the card and editor now run on every change.
+
 ## 0.20.40
 
 - Scrolling pages: "＋ Add page" under the canvas makes the layout one screen taller ("－ Remove page" takes the last one off). Each device layout has its own page count, so a phone can scroll while the iPad stays one screen. Dashed lines mark each page. Layers stay where they are when pages are added.
