@@ -115,6 +115,10 @@ export class LayerCardRte extends LitElement {
     entityIds: { attribute: false },
     baseFont: { attribute: false },
     baseColor: { attribute: false },
+    inline: { type: Boolean, reflect: true },
+    boxStyle: { attribute: false },
+    textCss: { attribute: false },
+    selectAll: { attribute: false },
     _source: { state: true },
     _block: { state: true },
     _fonts: { state: true },
@@ -126,7 +130,16 @@ export class LayerCardRte extends LitElement {
   entityIds: string[] = [];
   baseFont?: string;
   baseColor?: string;
+  /** On the canvas: the text box itself is edited, in the layer's own look, with the toolbar floating above. */
+  inline = false;
+  /** Inline: size and placement of the editable box (it is scaled and rotated like the layer). */
+  boxStyle = "";
+  /** Inline: the layer's text styles (font, size, colour, alignment…). */
+  textCss = "";
+  /** Inline: select all the text when it opens (a new text layer), else put the caret at the end. */
+  selectAll = false;
   private _source = false;
+  private _focused = false;
   /** The value block being edited (or inserted, when el is undefined). */
   private _block?: { el?: HTMLElement; b: Block; top: number; at?: Range };
   private _fonts = false;
@@ -170,6 +183,22 @@ export class LayerCardRte extends LitElement {
       root.innerHTML = toEditorHtml(this.content ?? "");
     }
     if (root && (changed.has("hass") || changed.has("content"))) this._labelBlocks();
+    if (root && this.inline && !this._focused) {
+      this._focused = true;
+      root.focus();
+      const sel = this._selection();
+      const r = document.createRange();
+      r.selectNodeContents(root);
+      if (!this.selectAll) r.collapse(false);
+      sel?.removeAllRanges();
+      sel?.addRange(r);
+    }
+  }
+
+  /** Saves what was typed now (the inline box is about to close). */
+  flush(): void {
+    clearTimeout(this._timer);
+    if (!this._source) this._emit();
   }
 
   connectedCallback(): void {
@@ -540,7 +569,7 @@ export class LayerCardRte extends LitElement {
         ? html`<textarea class="source" rows="5" .value=${this.content ?? ""}
             @input=${(e: Event) => this.dispatchEvent(new CustomEvent("content-changed", { detail: (e.target as HTMLTextAreaElement).value }))}></textarea>`
         : html`<div class="rt ${light ? "dark" : ""}" contenteditable="true" spellcheck="false"
-            style=${this.baseFont ? `font-family:${this.baseFont}` : ""}
+            style=${this.inline ? `${this.textCss};${this.boxStyle}` : this.baseFont ? `font-family:${this.baseFont}` : ""}
             @input=${this._changed} @blur=${() => this._emit()} @keyup=${this._saveRange} @mouseup=${this._saveRange}
             @click=${(e: Event) => {
               const chip = (e.target as HTMLElement).closest?.(".chip") as HTMLElement | null;
@@ -575,6 +604,66 @@ export class LayerCardRte extends LitElement {
       font: inherit;
       font-size: 13px;
       box-sizing: border-box;
+    }
+    /* On the canvas: the box is the layer itself; the toolbar floats above it. */
+    :host([inline]) .toolbar {
+      position: absolute;
+      bottom: 100%;
+      left: 0;
+      margin-bottom: 10px;
+      flex-wrap: nowrap;
+      padding: 4px;
+      border-radius: 10px;
+      background: #2b2b2b;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      white-space: nowrap;
+      z-index: 2;
+    }
+    :host([inline]) .tb {
+      background: #3a3a3a;
+      border-color: #4a4a4a;
+      color: #eee;
+    }
+    :host([inline]) .tb.value {
+      background: #0d47a1;
+      border-color: #1976d2;
+      color: #fff;
+    }
+    :host([inline]) .sep {
+      background: #555;
+    }
+    :host([inline]) .rt {
+      position: absolute;
+      min-height: 0;
+      max-height: none;
+      overflow: visible;
+      border: none;
+      border-radius: 0;
+      padding: 0;
+      background: transparent;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      outline: 1px dashed rgba(3, 169, 244, 0.9);
+      outline-offset: 2px;
+      caret-color: #03a9f4;
+    }
+    :host([inline]) .rt:focus {
+      border: none;
+    }
+    :host([inline]) .pop,
+    :host([inline]) .fonts {
+      position: absolute;
+      left: 0;
+      bottom: calc(100% + 52px);
+      width: 320px;
+      z-index: 3;
+    }
+    :host([inline]) .source {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 320px;
     }
     .tb.b { font-weight: 700; }
     .tb.i { font-style: italic; }

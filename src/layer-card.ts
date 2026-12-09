@@ -46,7 +46,7 @@ function textStyle(t: NonNullable<LayerConfig["text"]>): string {
   ].filter(Boolean).join(";");
 }
 
-export const CARD_VERSION = "0.50.0";
+export const CARD_VERSION = "0.50.1";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -360,6 +360,8 @@ export class LayerCard extends LitElement {
     b.addEventListener("select", this._onBusSelect);
     b.addEventListener("multi", this._onBusMulti);
     b.addEventListener("state", this._onBusState);
+    b.addEventListener("edit-text-request", this._onTextRequest);
+    b.addEventListener("edit-text-end", this._onTextEnd);
     this._checkEditing();
   }
 
@@ -389,6 +391,8 @@ export class LayerCard extends LitElement {
     b.removeEventListener("select", this._onBusSelect);
     b.removeEventListener("multi", this._onBusMulti);
     b.removeEventListener("state", this._onBusState);
+    b.removeEventListener("edit-text-request", this._onTextRequest);
+    b.removeEventListener("edit-text-end", this._onTextEnd);
     this._stopEditTimer();
     this._pageDefs?.remove();
     this._pageDefs = undefined;
@@ -838,8 +842,50 @@ export class LayerCard extends LitElement {
     const r = el?.getBoundingClientRect();
     if (!r || e.clientX < r.left - 4 || e.clientX > r.right + 4 || e.clientY < r.top - 4 || e.clientY > r.bottom + 4) return;
     e.stopPropagation();
-    emit("edit-text", { index: i, left: r.left, top: r.top, width: r.width, height: r.height });
+    this._startTextEdit(i, false);
   };
+
+  /** Which text layer is being typed into on the canvas (its own text is hidden meanwhile), or -1. */
+  private _typing = -1;
+
+  private _onTextRequest = (e: Event): void => {
+    const d = (e as CustomEvent<{ index: number; selectAll?: boolean }>).detail;
+    if (this.expanded) requestAnimationFrame(() => this._startTextEdit(d.index, !!d.selectAll));
+  };
+
+  private _onTextEnd = (): void => {
+    if (this._typing < 0) return;
+    this._typing = -1;
+    this.renderRoot?.querySelectorAll(".text.typing").forEach((t) => t.classList.remove("typing"));
+  };
+
+  /**
+   * Typing on the canvas: tells the editor exactly where the text sits on screen and how it looks, so the
+   * editor can put an editable copy right over it; the layer's own text hides until typing ends.
+   */
+  private _startTextEdit(i: number, selectAll: boolean): void {
+    const el = this.renderRoot?.querySelector(`.layer[data-layer="${i}"]:not(.ghost)`) as HTMLElement | null;
+    const t = el?.querySelector(".text") as HTMLElement | null;
+    if (!el || !t) return;
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(t);
+    const css = [
+      `font-family:${cs.fontFamily}`, `font-size:${cs.fontSize}`, `font-weight:${cs.fontWeight}`, `font-style:${cs.fontStyle}`,
+      `color:${cs.color}`, `line-height:${cs.lineHeight}`, `letter-spacing:${cs.letterSpacing}`, `text-align:${cs.textAlign}`,
+      `text-transform:${cs.textTransform}`, `padding:${cs.padding}`, `white-space:${cs.whiteSpace}`, `overflow-wrap:${cs.overflowWrap}`,
+      // The text box lays its lines out as a column: its vertical alignment becomes justify-content.
+      `justify-content:${cs.alignItems === "center" ? "center" : cs.alignItems === "flex-end" ? "flex-end" : "flex-start"}`,
+      `text-shadow:${cs.textShadow}`,
+    ].join(";");
+    const rot = Number(this._config?.layers[i]?.rotation) || 0;
+    this._typing = i;
+    t.classList.add("typing");
+    emit("edit-text", {
+      index: i, selectAll,
+      cx: r.left + r.width / 2, cy: r.top + r.height / 2,
+      w: t.offsetWidth, h: t.offsetHeight, scale: this._scale || 1, rotation: isBinding(rot) ? 0 : rot, css,
+    });
+  }
 
   private _onOverlaySelect = (e: Event): void => {
     e.stopPropagation();
@@ -1685,7 +1731,7 @@ export class LayerCard extends LitElement {
       const t = l.text;
       const ts = textStyle(t);
       ensureFonts(fontsIn(t.content, t.font));
-      content = html`<div class="text ${t.fit === "shrink" ? "shrink" : ""}" data-size=${Number(t.size ?? 24)} style=${ts}>${v.rich ? html`<div class="rt-body">${unsafeHTML(v.text ?? "")}</div>` : v.text}</div>`;
+      content = html`<div class="text ${t.fit === "shrink" ? "shrink" : ""} ${this._typing === i ? "typing" : ""}" data-size=${Number(t.size ?? 24)} style=${ts}>${v.rich ? html`<div class="rt-body">${unsafeHTML(v.text ?? "")}</div>` : v.text}</div>`;
     } else if (l.card) {
       const cam = cameraOf(l);
       if (cam && this._camerasPaused()) {
@@ -2307,6 +2353,9 @@ export class LayerCard extends LitElement {
     }
     .cm-in > * {
       pointer-events: auto;
+    }
+    .text.typing {
+      visibility: hidden;
     }
     .layer.auto-height > .clip > .text {
       position: relative;

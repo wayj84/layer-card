@@ -1236,7 +1236,10 @@ export class LayerCardEditor extends LitElement {
     `;
   }
 
-  /** The box for typing on the canvas: the same editor as the Text tab, over the layer, with its toolbar above. */
+  /**
+   * Typing on the canvas: an editable copy of the text sits exactly over the layer (same font, size, colour,
+   * alignment, zoom and rotation) while the layer's own text hides; the formatting bar floats above it.
+   */
   private _renderInlineText(): TemplateResult {
     const box = this._inline!;
     const l = this._layers[box.index];
@@ -1245,19 +1248,24 @@ export class LayerCardEditor extends LitElement {
       return html``;
     }
     const t = l.text;
-    const close = () => this._closeInline();
-    const w = Math.max(320, box.width);
-    const left = Math.max(8, Math.min(window.innerWidth - w - 8, box.left));
-    const top = Math.max(48, box.top - 52);
-    return html`<div class="inline-back" @pointerdown=${close}></div>
-      <div class="inline-text" style="left:${left}px;top:${top}px;width:${w}px"
+    const s = box.scale;
+    const W = box.w * s;
+    const H = box.h * s;
+    const left = box.cx - W / 2;
+    const top = box.cy - H / 2;
+    // The editable box is the layer's own size, scaled and rotated about its centre like on the canvas.
+    const boxStyle = `left:${(W - box.w) / 2}px;top:${(H - box.h) / 2}px;width:${box.w}px;height:${box.h}px;transform:scale(${s}) rotate(${box.rotation}deg);transform-origin:center`;
+    return html`<div class="inline-back" @pointerdown=${() => this._closeInline()}></div>
+      <div class="inline-text" style="left:${left}px;top:${top}px;width:${W}px;height:${H}px"
         @keydown=${(e: KeyboardEvent) => {
           if (e.key !== "Escape") e.stopPropagation();
         }}>
-        <layer-card-rte .content=${t.content ?? ""} .hass=${this._hass} .entityIds=${this._entityIds()}
-          .baseFont=${t.font} .baseColor=${t.color}
-          @content-changed=${(e: CustomEvent<string>) => this._patchLayer(box.index, { text: { ...t, content: e.detail } })}></layer-card-rte>
-        <div class="muted">Select words to style them. Esc or a click outside finishes.</div>
+        <layer-card-rte inline .content=${t.content ?? ""} .hass=${this._hass} .entityIds=${this._entityIds()}
+          .baseFont=${t.font} .baseColor=${t.color} .textCss=${box.css} .boxStyle=${boxStyle} .selectAll=${box.selectAll}
+          @content-changed=${(e: CustomEvent<string>) => {
+            const cur = this._layers[box.index]?.text;
+            if (cur && cur.content !== e.detail) this._patchLayer(box.index, { text: { ...cur, content: e.detail } });
+          }}></layer-card-rte>
       </div>`;
   }
 
@@ -2252,7 +2260,7 @@ export class LayerCardEditor extends LitElement {
 
   private _addFind = "";
   /** Typing straight on the canvas: the text layer and where it is on screen. */
-  private _inline?: { index: number; left: number; top: number; width: number; height: number };
+  private _inline?: { index: number; selectAll: boolean; cx: number; cy: number; w: number; h: number; scale: number; rotation: number; css: string };
   private _onEditText = (e: Event): void => {
     if (!this.workspace) return;
     this._inline = (e as CustomEvent<NonNullable<LayerCardEditor["_inline"]>>).detail;
@@ -2271,7 +2279,9 @@ export class LayerCardEditor extends LitElement {
     this._closeInline();
   };
   private _closeInline(): void {
+    (this.renderRoot.querySelector(".inline-text layer-card-rte") as (HTMLElement & { flush?: () => void }) | null)?.flush?.();
     this._inline = undefined;
+    emit("edit-text-end");
     window.removeEventListener("keydown", this._inlineKey, true);
     (bus() as unknown as { modal?: boolean }).modal = !!this._modal;
   }
@@ -2363,6 +2373,11 @@ export class LayerCardEditor extends LitElement {
       layer = { name: "Light on", picture: { url: "", fit: "cover", fade_with: this._entityIds().find((id) => id.startsWith("light.")) ?? "" }, x: 0, y: 0, width: 100, height: 100, interactive: false };
     else layer = { name: ADJUST_DEFAULTS[adjust!].label, adjust: { type: adjust!, amount: ADJUST_DEFAULTS[adjust!].amount, ...(adjust === "colorize" ? { color: "#ff9800" } : {}) }, x: 0, y: 0, width: 100, height: 100 };
     this._insertLayer(layer, kind === "folder" ? "settings" : "shape");
+    if (kind === "text" && this.workspace) {
+      const at = this._layers.length - 1;
+      // Wait for the canvas to draw it, then type over "Hello".
+      window.setTimeout(() => bus().dispatchEvent(new CustomEvent("edit-text-request", { detail: { index: at, selectAll: true } })), 250);
+    }
   }
 
   /** The room this card is about: the area most of its entities are in. */
@@ -6336,12 +6351,10 @@ export class LayerCardEditor extends LitElement {
     .inline-text {
       position: fixed;
       z-index: 71;
-      background: #2b2b2b;
-      color: #eee;
-      border: 1px solid var(--primary-color, #03a9f4);
-      border-radius: 8px;
-      padding: 6px;
-      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+    }
+    .inline-text > layer-card-rte {
+      position: absolute;
+      inset: 0;
     }
     .am-back {
       position: fixed;

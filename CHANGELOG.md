@@ -2,6 +2,10 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.50.1
+
+- **Type straight on the canvas**: double-click a text layer and the text itself becomes editable, in its own font, size, colour and alignment, at the canvas zoom and rotation, with the formatting bar floating above it (bold, italic, underline, font, size, colour, alignment, ＋ Value). Esc or a click outside finishes. A new text layer starts this way with its text selected, so you just type.
+
 ## 0.50.0
 
 A big editor overhaul, halfway to 1.0: faster to build a good-looking dashboard, and roomier to work in.
