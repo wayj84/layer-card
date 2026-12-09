@@ -2,6 +2,10 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.50.3
+
+- Dark editor panel: Home Assistant's picker fields (entity, device, icon) and its newer inputs now get a dark background too, so their text is readable whatever theme Home Assistant uses.
+
 ## 0.50.2
 
 - Typing on the canvas: **＋ Value** and **Font** open as their own window in the middle of the screen, so they can't end up off screen. Esc closes that window first.
