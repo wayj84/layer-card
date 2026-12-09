@@ -46,7 +46,7 @@ function textStyle(t: NonNullable<LayerConfig["text"]>): string {
   ].filter(Boolean).join(";");
 }
 
-export const CARD_VERSION = "0.50.1";
+export const CARD_VERSION = "0.50.2";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -347,7 +347,12 @@ export class LayerCard extends LitElement {
     document.addEventListener("visibilitychange", this._onVisibility);
     window.addEventListener("resize", this._layout);
     if (!this._hostRo) {
-      this._hostRo = new ResizeObserver(() => this._layout());
+      // Laid out on the next frame: a map or horizontal card sets its own height from its width, which would
+      // otherwise trip the browser's "ResizeObserver loop" warning.
+      this._hostRo = new ResizeObserver(() => {
+        cancelAnimationFrame(this._roFrame);
+        this._roFrame = requestAnimationFrame(() => this._layout());
+      });
       this._hostRo.observe(this);
     }
     this._checkEditMode();
@@ -574,6 +579,7 @@ export class LayerCard extends LitElement {
 
   // ---- Horizontal pages and map style (dashboard only; the editor always shows the whole canvas) ----
   private _vp = { w: 0, h: 0 };
+  private _roFrame = 0;
   private _mapView?: MapView;
   private _mapTouched = false;
   private _mapOff?: () => void;

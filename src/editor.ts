@@ -2276,6 +2276,9 @@ export class LayerCardEditor extends LitElement {
     if (e.key !== "Escape") return;
     e.preventDefault();
     e.stopPropagation();
+    // Esc closes the value or font window first, then the typing.
+    const rte = this.renderRoot.querySelector(".inline-text layer-card-rte") as (HTMLElement & { popupOpen?: boolean; closePopup?: () => void }) | null;
+    if (rte?.popupOpen) return rte.closePopup?.();
     this._closeInline();
   };
   private _closeInline(): void {
@@ -4477,7 +4480,7 @@ export class LayerCardEditor extends LitElement {
                     <option value="entity" ?selected=${w.mode === "entity"}>When an entity is…</option>
                   </select>
                   ${w.mode === "entity"
-                    ? html`<input type="text" list="lc-entities" .value=${w.entity} @change=${(e: Event) => setShow(k, (e.target as HTMLInputElement).value.trim(), w.state)} />
+                    ? html`${this._entityField("", w.entity, (id) => setShow(k, id, w.state))}
                         <input type="text" class="small" .value=${w.state} title="State, e.g. on" @change=${(e: Event) => setShow(k, w.entity, (e.target as HTMLInputElement).value.trim())} />
                         <span class="muted">${this._hass?.states?.[w.entity] ? `now ${this._hass.states[w.entity].state}` : ""}</span>`
                     : nothing}`}
@@ -6103,12 +6106,19 @@ export class LayerCardEditor extends LitElement {
       gap: 6px;
       align-items: center;
     }
+    /* A drop-down's list uses the field's colours, so it stays readable on a dark panel. */
+    select option,
+    select optgroup {
+      background: var(--card-background-color, #fff);
+      color: var(--primary-text-color, #222);
+    }
     input[type="text"],
     input[type="number"],
     select,
     textarea {
       font: inherit;
       font-size: 13px;
+      color-scheme: inherit;
       padding: 4px 6px;
       border-radius: 6px;
       border: 1px solid var(--divider-color, #ccc);
