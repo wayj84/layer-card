@@ -5,7 +5,7 @@ import { PRESETS, presetSize } from "./presets";
 import { openExpanded } from "./expand";
 import { SHAPES, type GradientConfig, type ShapeConfig } from "./shape";
 import { ADJUST_DEFAULTS, ANIMATIONS, ANIM_EASINGS } from "./style";
-import { containers, descendants, designFor, inLayout, layerTree, newId, rescaleY, routeLayout } from "./layout";
+import { containers, descendants, designFor, inLayout, inScene, layerTree, newId, rescaleY, routeLayout, routeScene } from "./layout";
 import { renderTemplate } from "./template";
 import { valueOptions } from "./rte";
 import { GOOGLE_FONTS, ensureFonts } from "./richtext";
@@ -437,6 +437,7 @@ export class LayerCardEditor extends LitElement {
     if (this.workspace) {
       b.gradEdit = undefined;
       b.layout = "";
+      b.scene = "";
     }
     if (this._timer) window.clearInterval(this._timer);
     window.removeEventListener("keydown", this._onKey, true);
@@ -910,6 +911,19 @@ export class LayerCardEditor extends LitElement {
         ? html`<label>Scroll to page <input type="number" min="1" max=${pages} .value=${a.page === undefined ? "" : String(a.page)} placeholder="stay"
             @change=${(e: Event) => num("page", (e.target as HTMLInputElement).value)} /></label>`
         : nothing}
+      ${this._config?.scenes?.length
+        ? html`<label>Switch scene <select @change=${(e: Event) => {
+            const v = (e.target as HTMLSelectElement).value;
+            const next: Record<string, unknown> = { ...a, scene: v === "-" ? undefined : v };
+            if (next.scene === undefined) delete next.scene;
+            set(next as ActionConfig);
+          }}>
+            <option value="-" ?selected=${a.scene === undefined}>Stay</option>
+            <option value="" ?selected=${a.scene === ""}>Base</option>
+            ${this._config.scenes.map((x) => html`<option value=${x.id} ?selected=${a.scene === x.id}>${x.name ?? x.id}</option>`)}
+            <option value="next" ?selected=${a.scene === "next"}>Next scene (go round)</option>
+          </select></label>`
+        : nothing}
       <label>Put back after <input type="number" min="0" step="1" .value=${a.reset_after === undefined ? "" : String(a.reset_after)} placeholder="never"
         @change=${(e: Event) => num("reset_after", (e.target as HTMLInputElement).value)} /> seconds</label>
     </div>`;
@@ -1001,7 +1015,7 @@ export class LayerCardEditor extends LitElement {
   private _patchLayer(i: number, patch: Partial<LayerConfig>, fireEvent = true): void {
     const layers = [...this._layers];
     const before = layers[i];
-    patch = routeLayout(layers[i], patch, bus().layout || undefined);
+    patch = bus().scene ? routeScene(layers[i], patch, bus().scene) : routeLayout(layers[i], patch, bus().layout || undefined);
     layers[i] = clean({ ...layers[i], ...patch });
     // Several layers selected and the change came from the settings panel: it goes to all of them.
     if (this._fanOut && i === this._selected && this._multi.length > 1) {
@@ -1438,6 +1452,7 @@ export class LayerCardEditor extends LitElement {
         this._setMulti([]);
         return this._select(-1);
       case "view-page": return this._openView("size");
+      case "scenes": return this._openView("scenes");
       case "close-popups":
         this._addMenu = false;
         this._menu = undefined;
@@ -1829,6 +1844,10 @@ export class LayerCardEditor extends LitElement {
           ${this._config!.design ? nothing : html`<div class="vsec">${this._renderWidthControl()}</div>`}
           <div class="vsec"><div class="vsub">Device layouts</div>${this._renderLayouts()}</div>`;
         break;
+      case "scenes":
+        head = "Scenes: Magic Move";
+        body = this._renderScenes();
+        break;
       case "background":
         head = "Background";
         body = html`<div class="vsec">${this._renderCardSettings()}</div>`;
@@ -1856,7 +1875,7 @@ export class LayerCardEditor extends LitElement {
     return html`<div class="vwin">
       <div class="vside">
         <div class="vgroup">View <span class="muted">this card</span></div>
-        ${item("size", "Size and devices")}${item("background", "Background")}${item("movement", "Movement")}${item("weight", "Performance")}
+        ${item("size", "Size and devices")}${item("background", "Background")}${item("movement", "Movement")}${item("scenes", "Scenes (Magic Move)")}${item("weight", "Performance")}
         <div class="vgroup">Config <span class="muted">you, every card</span></div>
         ${item("editing", "Editing")}${item("look", "New layer look")}${item("styles", "Styles and fonts")}
       </div>
@@ -2566,7 +2585,7 @@ export class LayerCardEditor extends LitElement {
     const raw = this._layers[i];
     if (!raw) return [];
     // While a device layout is being edited, position and size show that layout's values.
-    const l = inLayout(raw, bus().layout || undefined);
+    const l = inScene(inLayout(raw, bus().layout || undefined), bus().scene || undefined);
     if (l.folder) return [{ key: "settings", label: "Folder", body: () => this._renderFolderSettings(i, l) }];
     if (l.share)
       return [{
@@ -2630,7 +2649,7 @@ export class LayerCardEditor extends LitElement {
         for (const [sub, label] of parts)
           list.push({
             id: sub, label, pop: "settings", on: (!contentOn || !content) && this._sub === sub, go: toSettings(sub),
-            body: () => this._renderSettings(i, inLayout(l!, bus().layout || undefined), sub),
+            body: () => this._renderSettings(i, inScene(inLayout(l!, bus().layout || undefined), bus().scene || undefined), sub),
           });
       }
     }
@@ -2808,7 +2827,7 @@ export class LayerCardEditor extends LitElement {
       if (!this._pops[key]) continue;
       const title = `${LayerCardEditor.SECTIONS[id]}${sel?.name ? `: ${sel.name}` : ""}`;
       out.push(this._float(key, title, sel
-        ? this._secBody(id, this._selected, inLayout(sel, bus().layout || undefined))
+        ? this._secBody(id, this._selected, inScene(inLayout(sel, bus().layout || undefined), bus().scene || undefined))
         : html`<div class="muted">Select a layer on the canvas or in the list.</div>`));
     }
     const tabs = this._layerTabs();
@@ -3696,6 +3715,10 @@ export class LayerCardEditor extends LitElement {
             }} /></label>`
           : nothing}
       </div>
+      ${bus().scene
+        ? html`<div class="layout-note">Editing the <b>${this._config?.scenes?.find((x) => x.id === bus().scene)?.name ?? bus().scene}</b> scene: position, size, rotation, opacity, colour and hiding apply to it only.
+            <button class="link" @click=${() => this._setScene("")}>Back to base</button></div>`
+        : nothing}
       ${bus().layout
         ? html`<div class="layout-note">Editing the <b>${this._config?.layouts?.find((x) => x.id === bus().layout)?.name ?? bus().layout}</b> layout: position, size, rotation and hiding apply to it only.</div>`
         : nothing}
@@ -4046,6 +4069,82 @@ export class LayerCardEditor extends LitElement {
         </div>`;
       })}
     </details>`;
+  }
+
+  // ---------- scenes (Magic Move) ----------
+
+  private _setScene(id: string): void {
+    bus().scene = id;
+    emit("state");
+    this.requestUpdate();
+  }
+
+  private _renderScenes(): TemplateResult {
+    const c = this._config!;
+    const sc = c.scenes ?? [];
+    const cur = bus().scene;
+    const mm = c.magic_move ?? {};
+    const setList = (list: NonNullable<LayerCardConfig["scenes"]>) => this._patchCard({ scenes: list.length ? list : undefined });
+    const def = sc.find((x) => x.id === cur);
+    const add = (name: string) => {
+      let n = sc.length + 1;
+      let id = `scene${n}`;
+      while (sc.some((x) => x.id === id)) id = `scene${++n}`;
+      setList([...sc, { id, name }]);
+      this._setScene(id);
+    };
+    const eases: [string, string][] = [
+      ["", "Smooth (default)"], ["ease-in-out", "Ease in and out"], ["linear", "Steady"],
+      ["cubic-bezier(.34,1.56,.64,1)", "Spring"], ["cubic-bezier(.7,0,.3,1)", "Snappy"],
+    ];
+    return html`<div class="vsec scenes">
+      <div class="muted">A scene is another arrangement of the same layers: day and night, movie mode, someone arriving. Pick a scene and move, resize,
+        recolour, fade or hide layers; when the scene changes on the dashboard, every layer glides to its new place.</div>
+      <div class="scene-list">
+        <button class="choice ${!cur ? "on" : ""}" @click=${() => this._setScene("")}>Base</button>
+        ${sc.map((x) => html`<button class="choice ${cur === x.id ? "on" : ""}" @click=${() => this._setScene(x.id)}>${x.name ?? x.id}</button>`)}
+        <button @click=${() => add(sc.length ? `Scene ${sc.length + 1}` : "Night")}>＋ Add scene</button>
+      </div>
+      ${sc.length ? html`<div class="muted">Click between scenes to watch the move on the canvas.</div>` : nothing}
+      ${def
+        ? html`<label>Name <input type="text" .value=${def.name ?? ""} @change=${(e: Event) => setList(sc.map((x) => (x.id === def.id ? { ...x, name: (e.target as HTMLInputElement).value || undefined } : x)))} /></label>
+            <div class="vsub">Shows by itself when</div>
+            <div class="muted">Leave empty to show it only from a tap: give a layer the action “In this card › Switch scene”.</div>
+            ${this._conditionsEditor(def.when ?? [], (v) => setList(sc.map((x) => (x.id === def.id ? clean({ ...x, when: v.length ? v : undefined }) : x))))}
+            <div class="actions">
+              <button @click=${() => {
+                // Start the scene from where the layers are now in the base.
+                this._setLayers(this._layers.map((l) => {
+                  if (!l.scenes?.[def.id]) return l;
+                  const next = { ...l.scenes };
+                  delete next[def.id];
+                  return clean({ ...l, scenes: Object.keys(next).length ? next : undefined });
+                }));
+              }}>Reset to base</button>
+              <button class="danger" @click=${() => {
+                setList(sc.filter((x) => x.id !== def.id));
+                this._setLayers(this._layers.map((l) => {
+                  if (!l.scenes?.[def.id]) return l;
+                  const next = { ...l.scenes };
+                  delete next[def.id];
+                  return clean({ ...l, scenes: Object.keys(next).length ? next : undefined });
+                }));
+                this._setScene("");
+              }}>Remove scene</button>
+            </div>`
+        : nothing}
+      ${sc.length
+        ? html`<div class="vsub">The move</div>
+            <div class="scene-move">
+              <label>Time <input type="number" min="0" max="5000" step="50" .value=${String(mm.duration ?? 700)}
+                @change=${(e: Event) => this._patchCard({ magic_move: clean({ ...mm, duration: Number((e.target as HTMLInputElement).value) }) })} /> ms</label>
+              <label>Feel <select @change=${(e: Event) => this._patchCard({ magic_move: clean({ ...mm, easing: (e.target as HTMLSelectElement).value || undefined }) })}>
+                ${eases.map(([v, t]) => html`<option value=${v} ?selected=${(mm.easing ?? "") === v}>${t}</option>`)}</select></label>
+              <label>One after another <input type="number" min="0" max="500" step="10" .value=${String(mm.stagger ?? 0)}
+                @change=${(e: Event) => this._patchCard({ magic_move: clean({ ...mm, stagger: Number((e.target as HTMLInputElement).value) || undefined }) })} /> ms apart</label>
+            </div>`
+        : nothing}
+    </div>`;
   }
 
   // ---------- device layouts ----------
@@ -5800,6 +5899,20 @@ export class LayerCardEditor extends LitElement {
     }
     .layer-row.container .name {
       font-weight: 500;
+    }
+    .scene-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 10px 0;
+    }
+    .scene-move {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+    }
+    .scene-move input[type="number"] {
+      width: 70px;
     }
     .layout-note {
       padding: 6px 10px;

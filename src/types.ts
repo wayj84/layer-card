@@ -240,6 +240,17 @@ export interface LayoutDef {
 
 export type LayoutGeometry = Pick<LayerSettings, "x" | "y" | "width" | "height" | "rotation" | "hidden">;
 
+/** A scene (Magic Move): a named arrangement of the layers, shown when its conditions pass or a tap picks it. */
+export interface SceneDef {
+  id: string;
+  name?: string;
+  /** Shows by itself while all of these pass (sun down, a media player playing…). Empty: only a tap picks it. */
+  when?: Condition[];
+}
+
+/** What a scene can change on a layer; the layers glide between scenes. */
+export type SceneSettings = Pick<LayerSettings, "x" | "y" | "width" | "height" | "rotation" | "opacity" | "hidden" | "background" | "color" | "radius" | "blur">;
+
 export interface Override {
   conditions: Condition[];
   set: LayerSettings;
@@ -357,6 +368,8 @@ export interface LayerConfig extends LayerSettings {
   entity?: string;
   /** Position and size per device layout, keyed by layout id. */
   layouts?: Record<string, LayoutGeometry>;
+  /** Position, size, colour… per scene (Magic Move). */
+  scenes?: Record<string, SceneSettings>;
   /**
    * Lock scale: the card is laid out at this base size (px) and zoomed to fill the layer, like a picture,
    * so resizing the layer makes the card's contents bigger or smaller instead of reflowing them.
@@ -421,6 +434,10 @@ export interface LayerCardConfig {
   background_opacity?: number;
   /** Extra layouts, such as phone and tablet; the first whose media query matches is used. */
   layouts?: LayoutDef[];
+  /** Scenes the layers glide between (Magic Move). */
+  scenes?: SceneDef[];
+  /** How the layers move between scenes. */
+  magic_move?: { duration?: number; easing?: string; stagger?: number };
   layers: LayerConfig[];
 }
 

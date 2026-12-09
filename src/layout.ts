@@ -21,6 +21,29 @@ export function inLayout(l: LayerConfig, layout: string | undefined): LayerConfi
   return g ? ({ ...l, ...g } as LayerConfig) : l;
 }
 
+/** Settings a scene can change (Magic Move). */
+export const SCENE_KEYS = ["x", "y", "width", "height", "rotation", "opacity", "hidden", "background", "color", "radius", "blur"] as const;
+
+/** While a scene is being edited, changes to the settings a scene holds go into that scene. */
+export function routeScene(l: LayerConfig | undefined, patch: Partial<LayerConfig>, scene: string | undefined): Partial<LayerConfig> {
+  if (!scene || !l) return patch;
+  const own: Record<string, unknown> = {};
+  const rest: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(patch)) ((SCENE_KEYS as readonly string[]).includes(k) ? own : rest)[k] = v;
+  if (!Object.keys(own).length) return patch;
+  const cur = { ...(l.scenes?.[scene] ?? {}), ...own } as Record<string, unknown>;
+  for (const k of Object.keys(cur)) if (cur[k] === undefined) delete cur[k];
+  const next = { ...(l.scenes ?? {}), [scene]: cur } as NonNullable<LayerConfig["scenes"]>;
+  if (!Object.keys(cur).length) delete next[scene];
+  return { ...rest, scenes: Object.keys(next).length ? next : undefined } as Partial<LayerConfig>;
+}
+
+/** The layer as a scene sees it. */
+export function inScene(l: LayerConfig, scene: string | undefined): LayerConfig {
+  const g = scene ? l.scenes?.[scene] : undefined;
+  return g ? ({ ...l, ...g } as LayerConfig) : l;
+}
+
 /** The design size for a layout (its own, or the card's). */
 export function designFor(c: LayerCardConfig, layout: string | undefined): LayerCardConfig["design"] {
   const own = layout ? c.layouts?.find((x) => x.id === layout)?.design : undefined;

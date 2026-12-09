@@ -388,3 +388,63 @@ test("horizontal pages scroll sideways with page dots", async () => {
   await page.waitForFunction(() => window.card.shadowRoot.querySelector(".hscroller").scrollLeft > 700, null, { timeout: 3000 });
   await page.close();
 });
+
+test("Magic Move: a tap switches scene and the layers glide there, fading out what the scene hides", async () => {
+  const page = await mount(
+    {
+      design: { width: 800, height: 400 },
+      scenes: [{ id: "movie", name: "Movie" }],
+      magic_move: { duration: 400 },
+      layers: [
+        { name: "Box", shape: { type: "rectangle", fill: "blue" }, x: 0, y: 0, width: 20, height: 20, scenes: { movie: { x: 70, y: 60 } } },
+        { name: "Lamp", shape: { type: "ellipse", fill: "gold" }, x: 40, y: 40, width: 10, height: 10, scenes: { movie: { hidden: true } } },
+        { name: "Go", shape: { type: "rectangle", fill: "grey" }, x: 90, y: 0, width: 10, height: 10, tap_action: { action: "layer-card", scene: "next" } },
+      ],
+    },
+    [],
+  );
+  const left = () => page.evaluate(() => window.card.shadowRoot.querySelector('[data-layer="0"]').getBoundingClientRect().left - window.card.shadowRoot.querySelector(".canvas").getBoundingClientRect().left);
+  const start = await left();
+  await page.locator("layer-card").locator('[data-layer="2"] > .tap').click();
+  await page.waitForTimeout(150);
+  const mid = await left();
+  // Part way there, and the hidden layer is still drawn, fading.
+  assert.ok(mid > start + 5, `moving (${start} → ${mid})`);
+  assert.equal(await shown(page, 1), true);
+  await page.waitForTimeout(600);
+  const end = await left();
+  assert.ok(end > mid, `arrived (${mid} → ${end})`);
+  assert.equal(await shown(page, 1), false);
+  // And back again.
+  await page.locator("layer-card").locator('[data-layer="2"] > .tap').click();
+  await page.waitForFunction(() => getComputedStyle(window.card.shadowRoot.querySelector('[data-layer="1"]')).display !== "none");
+  assert.deepEqual(await page.evaluate(() => window.errors), []);
+  await page.close();
+});
+
+test("on a phone the workspace has bottom tabs and sheets", async () => {
+  const page = await mount(
+    { layers: [{ name: "First", shape: { type: "rectangle", fill: "red" }, x: 10, y: 10, width: 50, height: 50 }] },
+    [],
+    { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true },
+  );
+  await page.evaluate(async () => {
+    const ed = await customElements.get("layer-card").getConfigElement();
+    ed.hass = window.card._hass ?? window.card.hass;
+    ed.setConfig(JSON.parse(window.card.configJson));
+    document.body.appendChild(ed);
+  });
+  await page.locator("layer-card-editor").locator("button.edit-btn").click();
+  const ws = page.locator("dialog.lc-ws");
+  await ws.waitFor();
+  assert.ok(await ws.evaluate((d) => d.classList.contains("phone")), "phone layout");
+  await ws.locator('.ptabs [data-p="layers"]').click();
+  await page.waitForFunction(() => {
+    const find = (r) => { for (const e of r.querySelectorAll("*")) { if (e.tagName === "DIALOG") return e; if (e.shadowRoot) { const x = find(e.shadowRoot); if (x) return x; } } };
+    const d = find(document) ?? document.querySelector("dialog");
+    return d.classList.contains("sheet-open") && d.querySelector("layer-card-editor").getAttribute("sheet") === "layers";
+  });
+  await ws.locator("layer-card-editor").getByText("First", { exact: true }).first().waitFor();
+  assert.deepEqual(await page.evaluate(() => window.errors), []);
+  await page.close();
+});

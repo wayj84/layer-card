@@ -151,6 +151,8 @@ layers:
 | `background_gradient` | | A gradient behind the whole card (see the layer option). |
 | `background_image` | | A picture behind the whole card: `{ url, fit, position, refresh }` (see the layer option). |
 | `background_opacity` | `1` | Fades the card's own background only. |
+| `scenes` | | Magic Move scenes: a list of `{ id, name, when }`. A scene shows while all its `when` conditions pass, or when a tap picks it. Each layer keeps what changes per scene (`x`, `y`, `width`, `height`, `rotation`, `opacity`, `hidden`, `background`, `color`, `radius`, `blur`) in its own `scenes`. |
+| `magic_move` | | How layers move between scenes: `duration` (ms, default 700), `easing` (a CSS easing) and `stagger` (ms between one layer and the next). |
 | `layouts` | | Device layouts: a list of `{ id, name, media, design }`. The first whose `media` query matches is used, with its own `design` size if set. Each layer keeps its position and size per layout in `layouts`. |
 
 ## Layer options
@@ -253,6 +255,47 @@ named by their `id` (folders have one) or their name.
 `show`, `hide` and `toggle` take one name or a list, so tabs are a button that shows one folder and hides the
 others. `page: 2` scrolls a scrolling design (`design.pages`) to that page. `reset_after: 10` puts everything back
 after 10 seconds, for a popup that closes itself. What a tap shows or hides lasts until the page is reloaded.
+
+## Magic Move: scenes
+
+A scene is another arrangement of the same layers: day and night, movie mode, someone arriving. In the editor open
+**View › Scenes (Magic Move)**, add a scene and move, resize, recolour, fade or hide layers while it's picked. On the
+dashboard every layer glides to its new place when the scene changes; layers the scene hides fade out, and layers it
+shows fade in.
+
+```yaml
+scenes:
+  - id: movie
+    name: Movie
+    when: [{ condition: state, entity: media_player.tv, state: playing }]
+magic_move: { duration: 800, stagger: 40 }
+layers:
+  - name: Lights panel
+    shape: { type: rectangle, fill: "#0006", radius: 20 }
+    x: 5
+    y: 10
+    width: 40
+    height: 60
+    scenes:
+      movie: { x: 5, y: 80, height: 15, opacity: 0.6 }
+```
+
+A tap can switch scene too: **In this card › Switch scene** (`tap_action: { action: layer-card, scene: movie }`;
+`scene: ""` goes back to the base, `scene: next` goes round them all).
+
+## Building faster
+
+- **Describe it (AI builder)**: File › Describe it. Say what you want; Home Assistant's
+  [AI Task](https://www.home-assistant.io/integrations/ai_task/) designs the card with your own entities, and Layer
+  Card leaves out anything that isn't in your home. Needs an AI integration (OpenAI, Google Gemini, Anthropic,
+  Ollama…) picked under Settings › System › General › AI suggestions. Undo puts the card back.
+- **Photoshop and Figma**: File › Photoshop or Figma (PSD, SVG). Every layer of the file becomes a layer in the same
+  place; groups become folders; Photoshop text stays editable text. From Figma, select a frame and Export › SVG
+  (untick "Outline text" to keep text editable). Pictures are uploaded to Home Assistant. The PSD reader
+  ([ag-psd](https://github.com/Agamnentzar/ag-psd), MIT) loads from cdn.jsdelivr.net the first time it's used.
+- **On a phone**: the editor turns into a full-screen canvas with tabs along the bottom (Move, Layers, Add,
+  Settings, View). Layers and settings slide up as sheets; pinch to zoom, drag the empty background to pan, hold a
+  layer for its menu, and use the ✥ nudge pad for exact moves.
 
 ## Values from entities
 

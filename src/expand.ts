@@ -256,6 +256,7 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
         </div></div>
         <div class="m" data-menu="view"><button>View</button><div class="menu">
           <button data-a="view-page">This card's view settings…</button>
+          <button data-a="scenes">Scenes (Magic Move)…</button>
           <hr><button data-a="grid" class="tg">Grid</button>
           <button data-a="rulers" class="tg">Rulers</button>
           <button data-a="navigator" class="tg">Navigator</button>
