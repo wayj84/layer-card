@@ -20,12 +20,12 @@ import { renderTemplate } from "./template";
 import { checkConditions, TEMPLATE_EVENT } from "./conditions";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
 import { containers, descendants, designFor, inLayout, layerTree, pageHeight, routeLayout, warpMatrix } from "./layout";
-import { templateEntities } from "./template";
+import { templateEntities, templateTimed } from "./template";
 import { cameraOf } from "./camera";
 import { luminance, parseColor, pictureLuminance } from "./color";
 import type { Rect } from "./geometry";
-import { computeLayer } from "./style";
-import type { Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
+import { computeLayer, localKey } from "./style";
+import type { ActionConfig, Hass, LayerCardConfig, LayerConfig, LovelaceCard } from "./types";
 import { toAspectRatio, toCssLength } from "./units";
 
 /** A text layer's own styles. */
@@ -43,7 +43,7 @@ function textStyle(t: NonNullable<LayerConfig["text"]>): string {
   ].filter(Boolean).join(";");
 }
 
-export const CARD_VERSION = "0.20.41";
+export const CARD_VERSION = "0.20.42";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -317,6 +317,7 @@ export class LayerCard extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     this.addEventListener("lc-video-blocked", this._onVideoBlocked);
+    this.addEventListener("lc-local-action", this._onLocalAction as EventListener);
     this._editorOpen = bus().active > 0;
     if (!this._io && typeof IntersectionObserver !== "undefined") {
       this._io = new IntersectionObserver(([e]) => {
@@ -767,11 +768,11 @@ export class LayerCard extends LitElement {
       const showAll = this.expanded && bus().showAll;
       const onPicture = this._onPicture;
       const pics = this._shownPics;
-      views = this._config.layers.map((l, i) => computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now, showAll, onPicture, shownPicture: pics.get(i) }));
+      views = this._config.layers.map((l, i) => computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now, showAll, onPicture, shownPicture: pics.get(i), local: this._local }));
       this._config.layers.forEach((l, i) => {
         if (l.auto_color !== true) return;
         const color = this._autoColor(i, views);
-        if (color) views[i] = computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now, color, showAll, onPicture, shownPicture: pics.get(i) });
+        if (color) views[i] = computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now, color, showAll, onPicture, shownPicture: pics.get(i), local: this._local });
       });
     } catch (e) {
       this._error = (e as Error).message;
@@ -870,6 +871,8 @@ export class LayerCard extends LitElement {
       }
     }
     for (const l of this._config.layouts ?? []) if (l.media) queries.add(l.media);
+    // Text showing the time or "5 minutes ago" is redrawn as time passes.
+    timed ||= this._config.layers.some((l) => templateTimed(l.text?.content));
     const turns = this._config.layers.some((l) => l.share?.arrange === "turns");
     const refresh = this._config.layers.some((l) => Number(l.background_image?.refresh) > 0) || Number(this._config.background_image?.refresh) > 0;
     if (turns || timed || refresh) {
@@ -1066,9 +1069,73 @@ export class LayerCard extends LitElement {
 
   private _tapState?: { i: number; timer?: number; held: boolean; last: number; pending?: number };
 
+  // ---------- actions inside the card: show, hide and toggle layers, scroll to a page ----------
+
+  /** Layers shown (true) or hidden (false) by taps inside the card, by id or name. Kept until the page reloads. */
+  private _local = new Map<string, boolean>();
+  private _localTimer?: number;
+
+  /** A control in this card asked for a `layer-card` action. */
+  private _onLocalAction = (e: CustomEvent<ActionConfig>): void => {
+    e.stopPropagation();
+    if (!this._editing) this.runLocalAction(e.detail);
+  };
+
+  /** Runs a `layer-card` action. */
+  runLocalAction(a: ActionConfig): void {
+    const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : v === undefined || v === null || v === "" ? [] : [String(v)]);
+    const before = new Map(this._local);
+    const layers = this._config?.layers ?? [];
+    const shownNow = (key: string): boolean => {
+      if (this._local.has(key)) return this._local.get(key)!;
+      const l = layers.find((x) => localKey(x) === key);
+      return !!l && !l.hidden;
+    };
+    for (const k of list(a.hide)) this._local.set(k, false);
+    for (const k of list(a.show)) this._local.set(k, true);
+    for (const k of list(a.toggle)) this._local.set(k, !shownNow(k));
+    if (a.page !== undefined) this._scrollToPage(Number(a.page));
+    const secs = Number(a.reset_after);
+    if (secs > 0) {
+      window.clearTimeout(this._localTimer);
+      this._localTimer = window.setTimeout(() => {
+        this._local = before;
+        this._recompute(true);
+        this.requestUpdate();
+      }, secs * 1000);
+    }
+    this._recompute(true);
+    this.requestUpdate();
+  }
+
+  /** Scrolls whatever holds the card so page `n` of a scrolling design is at the top of the screen. */
+  private _scrollToPage(n: number): void {
+    const d = designFor(this._config!, this._layoutId());
+    const pages = d?.pages ?? 1;
+    const canvas = this.renderRoot?.querySelector(".canvas") as HTMLElement | null;
+    if (!canvas || !d) return;
+    const page = Math.max(1, Math.min(pages, Math.round(n) || 1));
+    const r = canvas.getBoundingClientRect();
+    const target = r.top + (r.height / pages) * (page - 1);
+    // The innermost box around the card that scrolls, else the window.
+    let n2: Node | null = this;
+    let hops = 0;
+    while (n2 && hops++ < 200) {
+      const p: Node | null = (n2 as Element).parentElement ?? ((n2.getRootNode() as ShadowRoot).host || null);
+      if (p instanceof HTMLElement && /auto|scroll|overlay/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight) {
+        p.scrollBy({ top: target - p.getBoundingClientRect().top, behavior: "smooth" });
+        return;
+      }
+      n2 = p;
+    }
+    window.scrollBy({ top: target, behavior: "smooth" });
+  }
+
   private _fireAction(i: number, action: "tap" | "hold" | "double_tap"): void {
     const l = this._config?.layers[i];
     if (!l) return;
+    const own = l[`${action}_action`];
+    if (own?.action === "layer-card") return this.runLocalAction(own);
     const entity = l.entity ?? (l.card as { entity?: string } | undefined)?.entity;
     const config = { entity, tap_action: l.tap_action, hold_action: l.hold_action, double_tap_action: l.double_tap_action };
     this.dispatchEvent(new CustomEvent("hass-action", { detail: { config, action }, bubbles: true, composed: true }));

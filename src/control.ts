@@ -323,6 +323,10 @@ export class LayerCardControl extends LitElement {
     if (this.editing) return;
     e.stopPropagation();
     const c = this.config;
+    if (c.action?.action === "layer-card") {
+      this.dispatchEvent(new CustomEvent("lc-local-action", { detail: c.action, bubbles: true, composed: true }));
+      return;
+    }
     if (c.action) {
       this.dispatchEvent(new CustomEvent("hass-action", { detail: { config: { entity: c.entity, tap_action: c.action }, action: "tap" }, bubbles: true, composed: true }));
       return;

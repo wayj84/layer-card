@@ -775,6 +775,62 @@ export class LayerCardEditor extends LitElement {
       <details class="emoji-pick" ?open=${emoji}><summary>Emoji or icon grid${emoji ? html` · ${value}` : nothing}</summary>${own()}</details>`;
   }
 
+  /** Chooses between a Home Assistant action and one that works inside this card. */
+  private _actionWhere(label: string, a: ActionConfig | undefined, set: (v: ActionConfig | undefined) => void): TemplateResult {
+    const local = a?.action === "layer-card";
+    return html`<div class="seg-row" role="radiogroup" aria-label=${`${label}: what it does`}>
+      <button class=${local ? "" : "on"} role="radio" aria-checked=${local ? "false" : "true"} @click=${() => local && set(undefined)}>Home Assistant action</button>
+      <button class=${local ? "on" : ""} role="radio" aria-checked=${local ? "true" : "false"} @click=${() => !local && set({ action: "layer-card" })}>In this card</button>
+    </div>`;
+  }
+
+  /**
+   * A `layer-card` action: for each layer (by id or name), leave it, show it, hide it or toggle it; scroll to a
+   * page; and put things back after some seconds. Popups are a hidden folder and a button that shows it.
+   */
+  private _localActionEditor(a: ActionConfig, set: (v: ActionConfig | undefined) => void): TemplateResult {
+    const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : v ? [String(v)] : []);
+    const show = list(a.show);
+    const hide = list(a.hide);
+    const toggle = list(a.toggle);
+    const keys = [...new Set(this._layers.map((l) => (l.id as string | undefined) || l.name).filter((x): x is string => !!x))];
+    const what = (k: string) => (show.includes(k) ? "show" : hide.includes(k) ? "hide" : toggle.includes(k) ? "toggle" : "");
+    const put = (k: string, v: string) => {
+      const out = (arr: string[], on: boolean) => {
+        const n = arr.filter((x) => x !== k);
+        if (on) n.push(k);
+        return n.length ? (n.length === 1 ? n[0] : n) : undefined;
+      };
+      const next: Record<string, unknown> = { ...a, show: out(show, v === "show"), hide: out(hide, v === "hide"), toggle: out(toggle, v === "toggle") };
+      for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
+      set(next as ActionConfig);
+    };
+    const d = this._config ? designFor(this._config, bus().layout) : undefined;
+    const pages = d?.pages ?? 1;
+    const num = (key: "page" | "reset_after", v: string) => {
+      const next: Record<string, unknown> = { ...a, [key]: v === "" ? undefined : Number(v) };
+      if (next[key] === undefined) delete next[key];
+      set(next as ActionConfig);
+    };
+    return html`<div class="local-action">
+      <div class="muted">Show, hide or toggle layers in this card, without a helper in Home Assistant. For a popup, put its layers in a hidden folder and show the folder from a button; a button inside it can hide it again. They reset when the page reloads.</div>
+      ${keys.length
+        ? html`<div class="local-list">${keys.map(
+            (k) => html`<label class="inline">${k}
+              <select @change=${(e: Event) => put(k, (e.target as HTMLSelectElement).value)}>
+                ${[["", "Leave"], ["show", "Show"], ["hide", "Hide"], ["toggle", "Toggle"]].map(([v, t]) => html`<option value=${v} ?selected=${what(k) === v}>${t}</option>`)}
+              </select></label>`,
+          )}</div>`
+        : html`<div class="muted">Give layers names to show or hide them here.</div>`}
+      ${pages > 1 || a.page !== undefined
+        ? html`<label>Scroll to page <input type="number" min="1" max=${pages} .value=${a.page === undefined ? "" : String(a.page)} placeholder="stay"
+            @change=${(e: Event) => num("page", (e.target as HTMLInputElement).value)} /></label>`
+        : nothing}
+      <label>Put back after <input type="number" min="0" step="1" .value=${a.reset_after === undefined ? "" : String(a.reset_after)} placeholder="never"
+        @change=${(e: Event) => num("reset_after", (e.target as HTMLInputElement).value)} /> seconds</label>
+    </div>`;
+  }
+
   /**
    * Home Assistant's own action editor (toggle, more info, navigate with its view picker, URL, perform action
    * with its action, target and data editors, assist…). `undefined` means none or the default.
@@ -1787,7 +1843,10 @@ export class LayerCardEditor extends LitElement {
             <label>Text <input type="text" .value=${c.text ?? ""} placeholder=${st ? String(st.attributes?.friendly_name ?? "") : "Goodnight"}
               @change=${(e: Event) => set({ text: (e.target as HTMLInputElement).value })} /></label>
           </div>
-          ${haSelectorReady() && this._hass
+          ${this._actionWhere("When tapped", a, (v) => set({ action: v }))}
+          ${a?.action === "layer-card"
+            ? this._localActionEditor(a, (v) => set({ action: v }))
+            : haSelectorReady() && this._hass
             ? this._haAction("When tapped", a, (v) => set({ action: v }), "Leave empty for the default: toggle, run the scene or script, or press.")
             : html`<label>When tapped <select @change=${(e: Event) => {
             const v = (e.target as HTMLSelectElement).value;
@@ -2784,15 +2843,18 @@ export class LayerCardEditor extends LitElement {
       ${this._entityField("Entity", ent, (id) => this._patchLayer(i, { entity: id || undefined }), undefined, "e.g. light.kitchen")}
       ${kinds.map(([k, label]) => {
         const a = l[k];
+        const setWhole = (v: ActionConfig | undefined) => this._patchLayer(i, { [k]: v });
+        const where = this._actionWhere(label, a, setWhole);
+        if (a?.action === "layer-card") return html`<div class="action-row">${where}${this._localActionEditor(a, setWhole)}</div>`;
         if (haSelectorReady() && this._hass)
-          return html`<div class="action-row">${this._haAction(label, a, (v) => this._patchLayer(i, { [k]: v }))}</div>`;
+          return html`<div class="action-row">${where}${this._haAction(label, a, setWhole)}</div>`;
         const set = (patch: Partial<ActionConfig> | undefined) => {
           if (!patch) return this._patchLayer(i, { [k]: undefined });
           const next: Record<string, unknown> = { ...(a ?? { action: "none" }), ...patch };
           for (const key of Object.keys(next)) if (next[key] === undefined || next[key] === "") delete next[key];
           this._patchLayer(i, { [k]: next as unknown as ActionConfig });
         };
-        return html`<div class="action-row">
+        return html`<div class="action-row">${where}
           <label>${label}
             <select @change=${(e: Event) => {
               const v = (e.target as HTMLSelectElement).value as ActionConfig["action"];
@@ -4537,6 +4599,37 @@ export class LayerCardEditor extends LitElement {
       flex: 1;
       min-height: 0;
       margin: -12px -16px;
+    }
+    .seg-row {
+      display: flex;
+      gap: 0;
+      margin: 6px 0;
+    }
+    .seg-row button {
+      flex: 1;
+      padding: 4px 8px;
+      border: 1px solid var(--divider-color, #ccc);
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+      font: inherit;
+    }
+    .seg-row button:first-child {
+      border-radius: 4px 0 0 4px;
+    }
+    .seg-row button:last-child {
+      border-radius: 0 4px 4px 0;
+    }
+    .seg-row button.on {
+      background: var(--primary-color, #03a9f4);
+      color: #fff;
+      border-color: transparent;
+    }
+    .local-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 12px;
+      margin: 6px 0;
     }
     hui-suggestion-picker.ha-suggest {
       flex: 1;

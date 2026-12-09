@@ -2,6 +2,12 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.20.42
+
+- Popups, tabs and pages without helpers: a tap action (or a button control) can now work **in this card**, showing, hiding or toggling layers and folders, scrolling to a page of a scrolling design, and putting things back after some seconds. Pick **In this card** in Tap actions.
+- Richer values in text: how long ago (`| ago`), clocks and dates (`{{ now | time }}`, `| date`, `| datetime`), numbers in your language (`| number`), maths (`multiply`, `divide`, `add`, `subtract`, `abs`), other words for states (`| map`) and `| replace`. `last_changed` and `last_updated` can be shown. The text editor's value blocks have a **Show as** menu for these.
+- Any Home Assistant template now works in text: expressions the card can't work out itself, and text with `{% %}` blocks, are rendered by Home Assistant and kept up to date.
+
 ## 0.20.41
 
 - The editor uses Home Assistant's own pickers where it can: entity pickers (search by name, area and device, with icons) for controls, camera videos, light-on photos, pictures from entities, values from entities, tap actions and starter-design entities; the attribute picker for values from entities; the icon picker for controls (the emoji and icon grid is still there under "Emoji or icon grid"); and Home Assistant's action editor for tap, hold and double tap actions and buttons, with its view, action, target and data pickers. If Home Assistant hasn't loaded its pickers yet, the editor's own fields show instead.

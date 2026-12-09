@@ -170,7 +170,15 @@ export interface BackgroundImage {
 
 /** A Home Assistant action, as in tap_action. */
 export interface ActionConfig {
-  action: "none" | "toggle" | "more-info" | "navigate" | "url" | "perform-action" | "call-service" | "assist";
+  action: "none" | "toggle" | "more-info" | "navigate" | "url" | "perform-action" | "call-service" | "assist" | "layer-card";
+  /** `layer-card` actions work inside the card, without Home Assistant: layers (by id or name) to show, hide or toggle. */
+  show?: string | string[];
+  hide?: string | string[];
+  toggle?: string | string[];
+  /** `layer-card`: scroll to this page of a scrolling design (1 is the top). */
+  page?: number;
+  /** `layer-card`: put the layers back as they were after this many seconds (a popup that closes itself). */
+  reset_after?: number;
   entity?: string;
   navigation_path?: string;
   url_path?: string;
