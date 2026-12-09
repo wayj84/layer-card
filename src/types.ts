@@ -51,6 +51,10 @@ export interface ShadowConfig {
 
 /** Settings that can be overridden by conditional rules. */
 export interface LayerSettings {
+  /** Font for everything in the layer, the cards inside included (Google Fonts load by name). */
+  font?: string;
+  /** Text size inside the layer's card, 1 = as the card draws it. */
+  font_scale?: number;
   x?: Length | Binding;
   y?: Length | Binding;
   width?: Length | Binding;
@@ -201,6 +205,12 @@ export interface TextConfig {
   line_height?: number;
   /** px between letters (kerning). */
   letter_spacing?: number;
+  /** Capitals: UPPER, lower or Each Word. */
+  transform?: "uppercase" | "lowercase" | "capitalize";
+  /** px of space inside the box. */
+  padding?: number;
+  /** shrink: the text gets smaller when it doesn't fit its box (never bigger than `size`). */
+  fit?: "shrink";
 }
 
 export interface AdjustConfig {
@@ -358,6 +368,18 @@ export interface LayerConfig extends LayerSettings {
   overrides?: Override[];
 }
 
+export interface MapConfig {
+  /** Zoom range in %, 100 = the card fits. */
+  min_zoom?: number;
+  max_zoom?: number;
+  /** Where it starts: fit (the whole canvas) or the centre at 100%. */
+  start?: "fit" | "center";
+  double_tap?: "zoom" | "reset" | "none";
+  /** Seconds before it springs back to the start; 0 or left out never. */
+  spring_back?: number;
+  minimap?: "none" | "bottom-right" | "bottom-left" | "top-right" | "top-left";
+}
+
 export interface LayerCardConfig {
   type: string;
   /** Let layers show past the canvas edge on the dashboard (by default anything outside the frame is cut off). */
@@ -368,7 +390,27 @@ export interface LayerCardConfig {
    * Fixed design size. When set, the canvas is always laid out at width × height px and the whole
    * result is scaled as one piece, so layers keep their relationships on every screen.
    */
-  design?: { preset?: string; orientation?: "portrait" | "landscape"; width: number; height: number; pages?: number };
+  design?: {
+    preset?: string;
+    orientation?: "portrait" | "landscape";
+    width: number;
+    height: number;
+    /** Screens stacked downward (vertical scroll) or rows of screens (horizontal scroll with several rows). */
+    pages?: number;
+    /** Screens side by side, for horizontal scroll. */
+    pages_across?: number;
+  };
+  /**
+   * How the card moves on the dashboard: static (fits, no movement), vertical (pages scroll down),
+   * horizontal (pages swipe sideways) or map (pinch, zoom and drag anywhere). Left out: vertical when
+   * there is more than one page, otherwise static.
+   */
+  movement?: "static" | "vertical" | "horizontal" | "map";
+  /** Scrolling: settle on whole pages like phone home screens, and where the page dots go. */
+  pages_snap?: boolean;
+  page_dots?: "none" | "bottom" | "top" | "right";
+  /** Map style. */
+  map?: MapConfig;
   /** With a design size: "width" fills the card's width, "screen" also fits the screen height. */
   fit?: "width" | "screen";
   /** Background of the layer card itself: "default", "transparent" or any CSS colour. */

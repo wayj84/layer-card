@@ -70,6 +70,18 @@ export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number
     push("-webkit-backdrop-filter", backdrops.join(" "));
   }
 
+  if (s.font) {
+    const f = /[,'"]|^var\(/.test(s.font) ? s.font : `'${s.font}', var(--ha-font-family-body, Roboto, sans-serif)`;
+    push("font-family", f);
+    for (const v of ["--ha-font-family-body", "--ha-font-family-heading", "--paper-font-common-base_-_font-family", "--mdc-typography-font-family", "--primary-font-family"])
+      push(v, f);
+  }
+  if (typeof s.font_scale === "number" && s.font_scale > 0 && s.font_scale !== 1) {
+    const k = s.font_scale;
+    const sizes: [string, number][] = [["xs", 10], ["s", 12], ["m", 14], ["l", 16], ["xl", 20], ["2xl", 24], ["3xl", 28], ["4xl", 32], ["5xl", 40]];
+    for (const [n, px] of sizes) push(`--ha-font-size-${n}`, `${Math.round(px * k * 10) / 10}px`);
+    push("--lc-font-scale", String(k));
+  }
   if (s.color) {
     push("color", s.color);
     for (const v of ["--primary-text-color", "--secondary-text-color", "--state-icon-color", "--paper-item-icon-color", "--ha-card-header-color", "--mdc-theme-text-primary-on-background"])

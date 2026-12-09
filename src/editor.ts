@@ -8,6 +8,7 @@ import { ADJUST_DEFAULTS, ANIMATIONS, ANIM_EASINGS } from "./style";
 import { containers, descendants, designFor, inLayout, layerTree, newId, rescaleY, routeLayout } from "./layout";
 import { renderTemplate } from "./template";
 import { valueOptions } from "./rte";
+import { GOOGLE_FONTS, ensureFonts } from "./richtext";
 import { cameraOf } from "./camera";
 import { isBinding, type Binding, type BindableKey } from "./bind";
 import type { ActionConfig, AdjustConfig, Condition, Hass, LayerCardConfig, LayerConfig, LayerSettings, ControlConfig, Override, VideoConfig } from "./types";
@@ -15,7 +16,12 @@ import { isStreamName, videoKind } from "./video";
 import { CONTROL_STYLES, controlChoices, controlTarget } from "./control";
 import "./iconpicker";
 import { entitySelector, haSelector, haSelectorReady, loadHaSelector } from "./haselect";
-import { assetFile, designConfig, designFileName, exportDesign, parseDesign, renameIds, suggestEntities, type DesignFile } from "./design";
+import { applyChange, nudge, r2 } from "./edithelp";
+import { analysePerformance } from "./perf";
+import { prefs, savePrefs, loadPrefs, onPrefs, textStyles, type NewLayerLook, type TextStyle } from "./prefs";
+import { toYaml } from "./yamlish";
+import { deconstruct } from "./deconstruct";
+import { areaOf, assetFile, designConfig, designFileName, entitiesIn, exportDesign, parseDesign, renameIds, replaceEntities, slotsFor, suggestEntities, type DesignFile } from "./design";
 import { BUILTIN_TEMPLATES, mergeTemplates, remoteTemplates } from "./templates";
 import { BLENDABLE, BLEND_MODES, OUTER_FX, EFFECTS, layerEffects, newEffect, overlayGradient, param, type Effect, type EffectType, type ParamDef } from "./effects";
 
@@ -45,7 +51,17 @@ export class LayerCardEditor extends LitElement {
     _multi: { state: true },
     _note: { state: true },
     _addMenu: { state: true },
+    _addFind: { state: true },
+    _inline: { state: true },
+    _styleName: { state: true },
     _panel: { state: true },
+    _sub: { state: true },
+    _yamlText: { state: true },
+    _yamlBusy: { state: true },
+    _swapEnts: { state: true },
+    _myDesigns: { state: true },
+    _renaming: { state: true },
+    _viewSec: { state: true },
     _pops: { state: true },
     _popTop: { state: true },
     _haReady: { state: true },
@@ -79,6 +95,19 @@ export class LayerCardEditor extends LitElement {
   private _note = "";
   private _addMenu = false;
   private _panel: "settings" | "card" | "picker" | "shape" = "settings";
+  /** Which part of the layer's settings shows: Layer, Effects, Actions or When. */
+  private _sub: "layer" | "effects" | "actions" | "when" = "layer";
+  /** Paste YAML: the parsed value (or text when Home Assistant's YAML editor isn't there) and progress. */
+  private _yamlText: unknown = "";
+  private _yamlBusy = "";
+  /** Swap entities: old entity → new one, and the room picked to match them in. */
+  private _swapEnts: { map: Record<string, string>; area: string } = { map: {}, area: "" };
+  /** Designs the person saved, kept in their Home Assistant account. */
+  private _myDesigns: DesignFile[] = [];
+  /** The layer whose name is being typed over in the layers list. */
+  private _renaming = -1;
+  /** The section the View and Config window shows. */
+  private _viewSec = "size";
   /** The floating window in front. */
   private _popTop = "";
   /** Panels popped out into floating windows, with where they are. */
@@ -105,7 +134,7 @@ export class LayerCardEditor extends LitElement {
   /** Right-click menu at a screen position, for a layer (or -1 for the empty canvas). */
   private _menu?: { index: number; x: number; y: number; under?: number[] };
   /** Pop-up: the card editor, adding a layer (or changing a layer's card), or a shared space's options. */
-  private _modal?: { kind: "card" | "add" | "change" | "share" | "designs" | "design" | "export"; index: number };
+  private _modal?: { kind: "card" | "add" | "change" | "share" | "designs" | "design" | "export" | "view" | "perf" | "tips" | "yaml" | "save-design" | "swap" | "repeat"; index: number };
   /** The design being opened (starter design or file), with the entities and pictures picked for it. */
   private _design?: { file: DesignFile; map: Record<string, string>; pics: Record<string, File>; busy?: string; error?: string };
   private _templates: DesignFile[] = BUILTIN_TEMPLATES;
@@ -125,6 +154,8 @@ export class LayerCardEditor extends LitElement {
   set hass(h: Hass | undefined) {
     const first = !this._hass;
     this._hass = h;
+    // Preferences are kept per Home Assistant user; read them once a connection is there.
+    if (first && h) void loadPrefs(h).then(() => this.requestUpdate());
     // Home Assistant sends new states many times a second; the form only shows a few live values,
     // so it catches up at most once a second instead of re-rendering on every change.
     if (first || !this.workspace) {
@@ -319,7 +350,7 @@ export class LayerCardEditor extends LitElement {
     }
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
-    if (!["z", "y", "c", "v", "d"].includes(k)) return;
+    if (!["z", "y", "c", "v", "d", "a"].includes(k)) return;
     const t = e.composedPath()[0] as HTMLElement | undefined;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest?.(".cm-editor"))) return;
     // Copy and paste only when nothing else on the page has a text selection to copy.
@@ -328,7 +359,8 @@ export class LayerCardEditor extends LitElement {
     e.stopPropagation();
     if (k === "c") this._copyLayers();
     else if (k === "v") this._pasteLayers();
-    else if (k === "d") this._selected >= 0 && this._duplicate(this._selected);
+    else if (k === "d") this._duplicateSelection();
+    else if (k === "a") this._selectAll();
     else if (k === "y" || e.shiftKey) this.redo();
     else this.undo();
   };
@@ -362,7 +394,9 @@ export class LayerCardEditor extends LitElement {
     b.addEventListener("redo", this._onBusRedo);
     b.addEventListener("context", this._onBusContext);
     b.addEventListener("share", this._onBusShare);
+    b.addEventListener("edit-text", this._onEditText);
     b.addEventListener("mode-reset", this._onModeReset);
+    b.addEventListener("menu", this._onMenu);
     window.addEventListener("keydown", this._onKey, true);
   }
 
@@ -385,6 +419,8 @@ export class LayerCardEditor extends LitElement {
     b.removeEventListener("context", this._onBusContext);
     b.removeEventListener("share", this._onBusShare);
     b.removeEventListener("mode-reset", this._onModeReset);
+    b.removeEventListener("menu", this._onMenu);
+    b.removeEventListener("edit-text", this._onEditText);
     if (this.workspace) {
       b.gradEdit = undefined;
       b.layout = "";
@@ -512,10 +548,15 @@ export class LayerCardEditor extends LitElement {
       return;
     }
     const names = new Set(this._layers.map((l) => l.name));
-    const copies = add.map((l) => {
-      const c = JSON.parse(JSON.stringify(l)) as LayerConfig;
-      if (c.name && names.has(c.name)) c.name = `${c.name} copy`;
-      return c;
+    const taken = new Set(this._layers.map((l) => l.id).filter((x): x is string => !!x));
+    const inIds = new Set(add.map((l) => l.id).filter(Boolean));
+    const copies = renameIds(add.map((l) => JSON.parse(JSON.stringify(l)) as LayerConfig), taken).map((c, k) => {
+      const src = add[k];
+      const top = !src.parent || !inIds.has(src.parent);
+      if (top && src.parent && !this._layers.some((x) => x.id === src.parent)) delete c.parent;
+      const clash = !!src.name && names.has(src.name);
+      if (clash) c.name = `${c.name} copy`;
+      return top && clash ? nudge(c) : c;
     });
     const layers = [...this._layers, ...copies];
     this._setLayers(layers);
@@ -547,19 +588,11 @@ export class LayerCardEditor extends LitElement {
   }
 
   private _savedStyles(): Record<string, Partial<LayerConfig>> {
-    try {
-      return JSON.parse(localStorage.getItem("layer-card-styles") ?? "{}");
-    } catch {
-      return {};
-    }
+    return prefs().styles ?? {};
   }
 
   private _saveStyles(styles: Record<string, Partial<LayerConfig>>): void {
-    try {
-      localStorage.setItem("layer-card-styles", JSON.stringify(styles));
-    } catch {
-      /* private mode */
-    }
+    savePrefs(this._hass, { styles });
     this.requestUpdate();
   }
 
@@ -646,6 +679,36 @@ export class LayerCardEditor extends LitElement {
     this._setLayers(layers);
   }
 
+  private _gap = 16;
+
+  /** Lines the selected layers up in a row (or column) in their current order, `_gap` px apart. */
+  private _lineUp(dir: "x" | "y"): void {
+    const b = bus();
+    const idx = this._multi.filter((i) => this._layers[i] && !this._layers[i].locked && b.rects[i]?.width);
+    if (idx.length < 2) return;
+    const key = dir === "x" ? "left" : "top";
+    const size = dir === "x" ? "width" : "height";
+    idx.sort((a, c) => b.rects[a][key] - b.rects[c][key]);
+    const first = b.rects[idx[0]];
+    let at = first[key] + first[size] + this._gap;
+    const layers = [...this._layers];
+    for (const i of idx.slice(1)) {
+      const r = b.rects[i];
+      const l = layers[i];
+      const patch: Partial<LayerConfig> = {};
+      if (dir === "x") {
+        if (!isBinding(l.x)) patch.x = fromPx(at, b.canvas.width, l.x as LayerConfig["x"] & (string | number));
+        if (!isBinding(l.y)) patch.y = fromPx(first.top, b.canvas.height, l.y as LayerConfig["y"] & (string | number));
+      } else {
+        if (!isBinding(l.y)) patch.y = fromPx(at, b.canvas.height, l.y as LayerConfig["y"] & (string | number));
+        if (!isBinding(l.x)) patch.x = fromPx(first.left, b.canvas.width, l.x as LayerConfig["x"] & (string | number));
+      }
+      layers[i] = { ...l, ...patch };
+      at += r[size] + this._gap;
+    }
+    this._setLayers(layers);
+  }
+
   /** Puts the selected layers in a new folder (or shared space), placed where the topmost of them was. */
   private _wrap(kind: "folder" | "share"): void {
     const sel = this._selection();
@@ -722,6 +785,14 @@ export class LayerCardEditor extends LitElement {
         ${btn("top", "⤒", "Align top edges")}${btn("vcenter", "↕", "Align middles")}${btn("bottom", "⤓", "Align bottom edges")}
         ${btn("dist-x", "⋯", "Spread out evenly across", 3)}${btn("dist-y", "⋮", "Spread out evenly down", 3)}
       </div>
+      ${m.length >= 2
+        ? html`<div class="arrange-row gap-row">
+            <span class="muted">Line up with a gap of</span>
+            <input type="number" min="0" max="400" .value=${String(this._gap)} @change=${(e: Event) => (this._gap = Math.max(0, Number((e.target as HTMLInputElement).value) || 0))} /> px
+            <button title="One after another across, the same gap between each" @click=${() => this._lineUp("x")}>▤ Row</button>
+            <button title="One under another, the same gap between each" @click=${() => this._lineUp("y")}>▥ Column</button>
+          </div>`
+        : nothing}
       <div class="arrange-row">
         ${m.length >= 2 ? html`<button title="Put them in a folder" @click=${() => this._wrap("folder")}>📁 Folder</button>` : nothing}
         ${m.length >= 2 ? html`<button title="Make them share one space" @click=${() => this._wrap("share")}>▦ Share space</button>` : nothing}
@@ -848,19 +919,51 @@ export class LayerCardEditor extends LitElement {
     );
   }
 
+  /** The device picked to narrow a layer's entity list (not saved in the card: it only helps pick). */
+  private _devicePick = new Map<number, string>();
+
+  private _deviceEntities(i: number): string[] | undefined {
+    const dev = this._devicePick.get(i);
+    if (!dev) return undefined;
+    const ents = (this._hass as unknown as { entities?: Record<string, { device_id?: string }> })?.entities ?? {};
+    return Object.keys(ents).filter((e) => ents[e]?.device_id === dev);
+  }
+
+  /** Optional "Device" picker above an entity field: pick the device first, then only its entities show. */
+  private _deviceField(i: number, entity?: string): TemplateResult {
+    const devs = (this._hass as unknown as { devices?: Record<string, { name?: string; name_by_user?: string }> })?.devices ?? {};
+    if (!Object.keys(devs).length) return html``;
+    const ents = (this._hass as unknown as { entities?: Record<string, { device_id?: string }> })?.entities ?? {};
+    const cur = this._devicePick.get(i) ?? (entity ? ents[entity]?.device_id : undefined) ?? "";
+    const setDev = (v: unknown) => {
+      if (typeof v === "string" && v) this._devicePick.set(i, v);
+      else this._devicePick.delete(i);
+      this.requestUpdate();
+    };
+    return haSelector(this._hass, { device: {} }, cur || undefined, setDev, {
+      label: "Device (optional, narrows the list)",
+      fallback: () => html`<label>Device (optional, narrows the list) <select @change=${(e: Event) => setDev((e.target as HTMLSelectElement).value)}>
+          <option value="">Any device</option>
+          ${Object.entries(devs)
+            .map(([id, d]) => [id, d.name_by_user || d.name || id] as const)
+            .sort((a, b) => a[1].localeCompare(b[1]))
+            .map(([id, n]) => html`<option value=${id} ?selected=${id === cur}>${n}</option>`)}</select></label>`,
+    });
+  }
+
   /**
    * An entity field: Home Assistant's own entity picker (search, icons, areas) when it is loaded,
    * otherwise a text box that suggests entity ids. `domains` limits what it offers.
    */
-  private _entityField(label: string, value: string | undefined, set: (id: string) => void, domains?: string[], placeholder = ""): TemplateResult {
-    const id = `lc-ents-${(domains ?? ["all"]).join("-")}`;
-    return haSelector(this._hass, entitySelector(domains), value || undefined, (v) => set(typeof v === "string" ? v : ""), {
+  private _entityField(label: string, value: string | undefined, set: (id: string) => void, domains?: string[], placeholder = "", include?: string[]): TemplateResult {
+    const id = `lc-ents-${(domains ?? ["all"]).join("-")}${include ? `-${include.length}` : ""}`;
+    return haSelector(this._hass, entitySelector(domains, false, include), value || undefined, (v) => set(typeof v === "string" ? v : ""), {
       label,
       placeholder,
       fallback: () => html`<label>${label} <input type="text" list=${id} .value=${value ?? ""} placeholder=${placeholder}
           @change=${(e: Event) => set((e.target as HTMLInputElement).value.trim())} /></label>
         <datalist id=${id}>${this._entityIds()
-          .filter((e) => !domains?.length || domains.includes(e.split(".")[0]))
+          .filter((e) => (!domains?.length || domains.includes(e.split(".")[0])) && (!include || include.includes(e)))
           .map((e) => html`<option value=${e}>${(this._hass?.states?.[e]?.attributes?.friendly_name as string) ?? ""}</option>`)}</datalist>`,
     });
   }
@@ -884,10 +987,26 @@ export class LayerCardEditor extends LitElement {
 
   private _patchLayer(i: number, patch: Partial<LayerConfig>, fireEvent = true): void {
     const layers = [...this._layers];
+    const before = layers[i];
     patch = routeLayout(layers[i], patch, bus().layout || undefined);
     layers[i] = clean({ ...layers[i], ...patch });
+    // Several layers selected and the change came from the settings panel: it goes to all of them.
+    if (this._fanOut && i === this._selected && this._multi.length > 1) {
+      for (const j of this._multi) if (j !== i && layers[j] && !layers[j].locked) layers[j] = clean(applyChange(layers[j], before, layers[i]));
+    }
     this._setLayers(layers, fireEvent);
   }
+
+  /** True while an edit made in the settings panel is being handled (see _patchLayer). */
+  private _fanOut = false;
+  private _fanTimer?: number;
+  /** Capture phase, so the flag is up before the field's own handler runs. */
+  private _fanCap = { handleEvent: (): void => this._markFanOut(), capture: true };
+  private _markFanOut = (): void => {
+    this._fanOut = true;
+    window.clearTimeout(this._fanTimer);
+    this._fanTimer = window.setTimeout(() => (this._fanOut = false), 0);
+  };
 
   private _patchCard(patch: Partial<LayerCardConfig>): void {
     if (!this._config) return;
@@ -1059,6 +1178,7 @@ export class LayerCardEditor extends LitElement {
       }
     };
     fresh(copy);
+    Object.assign(copy, nudge(copy));
     const kids = inner.map((k) => {
       const c = JSON.parse(JSON.stringify(this._layers[k])) as LayerConfig;
       fresh(c);
@@ -1104,7 +1224,6 @@ export class LayerCardEditor extends LitElement {
     } else this._galleryOffered = true;
     return html`
       <div class="editor">
-        ${this._popped("canvas") ? nothing : html`<div class="canvas-unit">${this._popBtn("canvas")}${this._renderCanvasUnit()}</div>`}
         <div class="panels">
           ${this._popped("layers") ? nothing : this._renderLayersPanel()}
           ${this._renderLayerPanel()}
@@ -1112,8 +1231,34 @@ export class LayerCardEditor extends LitElement {
         ${this._renderFloats()}
         ${this._menu ? this._renderMenu() : nothing}
         ${this._modal ? this._renderModal() : nothing}
+        ${this._inline ? this._renderInlineText() : nothing}
       </div>
     `;
+  }
+
+  /** The box for typing on the canvas: the same editor as the Text tab, over the layer, with its toolbar above. */
+  private _renderInlineText(): TemplateResult {
+    const box = this._inline!;
+    const l = this._layers[box.index];
+    if (!l?.text) {
+      queueMicrotask(() => this._closeInline());
+      return html``;
+    }
+    const t = l.text;
+    const close = () => this._closeInline();
+    const w = Math.max(320, box.width);
+    const left = Math.max(8, Math.min(window.innerWidth - w - 8, box.left));
+    const top = Math.max(48, box.top - 52);
+    return html`<div class="inline-back" @pointerdown=${close}></div>
+      <div class="inline-text" style="left:${left}px;top:${top}px;width:${w}px"
+        @keydown=${(e: KeyboardEvent) => {
+          if (e.key !== "Escape") e.stopPropagation();
+        }}>
+        <layer-card-rte .content=${t.content ?? ""} .hass=${this._hass} .entityIds=${this._entityIds()}
+          .baseFont=${t.font} .baseColor=${t.color}
+          @content-changed=${(e: CustomEvent<string>) => this._patchLayer(box.index, { text: { ...t, content: e.detail } })}></layer-card-rte>
+        <div class="muted">Select words to style them. Esc or a click outside finishes.</div>
+      </div>`;
   }
 
   /** Card-wide settings, device layouts and view aids: the top of the side panel. */
@@ -1239,6 +1384,689 @@ export class LayerCardEditor extends LitElement {
     `;
   }
 
+  // ---------- menu bar ----------
+
+  private _onMenu = (e: Event): void => {
+    const a = (e as CustomEvent<string>).detail;
+    const b = bus();
+    switch (a) {
+      case "gallery": return this._openGallery();
+      case "import-design": return this._pickDesignFile();
+      case "import-yaml": this._yamlText = ""; return this._openModal({ kind: "yaml", index: -1 });
+      case "import-picture": return this._importPicture();
+      case "export": return this._openModal({ kind: "export", index: -1 });
+      case "save-design": return this._openModal({ kind: "save-design", index: -1 });
+      case "copy-yaml": {
+        const text = `type: custom:layer-card\n${toYaml(Object.fromEntries(Object.entries(this._config ?? {}).filter(([k]) => k !== "type")))}\n`;
+        navigator.clipboard?.writeText(text).then(
+          () => (this._note = "Card YAML copied"),
+          () => (this._note = "The browser blocked the clipboard"),
+        );
+        return;
+      }
+      case "copy": return this._copyLayers();
+      case "paste": return this._pasteLayers();
+      case "duplicate": return this._duplicateSelection();
+      case "delete": return this._selected >= 0 || this._multi.length ? this._delete(this._selected) : undefined;
+      case "select-all": return this._selectAll();
+      case "repeat": return this._openRepeat();
+      case "swap": return this._openSwap();
+      case "deselect":
+        this._setMulti([]);
+        return this._select(-1);
+      case "view-page": return this._openView("size");
+      case "grid": return this._setView({ grid: b.grid ? 0 : prefs().grid || 10 });
+      case "rulers": return this._setView({ rulers: !b.rulers });
+      case "config": return this._openView("editing");
+      case "config-look": return this._openView("look");
+      case "config-styles": return this._openView("styles");
+      case "tips": return this._openModal({ kind: "tips", index: -1 });
+      case "perf": return this._openModal({ kind: "perf", index: -1 });
+    }
+  };
+
+  private _selectAll(): void {
+    const all = this._layers.map((_, i) => i).filter((i) => !this._layers[i].locked);
+    if (!all.length) return;
+    this._setMulti(all.length > 1 ? all : []);
+    this._select(all[all.length - 1]);
+  }
+
+  /** File > Picture: uploads a picture and adds it as a layer in the middle of the canvas. */
+  private _importPicture(): void {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.onchange = async () => {
+      const f = input.files?.[0];
+      if (!f) return;
+      const url = await this._uploadPicture(f);
+      if (!url) return;
+      const im = new Image();
+      im.onload = () => {
+        const cw = bus().canvas.width || 1000;
+        const ch = bus().canvas.height || 600;
+        // As big as fits in 60% of the canvas, keeping the picture's shape.
+        const k = Math.min((cw * 0.6) / im.naturalWidth, (ch * 0.6) / im.naturalHeight, 1);
+        const w = (im.naturalWidth * k * 100) / cw;
+        const h = (im.naturalHeight * k * 100) / ch;
+        const l: LayerConfig = { name: f.name.replace(/\.[^.]+$/, ""), picture: { url, fit: "contain" }, x: r2((100 - w) / 2), y: r2((100 - h) / 2), width: r2(w), height: r2(h) };
+        this._insertLayer(l);
+      };
+      im.onerror = () => this._insertLayer({ name: f.name, picture: { url, fit: "contain" }, x: 30, y: 25, width: 40, height: 50 });
+      im.src = url;
+    };
+    input.click();
+  }
+
+  private async _uploadPicture(f: File): Promise<string | undefined> {
+    try {
+      this._note = "Uploading…";
+      const url = await this._upload(f);
+      this._note = "";
+      return url;
+    } catch (err) {
+      this._note = `Upload failed: ${(err as Error).message}`;
+      return undefined;
+    }
+  }
+
+  /**
+   * Adds a new layer: inside the folder that is selected (or that the selected layer is in), with the
+   * default look from the preferences, and selects it.
+   */
+  private _insertLayer(layer: LayerConfig, panel: typeof this._panel = "shape"): void {
+    if (this._multi.length) this._setMulti([]);
+    const ls = this._layers;
+    const sel = ls[this._selected];
+    const p = sel?.folder ? sel.id : sel?.parent && ls[containers(ls).get(sel.parent) ?? -1]?.folder ? sel.parent : undefined;
+    if (p && !layer.folder) layer.parent = p;
+    // Don't drop it exactly on top of another new layer: step it down and right until the spot is free.
+    let placed = layer;
+    for (let k = 0; k < 12 && !placed.folder && ls.some((o) => o.parent === placed.parent && !o.folder && String(o.x) === String(placed.x) && String(o.y) === String(placed.y)); k++) placed = nudge(placed);
+    const layers = [...ls, this._withLook(placed)];
+    this._setLayers(layers);
+    this._select(layers.length - 1);
+    this._panel = panel;
+  }
+
+  /** Gives a new layer the default look from the preferences (font, colours, corners, shadow). */
+  private _withLook(l: LayerConfig): LayerConfig {
+    const look = prefs().look;
+    if (!look) return l;
+    const out: LayerConfig = { ...l };
+    if (out.text) {
+      out.text = { ...out.text };
+      if (look.font && !out.text.font) out.text.font = look.font;
+      if (look.text_color && !out.text.color) out.text.color = look.text_color;
+    }
+    if (out.control) {
+      if (look.accent && out.control.color === undefined) out.control = { ...out.control, color: look.accent };
+      if (look.background && out.background === undefined) out.background = look.background;
+      if (look.text_color && out.color === undefined) out.color = look.text_color;
+      if (look.font && out.font === undefined) out.font = look.font;
+    }
+    if (out.shape && look.accent && out.shape.fill && !out.shape.gradient) out.shape = { ...out.shape, fill: look.accent };
+    if (out.card) {
+      if (look.background && out.background === undefined) out.background = look.background;
+      if (look.text_color && out.color === undefined) out.color = look.text_color;
+      if (look.font && out.font === undefined) out.font = look.font;
+    }
+    if (look.radius !== undefined && out.radius === undefined && (out.card || out.picture || out.video)) out.radius = look.radius;
+    if (look.shadow && !out.adjust && !out.folder && !(out.effects && out.effects.length))
+      out.effects = [{ type: "drop_shadow", x: 0, y: 4, blur: 14, color: "rgba(0,0,0,0.35)" } as unknown as Effect];
+    return out;
+  }
+
+  /** A font box: favourites and popular Google Fonts to pick from, or any name typed. */
+  private _fontField(label: string, value: string | undefined, set: (f: string | undefined) => void): TemplateResult {
+    const favs = prefs().fonts ?? [];
+    const id = "lc-font-list";
+    return html`<label>${label} <input type="text" list=${id} placeholder="Theme font" .value=${value ?? ""}
+        style=${value ? `font-family:'${value}'` : ""}
+        @change=${(e: Event) => {
+          const v = (e.target as HTMLInputElement).value.trim();
+          if (v) ensureFonts([v]);
+          set(v || undefined);
+        }} /></label>
+      <datalist id=${id}>${[...favs, ...GOOGLE_FONTS.filter((f) => !favs.includes(f))].map((f) => html`<option value=${f}></option>`)}</datalist>`;
+  }
+
+  // ---------- paste YAML and Deconstruct ----------
+
+  private _renderYamlImport(): TemplateResult {
+    const v = this._yamlText;
+    const parsed = typeof v === "string" ? (() => {
+      try {
+        return v.trim() ? JSON.parse(v) : undefined;
+      } catch {
+        return undefined;
+      }
+    })() : v;
+    const ok = !!parsed && typeof parsed === "object";
+    return html`<div class="yaml-import">
+      <div class="muted">Paste the YAML of a card (a grid, a stack, anything), a list of cards, or a whole view from a dashboard's raw configuration editor.</div>
+      ${customElements.get("ha-yaml-editor")
+        ? html`<ha-yaml-editor .hass=${this._hass} @value-changed=${(e: CustomEvent) => {
+            e.stopPropagation();
+            this._yamlText = e.detail.isValid === false ? "" : e.detail.value;
+          }}></ha-yaml-editor>`
+        : html`<textarea rows="12" placeholder='{"type": "grid", "cards": [...]}' @input=${(e: Event) => (this._yamlText = (e.target as HTMLTextAreaElement).value)}></textarea>
+            <div class="muted">Home Assistant's YAML editor isn't here, so paste JSON.</div>`}
+      <div class="actions">
+        <button class="primary-btn" ?disabled=${!ok || !!this._yamlBusy} title="One layer for each card, laid out like on the dashboard, in a new folder"
+          @click=${() => this._runDeconstruct(parsed)}>${this._yamlBusy || "⧉ Deconstruct into layers"}</button>
+        <button ?disabled=${!ok || !!this._yamlBusy || Array.isArray(parsed) || !(parsed as { type?: string })?.type} title="Keep it as one card in one layer"
+          @click=${() => {
+            this._insertLayer({ name: String((parsed as { type: string }).type).replace(/^custom:/, ""), card: parsed as LayerConfig["card"], x: 5, y: 5, width: 90, height: "auto" }, "card");
+            this._openModal(undefined);
+          }}>Add as one card</button>
+      </div>
+    </div>`;
+  }
+
+  private async _runDeconstruct(input: unknown): Promise<void> {
+    const b = bus();
+    const d = this._config?.design;
+    const W = d?.width || b.canvas.width || 1000;
+    const H = d?.height || b.canvas.height || 600;
+    this._yamlBusy = "Measuring each card…";
+    try {
+      const { layers, height } = await deconstruct(input, W, this._hass);
+      if (!layers.length) {
+        this._yamlBusy = "";
+        this._note = "No cards found in that YAML";
+        return;
+      }
+      // Fit it into the canvas as one piece, then use % so it follows the card's size.
+      const k = Math.min(1, H / Math.max(1, height));
+      const pct = (px: string, of: number) => r2((parseFloat(px) * k * 100) / of);
+      const folder: LayerConfig = { name: "Deconstructed", id: newId("folder"), folder: {} };
+      const kids = layers.map((l) => ({ ...l, parent: folder.id, x: pct(String(l.x), W), y: pct(String(l.y), H), width: pct(String(l.width), W), height: pct(String(l.height), H) }));
+      this._setMulti([]);
+      const all = [...this._layers, folder, ...kids];
+      this._setLayers(all);
+      this._select(this._layers.length - kids.length - 1);
+      this._note = `${kids.length} cards, each in its own layer${k < 1 ? ` (shrunk to ${Math.round(k * 100)}% to fit)` : ""}`;
+      this._openModal(undefined);
+    } catch (err) {
+      this._note = `Couldn't take it apart: ${(err as Error).message}`;
+    }
+    this._yamlBusy = "";
+  }
+
+  // ---------- my designs ----------
+
+  private async _loadMyDesigns(): Promise<void> {
+    const conn = (this._hass as unknown as { connection?: { sendMessagePromise?: (m: unknown) => Promise<unknown> } } | undefined)?.connection;
+    try {
+      const r = (await conn?.sendMessagePromise?.({ type: "frontend/get_user_data", key: "layer_card_designs" })) as { value?: DesignFile[] } | undefined;
+      if (Array.isArray(r?.value)) this._myDesigns = r!.value;
+    } catch {
+      try {
+        this._myDesigns = JSON.parse(localStorage.getItem("layer-card-designs") ?? "[]");
+      } catch {
+        /* nothing saved */
+      }
+    }
+  }
+
+  private _storeMyDesigns(list: DesignFile[]): void {
+    this._myDesigns = list;
+    try {
+      localStorage.setItem("layer-card-designs", JSON.stringify(list));
+    } catch {
+      /* too big or private mode */
+    }
+    const conn = (this._hass as unknown as { connection?: { sendMessagePromise?: (m: unknown) => Promise<unknown> } } | undefined)?.connection;
+    conn?.sendMessagePromise?.({ type: "frontend/set_user_data", key: "layer_card_designs", value: list })?.catch(() => undefined);
+  }
+
+  private _renderSaveDesign(): TemplateResult {
+    const sel = this._selection();
+    const whole = !sel.length;
+    const picked = whole ? this._layers.map((_, i) => i) : [...new Set(sel.flatMap((i) => [i, ...descendants(this._layers, i)]))].sort((a, b) => a - b);
+    const ents = entitiesIn(picked.map((i) => this._layers[i]));
+    return html`<div class="save-design">
+      <div class="muted">${whole ? "The whole card" : `${picked.length} selected layer${picked.length === 1 ? "" : "s"}`} will be saved to your designs, in your Home Assistant account.
+        When you use it again you pick the entities for it${ents.length ? html` (it uses ${ents.length}: ${ents.slice(0, 4).join(", ")}${ents.length > 4 ? "…" : ""})` : ""}.</div>
+      <label>Name <input type="text" class="dname" placeholder="e.g. Room status pills" /></label>
+      <label>Description <input type="text" class="ddesc" placeholder="optional" /></label>
+      <div class="actions"><button class="primary-btn" @click=${(e: Event) => {
+        const root = (e.target as HTMLElement).closest(".save-design") as HTMLElement;
+        const name = (root.querySelector(".dname") as HTMLInputElement).value.trim() || "My design";
+        const desc = (root.querySelector(".ddesc") as HTMLInputElement).value.trim();
+        const layers = JSON.parse(JSON.stringify(picked.map((i) => this._layers[i]))) as LayerConfig[];
+        const ids = new Set(layers.map((l) => l.id).filter(Boolean));
+        for (const l of layers) if (l.parent && !ids.has(l.parent)) delete l.parent;
+        const config = whole ? { ...this._config!, layers } : { type: "custom:layer-card", design: this._config!.design, layers };
+        const { type: _t, ...rest } = config;
+        const file: DesignFile = { layer_card_design: 1, id: `my-${Date.now().toString(36)}`, name, description: desc || undefined, config: rest as DesignFile["config"], slots: slotsFor(rest, this._hass), assets: {} };
+        this._storeMyDesigns([file, ...this._myDesigns.filter((x) => x.name !== name)]);
+        this._note = `Saved “${name}” to your designs`;
+        this._openModal(undefined);
+      }}>Save</button></div>
+    </div>`;
+  }
+
+  // ---------- repeat a layer for each entity ----------
+
+  private _repeat: { ents: string[]; dir: "x" | "y" | "grid"; gap: number; cols: number } = { ents: [], dir: "x", gap: 16, cols: 3 };
+
+  private _openRepeat(): void {
+    if (this._selected < 0) {
+      this._note = "Select the layer to repeat first: a slider, button or card that uses one entity.";
+      return;
+    }
+    this._repeat = { ...this._repeat, ents: [] };
+    this._openModal({ kind: "repeat", index: this._selected });
+  }
+
+  private _renderRepeat(): TemplateResult {
+    const i = this._modal?.index ?? -1;
+    const l = this._layers[i];
+    if (!l) return html`<div class="muted">Select a layer first.</div>`;
+    const own = entitiesIn([l, ...descendants(this._layers, i).map((k) => this._layers[k])]);
+    const main = own[0];
+    if (!main) return html`<div class="muted">This layer doesn't use an entity, so there is nothing to repeat it for.</div>`;
+    const dom = main.split(".")[0];
+    const r = this._repeat;
+    const set = (p: Partial<typeof r>) => (this._repeat = { ...r, ...p });
+    const areas = Object.values((this._hass as unknown as { areas?: Record<string, { area_id: string; name: string }> } | undefined)?.areas ?? {});
+    const sameDomain = this._entityIds().filter((e) => e.startsWith(`${dom}.`) && e !== main);
+    return html`<div class="swap">
+      <div class="muted">Makes a copy of “${l.name ?? "this layer"}” for each entity you pick, pointed at it, lined up after the original. ${own.length > 1 ? `Only ${main} changes; its other entities stay.` : ""}</div>
+      ${areas.length
+        ? html`<label>Every ${dom.replace(/_/g, " ")} in a room <select @change=${(e: Event) => {
+            const a = (e.target as HTMLSelectElement).value;
+            if (a) set({ ents: sameDomain.filter((x) => areaOf(x, this._hass) === a) });
+          }}><option value="">Pick a room…</option>${areas.map((a) => html`<option value=${a.area_id}>${a.name}</option>`)}</select></label>`
+        : nothing}
+      ${haSelector(this._hass, entitySelector([dom], true), r.ents, (v) => set({ ents: Array.isArray(v) ? (v as string[]) : [] }), {
+        label: "Entities",
+        fallback: () => html`<div class="rep-list">${sameDomain.map((e) => html`<label class="check"><input type="checkbox" .checked=${r.ents.includes(e)}
+            @change=${(ev: Event) => set({ ents: (ev.target as HTMLInputElement).checked ? [...r.ents, e] : r.ents.filter((x) => x !== e) })} />
+            ${(this._hass?.states?.[e]?.attributes?.friendly_name as string) ?? e}</label>`)}</div>`,
+      })}
+      <div class="grid2">
+        <label>Lay them out <select @change=${(e: Event) => set({ dir: (e.target as HTMLSelectElement).value as "x" })}>
+          <option value="x" ?selected=${r.dir === "x"}>In a row</option><option value="y" ?selected=${r.dir === "y"}>In a column</option><option value="grid" ?selected=${r.dir === "grid"}>In a grid</option></select></label>
+        <label>Gap (px) <input type="number" min="0" .value=${String(r.gap)} @change=${(e: Event) => set({ gap: Math.max(0, Number((e.target as HTMLInputElement).value) || 0) })} /></label>
+        ${r.dir === "grid" ? html`<label>Columns <input type="number" min="1" max="12" .value=${String(r.cols)} @change=${(e: Event) => set({ cols: Math.max(1, Number((e.target as HTMLInputElement).value) || 1) })} /></label>` : nothing}
+      </div>
+      <div class="row-btns"><button class="primary-btn" ?disabled=${!r.ents.length} @click=${() => this._runRepeat(i, main)}>Make ${r.ents.length || ""} ${r.ents.length === 1 ? "copy" : "copies"}</button></div>
+    </div>`;
+  }
+
+  private _runRepeat(i: number, main: string): void {
+    const r = this._repeat;
+    const b = bus();
+    const ls = this._layers;
+    const rect = b.rects[i];
+    const W = b.canvas.width || 1;
+    const H = b.canvas.height || 1;
+    const fam = [i, ...descendants(ls, i)];
+    const out: LayerConfig[] = [];
+    const names = new Set(ls.map((l) => l.name));
+    const taken = new Set(ls.flatMap((l) => (l.id ? [l.id] : [])));
+    r.ents.forEach((ent, k) => {
+      const n = k + 1;
+      const col = r.dir === "grid" ? n % r.cols : 0;
+      const row = r.dir === "grid" ? Math.floor(n / r.cols) : 0;
+      const dx = rect ? (r.dir === "x" ? n : r.dir === "grid" ? col : 0) * (rect.width + r.gap) : 0;
+      const dy = rect ? (r.dir === "y" ? n : r.dir === "grid" ? row : 0) * (rect.height + r.gap) : 0;
+      const copies = renameIds(fam.map((j) => replaceEntities(JSON.parse(JSON.stringify(ls[j])) as LayerConfig, { [main]: ent })), taken);
+      copies.forEach((c, m) => {
+        if (m === 0) {
+          const friendly = (this._hass?.states?.[ent]?.attributes?.friendly_name as string) ?? ent;
+          let nm = friendly;
+          for (let q = 2; names.has(nm); q++) nm = `${friendly} ${q}`;
+          names.add(nm);
+          c.name = nm;
+          if (rect && !isBinding(c.x)) c.x = fromPx(rect.left + dx, W, c.x as LayerConfig["x"] & (string | number));
+          if (rect && !isBinding(c.y)) c.y = fromPx(rect.top + dy, H, c.y as LayerConfig["y"] & (string | number));
+        }
+        out.push(c);
+      });
+    });
+    const at = Math.max(...fam) + 1;
+    const layers = [...ls.slice(0, at), ...out, ...ls.slice(at)];
+    this._setLayers(layers);
+    this._openModal(undefined);
+    this._note = `Made ${r.ents.length} ${r.ents.length === 1 ? "copy" : "copies"}. Tip: line them up again with Row or Column when they're selected.`;
+  }
+
+  // ---------- swap entities (another room) ----------
+
+  private _openSwap(): void {
+    this._swapEnts = { map: {}, area: "" };
+    this._openModal({ kind: "swap", index: -1 });
+  }
+
+  private _renderSwap(): TemplateResult {
+    const sel = this._selection();
+    const picked = sel.length ? [...new Set(sel.flatMap((i) => [i, ...descendants(this._layers, i)]))] : this._layers.map((_, i) => i);
+    const ents = entitiesIn(picked.map((i) => this._layers[i]));
+    const areas = Object.values((this._hass as unknown as { areas?: Record<string, { area_id: string; name: string }> } | undefined)?.areas ?? {});
+    const map = this._swapEnts.map;
+    const matchRoom = (area: string) => {
+      const slots = slotsFor({ layers: picked.map((i) => this._layers[i]) }, this._hass);
+      const next = suggestEntities(slots.map((s) => ({ ...s, id: s.id })), this._hass, area, true);
+      this._swapEnts = { area, map: Object.fromEntries(ents.map((e) => [e, next[e] && next[e] !== e ? next[e] : ""])) };
+    };
+    return html`<div class="swap">
+      <div class="muted">${sel.length ? "The selected layers" : "The whole card"} use these entities. Pick a room to match them all at once, or choose each one.</div>
+      ${areas.length
+        ? html`<label>Match in room <select @change=${(e: Event) => matchRoom((e.target as HTMLSelectElement).value)}>
+            <option value="">Choose a room…</option>${areas.map((a) => html`<option value=${a.area_id} ?selected=${this._swapEnts.area === a.area_id}>${a.name}</option>`)}</select></label>`
+        : nothing}
+      <div class="swap-list">${ents.map((e) => html`<div class="swap-row"><span class="ent-id" title=${e}>${String(this._hass?.states?.[e]?.attributes?.friendly_name ?? e)}</span><span>→</span>
+        ${this._entityField("", map[e] || undefined, (id) => (this._swapEnts = { ...this._swapEnts, map: { ...map, [e]: id } }), [e.split(".")[0]], e)}</div>`)}</div>
+      <div class="actions">
+        <button class="primary-btn" ?disabled=${!Object.values(map).some(Boolean)} @click=${() => {
+          const m = Object.fromEntries(Object.entries(map).filter(([, v]) => v));
+          const set = new Set(picked);
+          this._setLayers(this._layers.map((l, i) => (set.has(i) ? replaceEntities(l, m) : l)));
+          this._note = `Swapped ${Object.keys(m).length} entit${Object.keys(m).length === 1 ? "y" : "ies"}`;
+          this._openModal(undefined);
+        }}>Swap</button>
+        <button title="Duplicate the selected layers first, then swap the copy" ?disabled=${!sel.length || !Object.values(map).some(Boolean)} @click=${() => {
+          const m = Object.fromEntries(Object.entries(map).filter(([, v]) => v));
+          const before = this._layers.length;
+          this._duplicateSelection();
+          const fresh = new Set(this._layers.map((_, i) => i).filter((i) => i >= picked.reduce((a, b) => Math.max(a, b), 0) + 1 && i < picked.reduce((a, b) => Math.max(a, b), 0) + 1 + (this._layers.length - before)));
+          this._setLayers(this._layers.map((l, i) => (fresh.has(i) ? replaceEntities(l, m) : l)));
+          this._openModal(undefined);
+        }}>Copy for that room</button>
+      </div>
+    </div>`;
+  }
+
+  /** The View and Config window: this card's settings and the person's own preferences, picked on the left. */
+  private _renderViewWindow(): TemplateResult {
+    const sec = this._viewSec;
+    const item = (id: string, label: string) =>
+      html`<button class="vnav ${sec === id ? "on" : ""}" @click=${() => (this._viewSec = id)}>${label}</button>`;
+    let body: TemplateResult;
+    let head = "";
+    switch (sec) {
+      case "size":
+        head = "Size and devices";
+        body = html`<div class="vsec">${this._renderCanvasSettings()}</div>
+          ${this._config!.design ? nothing : html`<div class="vsec">${this._renderWidthControl()}</div>`}
+          <div class="vsec"><div class="vsub">Device layouts</div>${this._renderLayouts()}</div>`;
+        break;
+      case "background":
+        head = "Background";
+        body = html`<div class="vsec">${this._renderCardSettings()}</div>`;
+        break;
+      case "movement":
+        head = "Movement";
+        body = this._renderMovement();
+        break;
+      case "weight":
+        head = "Performance";
+        body = this._renderPerf();
+        break;
+      case "editing":
+        head = "Editing";
+        body = this._renderPrefsEditing();
+        break;
+      case "look":
+        head = "Default look for new layers";
+        body = this._renderPrefsLook();
+        break;
+      default:
+        head = "Saved styles and fonts";
+        body = this._renderPrefsStyles();
+    }
+    return html`<div class="vwin">
+      <div class="vside">
+        <div class="vgroup">View <span class="muted">this card</span></div>
+        ${item("size", "Size and devices")}${item("background", "Background")}${item("movement", "Movement")}${item("weight", "Performance")}
+        <div class="vgroup">Config <span class="muted">you, every card</span></div>
+        ${item("editing", "Editing")}${item("look", "New layer look")}${item("styles", "Styles and fonts")}
+      </div>
+      <div class="vmain"><h3>${head}</h3>${body}</div>
+    </div>`;
+  }
+
+  private _renderMovement(): TemplateResult {
+    const c = this._config!;
+    const d = c.design;
+    const mode = c.movement ?? (d?.pages && d.pages > 1 ? "vertical" : "static");
+    const opts: [NonNullable<LayerCardConfig["movement"]>, string, string, string][] = [
+      ["static", "▣", "Static", "Fits the screen, no movement"],
+      ["vertical", "⇕", "Vertical scroll", "Pages stack downward"],
+      ["horizontal", "⇔", "Horizontal scroll", "Pages side by side, swipe"],
+      ["map", "✥", "Map style", "Pinch, zoom and drag anywhere"],
+    ];
+    const setDesign = (patch: Partial<NonNullable<LayerCardConfig["design"]>>) => {
+      if (!d) return;
+      const next: Record<string, unknown> = { ...d, ...patch };
+      for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k];
+      this._patchCard({ design: next as unknown as LayerCardConfig["design"] });
+    };
+    const setPages = (down: number, across: number) => {
+      // `width`/`height` stay one screen; the canvas is pages_across × pages screens. Layers keep their px place.
+      if (!d) return;
+      const oldDown = Math.max(1, d.pages ?? 1);
+      const oldAcross = Math.max(1, d.pages_across ?? 1);
+      this._rescaleLayers(oldAcross / across, oldDown / down, { ...d, pages: down > 1 ? down : undefined, pages_across: across > 1 ? across : undefined });
+    };
+    const pick = (m: NonNullable<LayerCardConfig["movement"]>) => {
+      if (!d && m !== "static") {
+        this._note = "Pick a canvas size first (Size and devices): scrolling and map style need a fixed size.";
+        this._viewSec = "size";
+        return;
+      }
+      const down = Math.max(1, d?.pages ?? 1);
+      const across = Math.max(1, d?.pages_across ?? 1);
+      if (m === "static") setPages(1, 1);
+      else if (m === "vertical") setPages(Math.max(2, down), 1);
+      else if (m === "horizontal") setPages(1, Math.max(2, across));
+      else if (m === "map" && down * across < 2) setPages(2, 2);
+      this._patchCard({ movement: m === "static" || (m === "vertical" && !c.movement) ? (m === "static" ? undefined : "vertical") : m });
+    };
+    const down = Math.max(1, d?.pages ?? 1);
+    const across = Math.max(1, d?.pages_across ?? 1);
+    const map = c.map ?? {};
+    const setMap = (patch: Partial<NonNullable<LayerCardConfig["map"]>>) => {
+      const next: Record<string, unknown> = { ...map, ...patch };
+      for (const k of Object.keys(next)) if (next[k] === undefined || next[k] === "") delete next[k];
+      this._patchCard({ map: Object.keys(next).length ? (next as LayerCardConfig["map"]) : undefined });
+    };
+    const num = (label: string, v: number, min: number, max: number, set: (n: number) => void) =>
+      html`<label>${label} <input type="number" min=${min} max=${max} .value=${String(v)} @change=${(e: Event) => set(Math.max(min, Math.min(max, Math.round(Number((e.target as HTMLInputElement).value) || min))))} /></label>`;
+    return html`<div class="vsec"><div class="vsub">How the card moves</div>
+        <div class="move-opts">${opts.map(([v, ic, t, sub]) => html`<button class="move-opt ${mode === v ? "on" : ""}" @click=${() => pick(v)}>
+          <span class="mi">${ic}</span><b>${t}</b><span class="muted">${sub}</span></button>`)}</div>
+        ${!d ? html`<div class="muted">Scrolling and map style need a fixed canvas size: choose one under Size and devices.</div>` : nothing}
+      </div>
+      ${mode === "vertical" && d
+        ? html`<div class="vsec"><div class="vsub">Vertical scroll</div><div class="grid2">
+            ${num("Pages down", down, 2, 20, (n) => setPages(n, 1))}
+            <label>Settle on whole pages <select @change=${(e: Event) => this._patchCard({ pages_snap: (e.target as HTMLSelectElement).value === "on" || undefined })}>
+              <option value="off" ?selected=${!c.pages_snap}>Off: scroll freely</option><option value="on" ?selected=${!!c.pages_snap}>On, like phone home screens</option></select></label>
+            ${this._dotsField(c)}</div>
+            <div class="muted">Each page is one screen: ${d.width} × ${d.height} px. Pinned layers stay put while it scrolls.</div></div>`
+        : nothing}
+      ${mode === "horizontal" && d
+        ? html`<div class="vsec"><div class="vsub">Horizontal scroll</div><div class="grid2">
+            ${num("Pages across", across, 2, 20, (n) => setPages(down, n))}
+            ${num("Rows of pages", down, 1, 10, (n) => setPages(n, across))}
+            <label>Settle on whole pages <select @change=${(e: Event) => this._patchCard({ pages_snap: (e.target as HTMLSelectElement).value === "off" ? false : undefined })}>
+              <option value="on" ?selected=${c.pages_snap !== false}>On, like phone home screens</option><option value="off" ?selected=${c.pages_snap === false}>Off: scroll freely</option></select></label>
+            ${this._dotsField(c)}</div>
+            ${this._pageGrid(down, across)}</div>`
+        : nothing}
+      ${mode === "map" && d
+        ? html`<div class="vsec"><div class="vsub">Map style</div><div class="grid2">
+            ${num("Screens across", across, 1, 20, (n) => setPages(down, n))}
+            ${num("Screens down", down, 1, 20, (n) => setPages(n, across))}
+            ${num("Smallest zoom (%)", map.min_zoom ?? 100, 10, 100, (n) => setMap({ min_zoom: n === 100 ? undefined : n }))}
+            ${num("Biggest zoom (%)", map.max_zoom ?? 400, 100, 1000, (n) => setMap({ max_zoom: n === 400 ? undefined : n }))}
+            <label>Start at <select @change=${(e: Event) => setMap({ start: (e.target as HTMLSelectElement).value === "center" ? "center" : undefined })}>
+              <option value="fit" ?selected=${map.start !== "center"}>The whole canvas</option><option value="center" ?selected=${map.start === "center"}>The middle, one screen</option></select></label>
+            <label>Double-tap <select @change=${(e: Event) => setMap({ double_tap: (e.target as HTMLSelectElement).value as "zoom" })}>
+              ${[["zoom", "Zoom in"], ["reset", "Back to the start"], ["none", "Nothing"]].map(([v, t]) => html`<option value=${v} ?selected=${(map.double_tap ?? "zoom") === v}>${t}</option>`)}</select></label>
+            <label>Spring back after <select @change=${(e: Event) => setMap({ spring_back: Number((e.target as HTMLSelectElement).value) || undefined })}>
+              ${[0, 10, 30, 60, 300].map((v) => html`<option value=${v} ?selected=${(map.spring_back ?? 0) === v}>${v ? (v < 60 ? `${v} s` : `${v / 60} min`) : "Never"}</option>`)}</select></label>
+            <label>Mini map <select @change=${(e: Event) => setMap({ minimap: (e.target as HTMLSelectElement).value as "none" })}>
+              ${[["none", "None"], ["bottom-right", "Bottom right"], ["bottom-left", "Bottom left"], ["top-right", "Top right"], ["top-left", "Top left"]].map(([v, t]) => html`<option value=${v} ?selected=${(map.minimap ?? "none") === v}>${t}</option>`)}</select></label>
+          </div>
+          <div class="muted">Taps on controls still work. Pinned layers stay where they are on screen while the rest moves.</div></div>`
+        : nothing}`;
+  }
+
+  private _dotsField(c: LayerCardConfig): TemplateResult {
+    return html`<label>Page dots <select @change=${(e: Event) => this._patchCard({ page_dots: ((e.target as HTMLSelectElement).value || undefined) as LayerCardConfig["page_dots"] })}>
+      ${[["", "None"], ["bottom", "Bottom"], ["top", "Top"], ["right", "Right side"]].map(([v, t]) => html`<option value=${v} ?selected=${(c.page_dots ?? "") === v}>${t}</option>`)}</select></label>`;
+  }
+
+  private _pageGrid(down: number, across: number): TemplateResult {
+    return html`<div class="page-grid" style="grid-template-columns:repeat(${across},44px)">
+      ${Array.from({ length: down * across }, (_, k) => html`<span class=${k === 0 ? "first" : ""}>${k + 1}</span>`)}</div>`;
+  }
+
+  /**
+   * Changes the canvas size, keeping every layer where it is on screen: % positions and sizes are
+   * rescaled so the same px results.
+   */
+  private _resizeCanvas(w: number, h: number, extra: Partial<NonNullable<LayerCardConfig["design"]>>): void {
+    const d = this._config?.design;
+    if (!d) return;
+    this._rescaleLayers(d.width / w, d.height / h, { ...d, ...extra, width: w, height: h });
+  }
+
+  /** Multiplies top-level % positions and sizes by kx/ky (so they keep their px place) and sets the design. */
+  private _rescaleLayers(kx: number, ky: number, design: NonNullable<LayerCardConfig["design"]>): void {
+    const c = this._config!;
+    const pct = (v: unknown, k: number): unknown =>
+      typeof v === "number" ? Math.round(v * k * 100) / 100 : typeof v === "string" && /^-?[\d.]+%$/.test(v.trim()) ? `${Math.round(parseFloat(v) * k * 100) / 100}%` : v;
+    const layers = c.layers.map((l) => {
+      if (l.parent || l.folder || l.share) return l;
+      const n: LayerConfig = { ...l };
+      if (kx !== 1 && n.x !== undefined) n.x = pct(n.x, kx) as LayerConfig["x"];
+      if (kx !== 1 && n.width !== undefined) n.width = pct(n.width, kx) as LayerConfig["width"];
+      if (ky !== 1 && n.y !== undefined) n.y = pct(n.y, ky) as LayerConfig["y"];
+      if (ky !== 1 && n.height !== undefined && n.height !== "auto") n.height = pct(n.height, ky) as LayerConfig["height"];
+      return n;
+    });
+    const next: Record<string, unknown> = { ...design };
+    for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k];
+    this._commit(clean({ ...c, design: next as unknown as LayerCardConfig["design"], layers }));
+  }
+
+  private _renderPerf(): TemplateResult {
+    const p = analysePerformance(this._config!);
+    const pct = Math.min(100, (p.score / 120) * 100);
+    const word = p.level === "light" ? "Light" : p.level === "medium" ? "Medium" : "Heavy";
+    return html`<div class="vsec">
+      <div class="perf-bar"><span class=${p.level} style="width:${pct}%"></span></div>
+      <p><b>${word}.</b> ${p.level === "light"
+        ? "A wall tablet shows this card easily."
+        : p.level === "medium"
+          ? "Fine on most tablets. Older ones may stutter while it changes."
+          : "Older or cheaper tablets will struggle. Start with the layers at the top of the list."}</p>
+      ${p.items.length
+        ? html`<div class="perf-list">${p.items.slice(0, 8).map((x) => html`<div class="perf-item">
+            <button class="link" @click=${() => {
+              this._setMulti([]);
+              this._select(x.index);
+              this._openModal(undefined);
+            }}>${x.name}</button>
+            <span class="muted">${x.why.join(" · ")}</span>
+            ${x.tip ? html`<div class="perf-tip">${x.tip}</div>` : nothing}
+          </div>`)}</div>`
+        : html`<div class="muted">Nothing heavy in this card.</div>`}
+      <div class="muted">Picture sizes count once the browser has loaded them.</div>
+    </div>`;
+  }
+
+  private _renderPrefsEditing(): TemplateResult {
+    const pr = prefs();
+    const b = bus();
+    return html`<div class="vsec grid2">
+        <label>Grid <select @change=${(e: Event) => {
+          const g = Number((e.target as HTMLSelectElement).value);
+          this._setView({ grid: g });
+          if (g) savePrefs(this._hass, { grid: g });
+        }}>${[0, 5, 10, 20, 25, 50].map((g) => html`<option value=${g} ?selected=${b.grid === g}>${g ? `${g} px` : "Off"}</option>`)}</select></label>
+        <label class="check"><input type="checkbox" .checked=${b.rulers} @change=${(e: Event) => this._setView({ rulers: (e.target as HTMLInputElement).checked })} /> Rulers</label>
+        <label>New positions and sizes in <select @change=${(e: Event) => savePrefs(this._hass, { units: (e.target as HTMLSelectElement).value === "px" ? "px" : undefined })}>
+          <option value="%" ?selected=${pr.units !== "px"}>% (follow the card's size)</option><option value="px" ?selected=${pr.units === "px"}>px (fixed)</option></select></label>
+      </div>
+      <div class="muted">Layers snap to the grid while it shows; hold Ctrl to drag without snapping. These settings are saved in your Home Assistant account, so they follow you to every device.</div>`;
+  }
+
+  private _renderPrefsLook(): TemplateResult {
+    const look = prefs().look ?? {};
+    const set = (patch: Partial<NewLayerLook>) => {
+      const next: Record<string, unknown> = { ...look, ...patch };
+      for (const k of Object.keys(next)) if (next[k] === undefined || next[k] === "") delete next[k];
+      savePrefs(this._hass, { look: next as NewLayerLook });
+      this.requestUpdate();
+    };
+    const ts = textStyles();
+    const setTs = (name: string, patch: Partial<TextStyle>) => {
+      savePrefs(this._hass, { text_styles: { ...(prefs().text_styles ?? {}), [name]: { ...ts[name], ...patch } } });
+      this.requestUpdate();
+    };
+    return html`<div class="vsec">
+        <div class="muted">New text, controls and shapes start with these, so you don't style each one.</div>
+        <div class="grid2">
+          ${this._fontField("Font", look.font, (f) => set({ font: f }))}
+          ${this._colorField("Text colour", look.text_color, (v) => set({ text_color: v }))}
+          ${this._colorField("Accent (controls, shapes)", look.accent, (v) => set({ accent: v }))}
+          ${this._colorField("Background of controls and cards", look.background, (v) => set({ background: v }))}
+          <label>Corner radius <input type="number" min="0" max="100" placeholder="theme" .value=${look.radius === undefined ? "" : String(look.radius)}
+            @change=${(e: Event) => { const v = (e.target as HTMLInputElement).value; set({ radius: v === "" ? undefined : Number(v) }); }} /></label>
+          <label class="check"><input type="checkbox" .checked=${!!look.shadow} @change=${(e: Event) => set({ shadow: (e.target as HTMLInputElement).checked || undefined })} /> Soft shadow</label>
+        </div>
+      </div>
+      <div class="vsec"><div class="vsub">Text styles <span class="muted">one click on a text layer</span></div>
+        <div class="ts-table">
+          <span class="muted">Style</span><span class="muted">Size</span><span class="muted">Weight</span><span class="muted">Font</span>
+          ${Object.entries(ts).map(([n, t]) => html`<b>${n}</b>
+            <input type="number" min="6" max="400" .value=${String(t.size)} @change=${(e: Event) => setTs(n, { size: Number((e.target as HTMLInputElement).value) || t.size })} />
+            <select @change=${(e: Event) => setTs(n, { weight: Number((e.target as HTMLSelectElement).value) })}>${[300, 400, 500, 600, 700, 800].map((w) => html`<option value=${w} ?selected=${t.weight === w}>${w}</option>`)}</select>
+            <span class="muted">${t.font ?? look.font ?? "theme"}</span>`)}
+        </div>
+      </div>`;
+  }
+
+  private _renderPrefsStyles(): TemplateResult {
+    const styles = this._savedStyles();
+    const fonts = prefs().fonts ?? [];
+    return html`<div class="vsec"><div class="vsub">Saved styles</div>
+        ${Object.keys(styles).length
+          ? html`<div class="saved-styles">${Object.keys(styles).sort().map((n) => html`<span class="chip"><span class="chip-apply">${n}</span>
+              <button class="chip-x" title="Forget this style" @click=${() => {
+                const next = { ...styles };
+                delete next[n];
+                this._saveStyles(next);
+                this.requestUpdate();
+              }}>✕</button></span>`)}</div>`
+          : html`<div class="muted">None yet. Select a layer, open its Effects tab, and use Styles › Save style.</div>`}
+      </div>
+      <div class="vsec"><div class="vsub">Favourite fonts <span class="muted">shown first in every font list</span></div>
+        <div class="saved-styles">${fonts.map((f) => html`<span class="chip"><span class="chip-apply" style="font-family:${f}">${f}</span>
+          <button class="chip-x" @click=${() => savePrefs(this._hass, { fonts: fonts.filter((x) => x !== f) })}>✕</button></span>`)}</div>
+        ${this._fontField("Add a font", undefined, (f) => f && !fonts.includes(f) && savePrefs(this._hass, { fonts: [...fonts, f] }))}
+      </div>`;
+  }
+
+  private _renderTips(): TemplateResult {
+    return html`<div class="tips">
+      <p><b>Move</b>: drag a layer. <b>Resize</b>: drag a corner (Shift keeps the shape, Alt resizes from the centre). <b>Rotate</b>: the round handle (Shift snaps to 15°).</p>
+      <p>Hold <b>Ctrl</b> to drag without snapping. <b>Arrow keys</b> nudge 1 px, with Shift 10 px. <b>Delete</b> removes.</p>
+      <p><b>Right-click</b> a layer for its menu. <b>Alt+click</b> picks the layer underneath; locked layers let clicks through.</p>
+      <p><b>T</b> Free Transform (slant and perspective), <b>C</b> crop, <b>Space</b>+drag pans, <b>Ctrl</b>+wheel zooms.</p>
+      <p>In the layers list: drag ⋮⋮ to reorder or drop onto a folder, double-click a name to rename it, Shift or Ctrl click to select several.</p>
+    </div>`;
+  }
+
   private _renderCardSettings(): TemplateResult {
     const c = this._config!;
     const bg = c.background ?? "default";
@@ -1246,12 +2074,6 @@ export class LayerCardEditor extends LitElement {
     const img = c.background_image;
     return html`
       <div class="row card-settings">
-        <div class="actions design-file">
-          <button title="Save this card, with its pictures, in one file" @click=${() => this._openModal({ kind: "export", index: -1 })}>⤓ Export design</button>
-          <button title="Open a design file someone shared" @click=${() => this._pickDesignFile()}>⤒ Import design</button>
-          <button @click=${() => this._openGallery()}>✨ Starter designs</button>
-        </div>
-        ${this._renderCanvasSettings()}
         <label>Card background
           <select @change=${(e: Event) => {
             const v = (e.target as HTMLSelectElement).value;
@@ -1377,7 +2199,31 @@ export class LayerCardEditor extends LitElement {
         <span class="grip" title="Drag to reorder, or onto a folder" draggable="true" @dragstart=${() => (this._dragRow = i)}>⋮⋮</span>
         ${box || l.adjust || l.text ? html`<span class="kind">${this._kindIcon(l)}</span>` : this._thumb(i, l)}
         ${l.clip_to_below ? html`<span class="clip-mark" title="Clipped to the layer below. Alt+click to release">↳</span>` : nothing}
-        <span class="name ${l.hidden ? "dim" : ""} ${this._layers[i + 1]?.clip_to_below && this._layers[i + 1]?.parent === l.parent ? "clip-base" : ""}"
+        ${this._renaming === i
+          ? html`<input class="rename" .value=${l.name ?? ""} @click=${(e: Event) => e.stopPropagation()}
+              @keydown=${(e: KeyboardEvent) => {
+                e.stopPropagation();
+                if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                else if (e.key === "Escape") {
+                  this._renaming = -1;
+                }
+              }}
+              @blur=${(e: Event) => {
+                if (this._renaming !== i) return;
+                const v = (e.target as HTMLInputElement).value.trim();
+                this._renaming = -1;
+                if (v !== (l.name ?? "")) this._patchLayer(i, { name: v || undefined });
+              }} />`
+          : nothing}
+        <span class="name ${l.hidden ? "dim" : ""} ${this._renaming === i ? "gone" : ""}" @dblclick=${(e: Event) => {
+          e.stopPropagation();
+          this._renaming = i;
+          this.updateComplete.then(() => {
+            const inp = this.renderRoot.querySelector("input.rename") as HTMLInputElement | null;
+            inp?.focus();
+            inp?.select();
+          });
+        }} ${this._layers[i + 1]?.clip_to_below && this._layers[i + 1]?.parent === l.parent ? "clip-base" : ""}"
           title=${this._layers[i + 1]?.clip_to_below && this._layers[i + 1]?.parent === l.parent ? "Clipping mask: the layers above with ↳ show only inside this one" : ""}>${l.name ?? l.card?.type ?? l.shape?.type ?? (l.picture ? "Picture" : l.text ? l.text.content.slice(0, 24) : l.adjust ? ADJUST_DEFAULTS[l.adjust.type]?.label : "Layer")}</span>
         ${l.share ? html`<button class="icon" title="Shared space options" @click=${(e: Event) => { e.stopPropagation(); this._select(i); this._openModal({ kind: "share", index: i }); }}>⚙</button>` : nothing}
         ${l.group ? html`<span class="group-tag" title="Group">${l.group}</span>` : nothing}
@@ -1404,26 +2250,90 @@ export class LayerCardEditor extends LitElement {
       ${box && !collapsed ? [...kids].reverse().map((k) => this._renderRow(k, depth + 1, tree)) : nothing}`;
   }
 
+  private _addFind = "";
+  /** Typing straight on the canvas: the text layer and where it is on screen. */
+  private _inline?: { index: number; left: number; top: number; width: number; height: number };
+  private _onEditText = (e: Event): void => {
+    if (!this.workspace) return;
+    this._inline = (e as CustomEvent<NonNullable<LayerCardEditor["_inline"]>>).detail;
+    // Esc closes this box, not the workspace.
+    (bus() as unknown as { modal?: boolean }).modal = true;
+    window.addEventListener("keydown", this._inlineKey, true);
+    this.updateComplete.then(() => {
+      const rte = this.renderRoot.querySelector(".inline-text layer-card-rte") as HTMLElement | null;
+      (rte?.shadowRoot?.querySelector("[contenteditable]") as HTMLElement | null)?.focus();
+    });
+  };
+  private _inlineKey = (e: KeyboardEvent): void => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopPropagation();
+    this._closeInline();
+  };
+  private _closeInline(): void {
+    this._inline = undefined;
+    window.removeEventListener("keydown", this._inlineKey, true);
+    (bus() as unknown as { modal?: boolean }).modal = !!this._modal;
+  }
+  private _styleName?: string;
+  private _addAt?: { top: number; right: number };
+
+  /** Everything the Add menu offers, in groups. `key` is what "recently added" remembers. */
+  private _addEntries(): { group: string; key: string; icon: string; label: string; tip?: string; run: () => void }[] {
+    const ctl = (t: ControlConfig["type"]) => () => this._addSpecial("control", undefined, t);
+    return [
+      { group: "Controls", key: "control:slider", icon: "🎚", label: "Slider", tip: "Brightness, volume, position…", run: ctl("slider") },
+      { group: "Controls", key: "control:knob", icon: "◔", label: "Knob", tip: "A round arc that changes a level", run: ctl("knob") },
+      { group: "Controls", key: "control:toggle", icon: "⏻", label: "Toggle", tip: "On and off", run: ctl("toggle") },
+      { group: "Controls", key: "control:button", icon: "🔘", label: "Button", tip: "Toggles, runs a scene or script, any action", run: ctl("button") },
+      { group: "Controls", key: "control:stepper", icon: "±", label: "Stepper", tip: "− value + for thermostats and numbers", run: ctl("stepper") },
+      { group: "Controls", key: "control:select", icon: "☰", label: "Choice", tip: "Modes, presets, sources", run: ctl("select") },
+      { group: "Controls", key: "control:gauge", icon: "◕", label: "Gauge", tip: "Shows a value: temperature, battery, power", run: ctl("gauge") },
+      { group: "Cards", key: "card", icon: "🃏", label: "Card…", tip: "Any Home Assistant card", run: () => this._openModal({ kind: "add", index: -1 }) },
+      { group: "Cards", key: "design", icon: "✨", label: "Starter design…", tip: "Ready-made designs for your own entities", run: () => this._openGallery() },
+      { group: "Cards", key: "yaml", icon: "⧉", label: "Paste YAML…", tip: "Add a card, or take a grid or view apart into layers", run: () => this._openModal({ kind: "yaml", index: -1 }) },
+      { group: "Text and pictures", key: "text", icon: "T", label: "Text", run: () => this._addSpecial("text") },
+      { group: "Text and pictures", key: "picture", icon: "🖼", label: "Picture", run: () => this._addSpecial("picture") },
+      { group: "Text and pictures", key: "lighton", icon: "💡", label: "Light-on photo", tip: "Fades in as a light turns on", run: () => this._addSpecial("lighton") },
+      { group: "Text and pictures", key: "video", icon: "🎬", label: "Video", tip: "File, YouTube, camera or WebRTC", run: () => this._addSpecial("video") },
+      ...(Object.keys(SHAPES) as ShapeConfig["type"][]).map((t) => ({ group: "Shapes", key: `shape:${t}`, icon: "◆", label: SHAPES[t], run: () => this._addShape(t) })),
+      { group: "Shapes", key: "shape:gradient", icon: "◆", label: "Gradient", run: () => this._addShape("rectangle", true) },
+      ...Object.entries(ADJUST_DEFAULTS).map(([k, d]) => ({ group: "Adjustments", key: `adjust:${k}`, icon: "◐", label: d.label, run: () => this._addSpecial("adjust", k as AdjustConfig["type"]) })),
+      { group: "Organise", key: "folder", icon: "📁", label: "Folder", run: () => this._addSpecial("folder") },
+    ];
+  }
+
   private _addMenuItems(): TemplateResult {
-    const close = () => (this._addMenu = false);
-    return html`<div class="fx-menu add-menu">
-      <button @click=${() => { close(); this._openModal({ kind: "add", index: -1 }); }}>🃏 Card…</button>
-      <button title="Ready-made designs you point at your own entities" @click=${() => { close(); this._openGallery(); }}>✨ Starter design…</button>
-      <button @click=${() => { close(); this._addSpecial("picture"); }}>🖼 Picture</button>
-      <button title="A photo of the room with a light on, that fades in as the light turns on" @click=${() => { close(); this._addSpecial("lighton"); }}>💡 Light-on photo</button>
-      <button title="A video: file, YouTube, a camera or a WebRTC stream" @click=${() => { close(); this._addSpecial("video"); }}>🎬 Video</button>
-      <button title="A slider drawn by the card that changes an entity: brightness, volume, position…" @click=${() => { close(); this._addSpecial("control", undefined, "slider"); }}>🎚 Slider</button>
-      <button title="A round knob (arc) that changes an entity" @click=${() => { close(); this._addSpecial("control", undefined, "knob"); }}>◔ Knob</button>
-      <button title="An on/off switch drawn by the card" @click=${() => { close(); this._addSpecial("control", undefined, "toggle"); }}>⏻ Toggle</button>
-      <button title="A button that toggles, runs a scene or script, or does any action" @click=${() => { close(); this._addSpecial("control", undefined, "button"); }}>🔘 Button</button>
-      <button title="− value + for thermostats, volume and numbers" @click=${() => { close(); this._addSpecial("control", undefined, "stepper"); }}>± Stepper</button>
-      <button title="Pick one option: modes, presets, sources, input selects" @click=${() => { close(); this._addSpecial("control", undefined, "select"); }}>☰ Choice</button>
-      <button title="Shows a value: temperature, battery, power…" @click=${() => { close(); this._addSpecial("control", undefined, "gauge"); }}>◕ Gauge</button>
-      <button @click=${() => { close(); this._addSpecial("text"); }}>T Text</button>
-      ${(Object.keys(SHAPES) as ShapeConfig["type"][]).map((t) => html`<button @click=${() => { close(); this._addShape(t); }}>◆ ${SHAPES[t]}</button>`)}
-      <button @click=${() => { close(); this._addShape("rectangle", true); }}>◆ Gradient</button>
-      ${Object.entries(ADJUST_DEFAULTS).map(([k, d]) => html`<button @click=${() => { close(); this._addSpecial("adjust", k as AdjustConfig["type"]); }}>◐ ${d.label}</button>`)}
-      <button @click=${() => { close(); this._addSpecial("folder"); }}>📁 Folder</button>
+    const close = () => {
+      this._addMenu = false;
+      this._addFind = "";
+    };
+    const all = this._addEntries();
+    const q = this._addFind.trim().toLowerCase();
+    const hits = q ? all.filter((e) => `${e.label} ${e.tip ?? ""} ${e.group}`.toLowerCase().includes(q)) : all;
+    const pick = (e: (typeof all)[number]) => {
+      close();
+      this._remember(e.key);
+      e.run();
+    };
+    const btn = (e: (typeof all)[number]) => html`<button title=${e.tip ?? ""} @click=${() => pick(e)}><span class="am-ic">${e.icon}</span>${e.label}</button>`;
+    const recent = q ? [] : this._recent.map((k) => all.find((e) => e.key === k)).filter((e): e is (typeof all)[number] => !!e);
+    const groups = [...new Set(hits.map((e) => e.group))];
+    const at = this.workspace && this._addAt ? `top:${this._addAt.top}px;right:${this._addAt.right}px` : "";
+    return html`${this.workspace ? html`<div class="am-back" @pointerdown=${close}></div>` : nothing}<div class="fx-menu add-menu" style=${at}>
+      <input class="am-find" type="search" placeholder="Find: slider, text, blur…" .value=${this._addFind}
+        @input=${(e: Event) => (this._addFind = (e.target as HTMLInputElement).value)}
+        @keydown=${(e: KeyboardEvent) => {
+          e.stopPropagation();
+          if (e.key === "Enter" && hits[0]) pick(hits[0]);
+          if (e.key === "Escape") {
+            e.preventDefault();
+            close();
+          }
+        }} />
+      ${recent.length ? html`<div class="am-group">Recent</div><div class="am-row">${recent.map(btn)}</div>` : nothing}
+      ${groups.map((g) => html`<div class="am-group">${g}</div><div class="am-row">${hits.filter((e) => e.group === g).map(btn)}</div>`)}
+      ${!hits.length ? html`<div class="muted" style="padding:6px">Nothing called that.</div>` : nothing}
     </div>`;
   }
 
@@ -1437,7 +2347,7 @@ export class LayerCardEditor extends LitElement {
     else if (kind === "picture") layer = { name: "Picture", picture: { url: "", fit: "contain" }, x: 30, y: 25, width: 40, height: 50 };
     else if (kind === "control") {
       const t = control ?? "slider";
-      const ids = this._entityIds();
+      const ids = this._rankedEntities();
       const first = (re: RegExp) => ids.find((id) => re.test(id));
       const ent =
         t === "gauge" ? first(/^sensor\./) ?? ""
@@ -1452,44 +2362,139 @@ export class LayerCardEditor extends LitElement {
     else if (kind === "lighton")
       layer = { name: "Light on", picture: { url: "", fit: "cover", fade_with: this._entityIds().find((id) => id.startsWith("light.")) ?? "" }, x: 0, y: 0, width: 100, height: 100, interactive: false };
     else layer = { name: ADJUST_DEFAULTS[adjust!].label, adjust: { type: adjust!, amount: ADJUST_DEFAULTS[adjust!].amount, ...(adjust === "colorize" ? { color: "#ff9800" } : {}) }, x: 0, y: 0, width: 100, height: 100 };
-    const sel = ls[this._selected];
-    // New layers go into the folder that is selected, or that the selected layer is in.
-    const p = sel?.folder ? sel.id : sel?.parent && ls[containers(ls).get(sel.parent) ?? -1]?.folder ? sel.parent : undefined;
-    if (p && kind !== "folder") layer.parent = p;
-    const layers = [...ls, layer];
-    this._setLayers(layers);
-    this._select(layers.length - 1);
-    this._panel = kind === "folder" ? "settings" : "shape";
+    this._insertLayer(layer, kind === "folder" ? "settings" : "shape");
+  }
+
+  /** The room this card is about: the area most of its entities are in. */
+  private _cardArea(): string | undefined {
+    const count = new Map<string, number>();
+    for (const l of this._layers) {
+      const e = l.entity ?? l.control?.entity ?? (l.card as { entity?: string } | undefined)?.entity;
+      const a = e ? areaOf(e, this._hass) : undefined;
+      if (a) count.set(a, (count.get(a) ?? 0) + 1);
+    }
+    let best: string | undefined;
+    for (const [a, n] of count) if (!best || n > (count.get(best) ?? 0)) best = a;
+    return best;
+  }
+
+  /** Entity ids for a new layer's first guess: this card's room first, ones the card doesn't use yet first. */
+  private _rankedEntities(): string[] {
+    const area = this._cardArea();
+    const used = new Set(this._layers.map((l) => l.entity ?? l.control?.entity).filter(Boolean));
+    const score = (id: string) => (area && areaOf(id, this._hass) === area ? 0 : 2) + (used.has(id) ? 1 : 0);
+    return this._entityIds()
+      .map((id, k) => [id, score(id), k] as const)
+      .sort((a, b) => a[1] - b[1] || a[2] - b[2])
+      .map(([id]) => id);
+  }
+
+  /** Recently added kinds of layer, newest first, for the Add menu. */
+  private _recent: string[] = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("layer-card-recent") ?? "[]") as string[];
+    } catch {
+      return [];
+    }
+  })();
+
+  private _remember(kind: string): void {
+    if (kind === "control" || kind === "adjust") return;
+    this._recent = [kind, ...this._recent.filter((k) => k !== kind)].slice(0, 4);
+    try {
+      localStorage.setItem("layer-card-recent", JSON.stringify(this._recent));
+    } catch {
+      /* ignore */
+    }
   }
 
   private _renderLayersPanel(): TemplateResult {
     const n = this._layers.length;
     const sel = this._selected;
     const tree = layerTree(this._layers);
+    const any = sel >= 0 || this._multi.length > 0;
     return html`
-      <div class="panel layers">
-        <div class="panel-title">Layers <span class="muted">top first</span>${this._popped("layers") ? nothing : this._popBtn("layers")}</div>
+      <div class="panel layers" style=${this.workspace ? `height:${this._layersH}px` : ""}>
+        <div class="panel-title">
+          <span>Layers</span>
+          <span class="head-actions">
+            <button class="add-btn" title="Add a layer" @click=${(e: Event) => {
+              const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+              this._addAt = { top: r.bottom + 4, right: window.innerWidth - r.right };
+              this._addMenu = !this._addMenu;
+              if (this._addMenu) this.updateComplete.then(() => (this.renderRoot.querySelector(".am-find") as HTMLInputElement | null)?.focus());
+            }}>+ Add ▾</button>
+            <button class="icon-btn" ?disabled=${!any} title="Duplicate (Ctrl+D)" @click=${() => this._duplicateSelection()}>⧉</button>
+            <button class="icon-btn" ?disabled=${!any} title="Put the selected layers in a folder" @click=${() => this._folderSelection()}>📁</button>
+            <button class="icon-btn danger" ?disabled=${!any} title="Delete (Del)" @click=${() => this._delete(sel)}>🗑</button>
+            ${this._popped("layers") ? nothing : this._popBtn("layers")}
+          </span>
+        </div>
+        ${this._addMenu ? this._addMenuItems() : nothing}
         <div class="list">
           ${[...tree.top].reverse().map((i) => this._renderRow(i, 0, tree))}
           ${n === 0 ? html`<div class="muted empty">No layers yet. <button class="link" @click=${() => this._openGallery()}>✨ Start from a design</button></div>` : nothing}
         </div>
-        <div class="actions">
-          <button @click=${() => (this._addMenu = !this._addMenu)}>+ Add</button>
-          <button ?disabled=${sel < 0} @click=${() => this._duplicate(sel)}>Duplicate</button>
-          <button ?disabled=${sel < 0 || sel >= n - 1} @click=${() => this._move(sel, sel + 1)} title="Bring forward">↑</button>
-          <button ?disabled=${sel <= 0} @click=${() => this._move(sel, sel - 1)} title="Send backward">↓</button>
-          <button class="danger" ?disabled=${sel < 0} @click=${() => this._delete(sel)}>Delete</button>
-        </div>
-        ${this._addMenu ? this._addMenuItems() : nothing}
-        <div class="actions">
-          <button ?disabled=${sel < 0} title="Copy the selected layers (Ctrl+C)" @click=${() => this._copyLayers()}>Copy</button>
-          <button title="Paste copied layers on top (Ctrl+V)" @click=${() => this._pasteLayers()}>Paste</button>
-          ${this._note ? html`<span class="muted note">${this._note}</span>` : nothing}
-        </div>
+        ${this._note ? html`<div class="muted note">${this._note}</div>` : nothing}
         ${this._renderArrange()}
-        <div class="muted small-hint">Shift or Ctrl click to select several. Alt+click on the canvas picks the layer underneath; right-click lists every layer under the pointer. Locked layers let clicks through. Drag a layer onto a folder to put it inside.</div>
       </div>
+      ${this.workspace && !this._popped("layers") ? html`<div class="split" title="Drag to give the layers more or less room" @pointerdown=${this._dragSplit}></div>` : nothing}
     `;
+  }
+
+  /** Height of the layers list in the workspace; drag the bar under it. */
+  private _layersH = Number(localStorage.getItem("layer-card-layers-h")) || 260;
+
+  private _dragSplit = (e: PointerEvent): void => {
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const y0 = e.clientY;
+    const h0 = this._layersH;
+    const move = (m: PointerEvent) => {
+      this._layersH = Math.max(120, Math.min(window.innerHeight - 260, h0 + m.clientY - y0));
+      this.requestUpdate();
+    };
+    const up = () => {
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      try {
+        localStorage.setItem("layer-card-layers-h", String(this._layersH));
+      } catch {
+        /* private mode */
+      }
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+  };
+
+  /** Duplicates every selected layer (or the one selected), folders with their contents, just above and nudged. */
+  private _duplicateSelection(): void {
+    const sel = this._selection();
+    if (!sel.length) return;
+    const all = [...new Set(sel.flatMap((i) => [i, ...descendants(this._layers, i)]))].sort((x, y) => x - y);
+    const ids = new Set(all.map((i) => this._layers[i].id).filter(Boolean));
+    const taken = new Set(this._layers.map((l) => l.id).filter((x): x is string => !!x));
+    const copies = renameIds(all.map((i) => JSON.parse(JSON.stringify(this._layers[i])) as LayerConfig), taken).map((c, k) => {
+      const src = this._layers[all[k]];
+      const top = !src.parent || !ids.has(src.parent);
+      if (top) c.name = `${c.name ?? "Layer"} copy`;
+      return top ? nudge(c) : c;
+    });
+    const at = all[all.length - 1] + 1;
+    const layers = [...this._layers.slice(0, at), ...copies, ...this._layers.slice(at)];
+    this._setLayers(layers);
+    const picked = copies.map((_, k) => at + k);
+    this._setMulti(picked.length > 1 ? picked : []);
+    this._select(picked[picked.length - 1]);
+  }
+
+  private _folderSelection(): void {
+    if (this._multi.length >= 2) this._wrap("folder");
+    else if (this._selected >= 0) {
+      this._setMulti([this._selected]);
+      this._wrap("folder");
+    }
   }
 
   /** A tiny map of the canvas showing where the layer sits, its shape, colour and angle. */
@@ -1549,22 +2554,83 @@ export class LayerCardEditor extends LitElement {
   /** The selected layer's panel on the right: its tabs that aren't popped out. */
   private _renderLayerPanel(): TemplateResult {
     const tabs = this._layerTabs();
-    if (!tabs.length) return this._popped("settings") ? html`${nothing}` : html`<div class="panel settings"><div class="muted">Select a layer on the canvas or in the list.</div></div>`;
+    if (!tabs.length) return this._popped("settings") ? html`${nothing}` : this._renderCardSummary();
     const docked = tabs.filter((t) => !this._popped(t.key));
     if (!docked.length) return html`${nothing}`;
+    const i = this._selected;
+    const l = this._layers[i];
     const contentOn = this._panel === "shape" || this._panel === "card";
-    const active = docked.find((t) => (t.key === "content") === contentOn) ?? docked[0];
-    const pick = (key: "content" | "settings") => {
-      const l = this._layers[this._selected];
-      this._panel = key === "settings" ? "settings" : l?.card && !l.shape ? "card" : "shape";
+    const content = docked.find((t) => t.key === "content");
+    const settings = docked.find((t) => t.key === "settings");
+    const simple = !!(l?.folder || l?.share);
+    type Tab = { id: string; label: TemplateResult | string; on: boolean; go: () => void; body: () => TemplateResult; pop: "content" | "settings" };
+    const list: Tab[] = [];
+    const toSettings = (sub: typeof this._sub) => () => {
+      this._panel = "settings";
+      this._sub = sub;
     };
+    const badge = (n: number) => (n ? html` <span class="tab-badge">${n}</span>` : nothing);
+    if (content)
+      list.push({
+        id: "content", label: content.label, pop: "content", on: contentOn || !settings,
+        go: () => (this._panel = l?.card && !l.shape ? "card" : "shape"), body: content.body,
+      });
+    if (settings) {
+      if (simple) list.push({ id: "layer", label: settings.label, pop: "settings", on: !contentOn || !content, go: toSettings("layer"), body: settings.body });
+      else {
+        const fx = Array.isArray(l?.effects) ? l!.effects!.length : 0;
+        const when = (l?.visibility?.length ?? 0) + (l?.overrides?.length ?? 0);
+        const acts = ["tap_action", "hold_action", "double_tap_action"].filter((k) => (l as Record<string, unknown> | undefined)?.[k]).length;
+        const parts: [typeof this._sub, TemplateResult | string][] = [["layer", "Layer"], ["effects", html`Effects${badge(fx)}`]];
+        if (!l?.adjust) parts.push(["actions", html`Actions${badge(acts)}`]);
+        parts.push(["when", html`When${badge(when)}`]);
+        for (const [sub, label] of parts)
+          list.push({
+            id: sub, label, pop: "settings", on: (!contentOn || !content) && this._sub === sub, go: toSettings(sub),
+            body: () => this._renderSettings(i, inLayout(l!, bus().layout || undefined), sub),
+          });
+      }
+    }
+    const active = list.find((t) => t.on) ?? list[0];
     return html`<div class="panel settings">
       <div class="tabs">
-        ${docked.map((t) => html`<button class=${t === active ? "active" : ""} @click=${() => pick(t.key)}>${t.label}</button>`)}
-        ${this.workspace ? html`<span class="tab-gap"></span>${this._popBtn(active.key)}` : nothing}
+        ${list.map((t) => html`<button class=${t === active ? "active" : ""} @click=${t.go}>${t.label}</button>`)}
+        ${this.workspace ? html`<span class="tab-gap"></span>${this._popBtn(active.pop)}` : nothing}
       </div>
-      ${active.body()}
+      ${this._multi.length > 1
+        ? html`<div class="multi-note">Editing ${this._multi.length} layers: changes here go to all of them (names, places and entities stay their own).</div>`
+        : nothing}
+      <div class="tab-body" @change=${this._fanCap} @input=${this._fanCap} @value-changed=${this._fanCap} @click=${this._fanCap}
+        @pointerdown=${this._fanCap} @keydown=${this._fanCap}>${active.body()}</div>
     </div>`;
+  }
+
+  /** With nothing selected: a short summary of the card and the way to its settings. */
+  private _renderCardSummary(): TemplateResult {
+    const c = this._config!;
+    const d = c.design;
+    const n = c.layers.length;
+    const mode = c.movement ?? (d?.pages && d.pages > 1 ? "vertical" : "static");
+    const modeName: Record<string, string> = { static: "Static", vertical: "Vertical scroll", horizontal: "Horizontal scroll", map: "Map style" };
+    return html`<div class="panel settings card-summary">
+      <div class="sum-title">Card</div>
+      <div class="sum-grid">
+        <span class="muted">Canvas</span><span>${d ? `${d.width} × ${d.height} px` : "Fluid (fills the width)"}</span>
+        <span class="muted">Layers</span><span>${n}</span>
+        <span class="muted">Movement</span><span>${modeName[mode] ?? mode}</span>
+        <span class="muted">Layouts</span><span>${(c.layouts ?? []).length ? (c.layouts ?? []).map((x) => x.name).join(", ") : "One for every device"}</span>
+      </div>
+      <div class="actions">
+        <button class="primary-btn" @click=${() => this._openView("size")}>View settings…</button>
+        <button @click=${() => this._openView("background")}>Background…</button>
+      </div>
+      <div class="muted small-hint">Select a layer on the canvas or in the list to change it.</div>
+    </div>`;
+  }
+
+  private _openView(sec: string): void {
+    this._viewSec = sec;
+    this._openModal({ kind: "view", index: -1 });
   }
 
   // ---------- pop-out panels ----------
@@ -1595,13 +2661,13 @@ export class LayerCardEditor extends LitElement {
       case "effects":
         return this._renderEffects(i, l);
       case "visibility":
-        return html`<details class="section" ?open=${!!l.visibility?.length || this._popped("sec:visibility")}>
+        return html`<details class="section" ?open=${!!l.visibility?.length || this._popped("sec:visibility") || this._sub === "when"}>
           <summary>Visibility conditions ${l.visibility?.length ? html`<span class="badge">${l.visibility.length}</span>` : nothing}</summary>
           <div class="muted">The layer shows only when all of these pass.</div>
           ${this._conditionsEditor(l.visibility ?? [], (v) => this._patchLayer(i, { visibility: v.length ? v : undefined }))}
         </details>`;
       case "overrides":
-        return html`<details class="section" ?open=${!!l.overrides?.length || this._popped("sec:overrides")}>
+        return html`<details class="section" ?open=${!!l.overrides?.length || this._popped("sec:overrides") || this._sub === "when"}>
           <summary>Conditional overrides ${l.overrides?.length ? html`<span class="badge">${l.overrides.length}</span>` : nothing}</summary>
           <div class="muted">When a rule's conditions pass, its settings replace the ones above. For each setting the first matching rule wins.</div>
           ${(l.overrides ?? []).map((o, oi) => this._renderOverride(i, l, o, oi))}
@@ -1692,7 +2758,6 @@ export class LayerCardEditor extends LitElement {
   private _renderFloats(): TemplateResult[] {
     if (!this.workspace) return [];
     const out: TemplateResult[] = [];
-    if (this._pops.canvas) out.push(this._float("canvas", "Card", this._renderCanvasUnit()));
     if (this._pops.layers) out.push(this._float("layers", "Layers", this._renderLayersPanel()));
     const sel = this._layers[this._selected];
     for (const id of Object.keys(LayerCardEditor.SECTIONS)) {
@@ -1798,7 +2863,9 @@ export class LayerCardEditor extends LitElement {
     const t = controlTarget(c, st, () => undefined);
     const ty = c.type;
     const okDomains =
-      ty === "button" ? ["light", "switch", "fan", "cover", "media_player", "input_boolean", "lock", "automation", "script", "scene", "button", "input_button", "siren", "humidifier", "climate", "vacuum"]
+      ty === "toggle" ? ["light", "switch", "fan", "input_boolean", "lock", "automation", "siren", "humidifier", "media_player", "cover", "valve", "remote", "climate", "water_heater", "vacuum"]
+      : ty === "slider" || ty === "knob" || ty === "stepper" ? ["light", "fan", "cover", "media_player", "climate", "water_heater", "input_number", "number", "humidifier", "valve"]
+      : ty === "button" ? ["light", "switch", "fan", "cover", "media_player", "input_boolean", "lock", "automation", "script", "scene", "button", "input_button", "siren", "humidifier", "climate", "vacuum"]
       : ty === "select" ? ["input_select", "select", "climate", "fan", "media_player", "light", "humidifier", "water_heater"]
       : ty === "gauge" ? ["sensor", "counter", "input_number", "number", "light", "fan", "cover", "media_player", "climate", "water_heater"]
       : ["light", "fan", "cover", "media_player", "climate", "water_heater", "input_number", "number", "switch", "input_boolean", "lock", "automation", "script", "siren", "humidifier"];
@@ -1826,8 +2893,10 @@ export class LayerCardEditor extends LitElement {
           ${styles.map(([k, n]) => html`<option value=${k} ?selected=${(c.style ?? styles[0]?.[0]) === k}>${n}</option>`)}
         </select></label>
       </div>
+      ${this._deviceField(i, c.entity)}
       ${this._entityField(ty === "button" ? "Entity (optional with an action)" : "Entity", c.entity, (id) => set({ entity: id }), okDomains,
-        ty === "gauge" ? "sensor.lounge_temperature" : ty === "select" ? "input_select.mode" : "light.lounge")}
+        ty === "gauge" ? "sensor.lounge_temperature" : ty === "select" ? "input_select.mode" : "light.lounge", this._deviceEntities(i))}
+      <div class="muted">${{ toggle: "Shows things that switch on and off.", slider: "Shows things with a level: brightness, volume, position, temperature.", knob: "Shows things with a level: brightness, volume, position, temperature.", stepper: "Shows things with a level you step up and down.", button: "Shows things you can press, switch or run.", select: "Shows things with a list of choices.", gauge: "Shows things with a reading or level." }[ty] ?? ""}</div>
       ${t && valued
         ? html`<div class="muted">${ty === "gauge" ? "Shows" : "Changes"} ${{ light: "brightness", fan: "speed", cover: "position", media_player: "volume", climate: "target temperature", water_heater: "temperature", input_number: "the number", number: "the number", sensor: "the reading", counter: "the count" }[c.entity.split(".")[0]] ?? "on and off"} · now ${Math.round(t.value * 10) / 10}${t.unit} (${t.min} to ${t.max})</div>`
         : nothing}
@@ -2106,13 +3175,62 @@ export class LayerCardEditor extends LitElement {
       for (const k of Object.keys(next)) if (next[k] === undefined || next[k] === "") delete next[k];
       this._patchLayer(i, { text: next as unknown as LayerConfig["text"] });
     };
-    return html`<div class="section">
+    const styles = textStyles();
+    const isStyle = (st: TextStyle) =>
+      Number(t.size ?? 24) === st.size && Number(t.weight ?? 400) === st.weight && (t.font ?? "") === (st.font ?? "");
+    const saveStyle = (raw: string) => {
+      const name = raw.trim();
+      this._styleName = undefined;
+      if (!name) return;
+      const st: TextStyle = { size: Number(t.size ?? 24), weight: Number(t.weight ?? 400), font: t.font, line_height: t.line_height, letter_spacing: t.letter_spacing };
+      savePrefs(this._hass, { text_styles: { ...(prefs().text_styles ?? {}), [name]: st } });
+      this._note = `Saved the text style “${name}”: it's on every text layer now.`;
+      this.requestUpdate();
+    };
+    const seg = <T extends string>(cur: T, opts: [T, string, string][], pick: (v: T) => void) =>
+      html`<span class="seg">${opts.map(([v, ic, tip]) => html`<button class=${cur === v ? "on" : ""} title=${tip} @click=${() => pick(v)}>${ic}</button>`)}</span>`;
+    return html`<div class="section text-tab">
+      <div class="style-chips">
+        ${Object.entries(styles).map(([name, st]) => html`<button class="chip ${isStyle(st) ? "on" : ""}" title="${st.size}px, weight ${st.weight}${st.font ? `, ${st.font}` : ""}"
+          @click=${() => set({ size: st.size, weight: st.weight, font: st.font, line_height: st.line_height, letter_spacing: st.letter_spacing })}>${name}</button>`)}
+        ${this._styleName === undefined
+          ? html`<button class="chip add" title="Save this layer's size, weight and font as a style for every text layer" @click=${() => (this._styleName = "")}>＋ Save</button>`
+          : html`<input class="chip-name" placeholder="Style name, Enter saves" .value=${this._styleName}
+              @keydown=${(e: KeyboardEvent) => {
+                e.stopPropagation();
+                if (e.key === "Enter") saveStyle((e.target as HTMLInputElement).value);
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  this._styleName = undefined;
+                }
+              }} @blur=${(e: Event) => saveStyle((e.target as HTMLInputElement).value)} />`}
+      </div>
       <layer-card-rte .content=${t.content ?? ""} .hass=${this._hass} .entityIds=${this._entityIds()}
         .baseFont=${t.font} .baseColor=${t.color}
         @content-changed=${(e: CustomEvent<string>) => set({ content: e.detail })}></layer-card-rte>
-      <div class="muted">Select text to format it. ＋ Value inserts a live value from an entity; click a value block to change it. Line height and letter spacing below apply to the whole layer.</div>
-      ${this._range("Line height", Number(t.line_height ?? 1.2), 0.6, 3, 0.05, "", (n) => set({ line_height: n }))}
-      ${this._range("Letter spacing", Number(t.letter_spacing ?? 0), -5, 40, 0.5, "px", (n) => set({ letter_spacing: n || undefined }))}
+      <div class="muted">Select words to format just those. ＋ Value inserts a live value from an entity. The settings below are for the whole layer.</div>
+      <div class="typo-grid">
+        ${this._fontField("Font", t.font, (f) => set({ font: f }))}
+        <label>Weight <select @change=${(e: Event) => set({ weight: Number((e.target as HTMLSelectElement).value) })}>
+          ${[[100, "Thin"], [300, "Light"], [400, "Regular"], [500, "Medium"], [600, "Semibold"], [700, "Bold"], [900, "Black"]].map(([w, n]) => html`<option value=${w} ?selected=${Number(t.weight ?? 400) === w}>${n}</option>`)}</select></label>
+        <label>Size (px) <input type="number" min="4" max="600" .value=${String(t.size ?? 24)} @change=${(e: Event) => set({ size: Math.max(4, Number((e.target as HTMLInputElement).value) || 24) })} /></label>
+        <label>Line height <input type="number" min="0.6" max="3" step="0.05" .value=${String(t.line_height ?? 1.2)} @change=${(e: Event) => set({ line_height: Number((e.target as HTMLInputElement).value) || undefined })} /></label>
+        <label>Letter spacing (px) <input type="number" min="-5" max="40" step="0.5" .value=${String(t.letter_spacing ?? 0)} @change=${(e: Event) => set({ letter_spacing: Number((e.target as HTMLInputElement).value) || undefined })} /></label>
+        <label>Capitals <select @change=${(e: Event) => set({ transform: ((e.target as HTMLSelectElement).value || undefined) as "uppercase" })}>
+          ${[["", "As typed"], ["uppercase", "UPPER"], ["lowercase", "lower"], ["capitalize", "Each Word"]].map(([v, n]) => html`<option value=${v} ?selected=${(t.transform ?? "") === v}>${n}</option>`)}</select></label>
+      </div>
+      ${this._colorField("Colour", t.color, (v) => set({ color: v }))}
+      <div class="align-row">
+        <span class="muted">Align</span>
+        ${seg(t.align ?? "left", [["left", "⯇", "Left"], ["center", "≡", "Centre"], ["right", "⯈", "Right"]], (v) => set({ align: v === "left" ? undefined : v }))}
+        <span class="muted">In the box</span>
+        ${seg(t.valign ?? "top", [["top", "⤒", "Top"], ["middle", "↕", "Middle"], ["bottom", "⤓", "Bottom"]], (v) => set({ valign: v === "top" ? undefined : v }))}
+      </div>
+      <div class="grid2">
+        <label class="check"><input type="checkbox" .checked=${t.fit === "shrink"} @change=${(e: Event) => set({ fit: (e.target as HTMLInputElement).checked ? "shrink" : undefined })} />
+          Shrink to fit the box</label>
+        <label>Padding (px) <input type="number" min="0" max="200" .value=${String(t.padding ?? 0)} @change=${(e: Event) => set({ padding: Number((e.target as HTMLInputElement).value) || undefined })} /></label>
+      </div>
     </div>`;
   }
 
@@ -2513,7 +3631,11 @@ export class LayerCardEditor extends LitElement {
     </label>`;
   }
 
-  private _renderSettings(i: number, l: LayerConfig): TemplateResult {
+  private _renderSettings(i: number, l: LayerConfig, part: "all" | "layer" | "effects" | "actions" | "when" = "all"): TemplateResult {
+    const on = (p: string) => part === "all" || part === p;
+    if (part === "effects") return html`${this._sec("effects", i, l)}${this._renderStyles(i, l)}`;
+    if (part === "actions") return l.adjust ? html`` : this._renderActions(i, l, true);
+    if (part === "when") return html`${this._sec("visibility", i, l)}${this._sec("overrides", i, l)}`;
     const bg = typeof l.background === "string" ? l.background : "default";
     const bgKind = l.background_video ? "video" : l.background_image ? "picture" : l.background_gradient ? "gradient" : bg === "default" || bg === "transparent" ? bg : "custom";
     const bgMode = bg === "default" || bg === "transparent" ? bg : "custom";
@@ -2613,12 +3735,20 @@ export class LayerCardEditor extends LitElement {
         ${l.auto_color === true ? html`<div class="muted">Uses the colours, gradients and pictures of the layers under this one (pictures only when their server allows it).</div>` : nothing}
         ${l.auto_color === "difference" ? html`<div class="muted">Makes the whole layer invert against the layers under it. Best for text layers.</div>` : nothing}
       </div>`}
+      ${l.card || l.control
+        ? html`<div class="section grid2">
+            ${this._fontField("Font", l.font, (f) => this._patchLayer(i, { font: f }))}
+            ${l.card
+              ? html`<label>Text size <select @change=${(e: Event) => { const n = Number((e.target as HTMLSelectElement).value); this._patchLayer(i, { font_scale: n === 1 ? undefined : n }); }}>
+                  ${[0.75, 0.85, 1, 1.15, 1.3, 1.5, 2].map((n) => html`<option value=${n} ?selected=${(l.font_scale ?? 1) === n}>${Math.round(n * 100)}%</option>`)}</select></label>`
+              : nothing}
+          </div>`
+        : nothing}
       ${this._entityList()}
       ${this._renderShape(i, l)}
       ${this._sec("transform", i, l)}
       ${this._sec("motion", i, l)}
-      ${this._sec("effects", i, l)}
-      ${this._renderStyles(i, l)}
+      ${on("effects") && part === "all" ? html`${this._sec("effects", i, l)}${this._renderStyles(i, l)}` : nothing}
       <div class="section">
         <label class="check"><input type="checkbox" .checked=${l.interactive !== false}
           @change=${(e: Event) => this._patchLayer(i, { interactive: (e.target as HTMLInputElement).checked ? undefined : false })} />
@@ -2638,9 +3768,8 @@ export class LayerCardEditor extends LitElement {
               </select></label>`
           : nothing}
       </div>
-      ${l.adjust ? nothing : this._renderActions(i, l)}
-      ${this._sec("visibility", i, l)}
-      ${this._sec("overrides", i, l)}
+      ${l.adjust || part !== "all" ? nothing : this._renderActions(i, l)}
+      ${part === "all" ? html`${this._sec("visibility", i, l)}${this._sec("overrides", i, l)}` : nothing}
       <details class="section">
         <summary>Advanced</summary>
         <label>Extra CSS <input type="text" placeholder="e.g. mix-blend-mode: screen" .value=${l.css ?? ""}
@@ -2829,7 +3958,7 @@ export class LayerCardEditor extends LitElement {
   }
 
   /** Tap, hold and double tap actions for any layer, so shapes, text and pictures can act as buttons. */
-  private _renderActions(i: number, l: LayerConfig): TemplateResult {
+  private _renderActions(i: number, l: LayerConfig, open = false): TemplateResult {
     const kinds = [["tap_action", "Tap"], ["hold_action", "Hold"], ["double_tap_action", "Double tap"]] as const;
     const types: [ActionConfig["action"], string][] = [
       ["none", "Nothing (the card's own)"], ["toggle", "Toggle"], ["more-info", "Show more info"], ["navigate", "Go to a view"],
@@ -2837,7 +3966,7 @@ export class LayerCardEditor extends LitElement {
     ];
     const any = kinds.some(([k]) => l[k] && l[k]!.action !== "none");
     const ent = l.entity ?? (l.card as { entity?: string } | undefined)?.entity ?? "";
-    return html`<details class="section" ?open=${any}>
+    return html`<details class="section" ?open=${any || open}>
       <summary>Tap actions ${any ? html`<span class="badge">on</span>` : nothing}</summary>
       <div class="muted">Make this layer a button. When set, these take over from the card's own taps.</div>
       ${this._entityField("Entity", ent, (id) => this._patchLayer(i, { entity: id || undefined }), undefined, "e.g. light.kitchen")}
@@ -3038,6 +4167,27 @@ export class LayerCardEditor extends LitElement {
     } else if (m.kind === "export") {
       title = "Design file";
       body = this._renderExport();
+    } else if (m.kind === "view") {
+      title = "View and Config";
+      body = this._renderViewWindow();
+    } else if (m.kind === "perf") {
+      title = "Performance";
+      body = this._renderPerf();
+    } else if (m.kind === "tips") {
+      title = "Canvas tips";
+      body = this._renderTips();
+    } else if (m.kind === "yaml") {
+      title = "Paste YAML: a card or a whole view";
+      body = this._renderYamlImport();
+    } else if (m.kind === "repeat") {
+      title = "Repeat for each entity";
+      body = this._renderRepeat();
+    } else if (m.kind === "swap") {
+      title = "Swap entities";
+      body = this._renderSwap();
+    } else if (m.kind === "save-design") {
+      title = "Save as my design";
+      body = this._renderSaveDesign();
     } else {
       queueMicrotask(close);
     }
@@ -3053,6 +4203,7 @@ export class LayerCardEditor extends LitElement {
 
   private _openGallery(): void {
     this._openModal({ kind: "designs", index: -1 });
+    void this._loadMyDesigns();
     remoteTemplates().then((r) => {
       if (r.length) {
         this._templates = mergeTemplates(r);
@@ -3114,7 +4265,20 @@ export class LayerCardEditor extends LitElement {
   }
 
   private _renderGallery(): TemplateResult {
+    const tile = (t: DesignFile, key: string, mine: boolean) => html`<div class="design-tile-wrap">
+        <button class="design-tile" @click=${() => this._openDesign(t)}>
+          <div class="design-thumb">${this._designThumb(key, this._previewConfig(t, suggestEntities(t.slots, this._hass)))}</div>
+          <b>${t.name}</b>
+          ${t.description ? html`<span class="muted">${t.description}</span>` : nothing}
+        </button>
+        ${mine ? html`<button class="tile-del" title="Remove from my designs" @click=${() => this._storeMyDesigns(this._myDesigns.filter((x) => x !== t))}>✕</button>` : nothing}
+      </div>`;
     return html`<div class="gallery">
+      ${this._myDesigns.length
+        ? html`<div class="section-title">My designs</div>
+            <div class="gallery-grid">${this._myDesigns.map((t) => tile(t, `m:${t.id ?? t.name}`, true))}</div>
+            <div class="section-title">Starter designs</div>`
+        : nothing}
       <div class="muted">Pick a design, then choose which of your entities it uses. Previews use your own entities.</div>
       <div class="gallery-grid">
         ${this._templates.map((t) => {
@@ -3128,7 +4292,7 @@ export class LayerCardEditor extends LitElement {
       </div>
       <div class="actions">
         <button @click=${() => this._pickDesignFile()}>⤒ Open a design file…</button>
-        <span class="muted">${this._note || "Made something nice? Export it from the Card tab and share the file."}</span>
+        <span class="muted">${this._note || "Made something nice? File › Export shares it as a file, File › Save as my design keeps it here."}</span>
       </div>
     </div>`;
   }
@@ -3145,6 +4309,13 @@ export class LayerCardEditor extends LitElement {
     return html`<div class="design-form">
       <div class="design-fields">
         ${f.description ? html`<div class="muted">${f.description}</div>` : nothing}
+        ${f.slots.length && Object.keys((this._hass as unknown as { areas?: object })?.areas ?? {}).length
+          ? html`<label>For the room <select @change=${(e: Event) => {
+              const area = (e.target as HTMLSelectElement).value;
+              set({ map: suggestEntities(f.slots, this._hass, area || undefined) });
+            }}><option value="">Any room</option>
+              ${Object.values((this._hass as unknown as { areas: Record<string, { area_id: string; name: string }> }).areas).map((a) => html`<option value=${a.area_id}>${a.name}</option>`)}</select></label>`
+          : nothing}
         ${f.slots.length
           ? html`<div class="section-title">Your entities</div>
               ${f.slots.map((s) => {
@@ -5038,6 +6209,482 @@ export class LayerCardEditor extends LitElement {
     }
     .quick .pair input {
       flex: 1;
+    }
+
+    /* ---------- workspace side panel (v0.50) ---------- */
+    :host([workspace]) {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      height: 100%;
+      font-size: 13px;
+    }
+    :host([workspace]) .editor {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+    :host([workspace]) .panels {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+    :host([workspace]) .panel {
+      border: none;
+      border-radius: 0;
+      margin: 0;
+      background: transparent;
+    }
+    :host([workspace]) .panel.layers {
+      flex: none;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      padding: 8px 12px 6px;
+      box-sizing: border-box;
+    }
+    :host([workspace]) .panel.layers .list {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+    }
+    :host([workspace]) .panel.layers .panel-title {
+      justify-content: space-between;
+      font-weight: 600;
+      font-size: 13px;
+      margin-bottom: 6px;
+    }
+    .head-actions {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+    }
+    .head-actions button {
+      cursor: pointer;
+      padding: 3px 8px;
+      border-radius: 4px;
+      border: 1px solid var(--divider-color, #ccc);
+      background: var(--secondary-background-color, #f3f3f3);
+      color: inherit;
+      font: inherit;
+      font-size: 12px;
+    }
+    .head-actions button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    .head-actions .danger {
+      color: #e57373;
+    }
+    .split {
+      flex: none;
+      height: 6px;
+      background: #1a1a1a;
+      cursor: row-resize;
+      touch-action: none;
+    }
+    .split:hover {
+      background: var(--primary-color, #03a9f4);
+    }
+    :host([workspace]) .panel.settings {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 0;
+    }
+    :host([workspace]) .panel.settings > .tabs {
+      flex: none;
+      padding: 6px 12px 0;
+      gap: 2px;
+      border-bottom: 1px solid var(--divider-color, #ccc);
+      margin: 0;
+    }
+    :host([workspace]) .panel.settings > .tabs > button:not(.pop-btn) {
+      border: none;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      background: transparent;
+      padding: 8px 10px;
+      color: var(--secondary-text-color, #777);
+    }
+    :host([workspace]) .panel.settings > .tabs > button.active {
+      color: var(--primary-text-color, #212121);
+      border-bottom-color: var(--primary-color, #03a9f4);
+    }
+    .tab-badge {
+      font-size: 10px;
+      padding: 0 5px;
+      border-radius: 8px;
+      background: var(--primary-color, #03a9f4);
+      color: #fff;
+    }
+    .add-menu {
+      max-height: 60vh;
+      overflow: auto;
+      min-width: 280px;
+    }
+    .inline-back {
+      position: fixed;
+      inset: 0;
+      z-index: 70;
+    }
+    .inline-text {
+      position: fixed;
+      z-index: 71;
+      background: #2b2b2b;
+      color: #eee;
+      border: 1px solid var(--primary-color, #03a9f4);
+      border-radius: 8px;
+      padding: 6px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+    }
+    .am-back {
+      position: fixed;
+      inset: 0;
+      z-index: 59;
+    }
+    :host([workspace]) .add-menu {
+      position: fixed;
+      z-index: 60;
+      width: 340px;
+      max-height: 70vh;
+      background: #2b2b2b;
+      border-color: #444;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+      display: block;
+    }
+    .add-menu .am-find {
+      width: 100%;
+      box-sizing: border-box;
+      margin-bottom: 4px;
+    }
+    .am-group {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      opacity: 0.6;
+      padding: 6px 6px 2px;
+    }
+    .am-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+    .am-row button {
+      justify-content: flex-start;
+      text-align: left;
+    }
+    .am-ic {
+      display: inline-block;
+      width: 20px;
+      text-align: center;
+      margin-right: 4px;
+    }
+    .gap-row input {
+      width: 56px;
+    }
+    .rep-list {
+      max-height: 200px;
+      overflow: auto;
+    }
+    .style-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .chip {
+      border-radius: 99px;
+      padding: 3px 12px;
+    }
+    .chip.on {
+      background: var(--primary-color, #03a9f4);
+      color: #fff;
+      border-color: transparent;
+    }
+    .chip.add {
+      opacity: 0.8;
+      border-style: dashed;
+    }
+    .typo-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px 10px;
+      margin: 8px 0;
+    }
+    .typo-grid > :first-child {
+      grid-column: span 3;
+    }
+    .align-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 8px 0;
+    }
+    .seg {
+      display: inline-flex;
+    }
+    .seg button {
+      border-radius: 0;
+      min-width: 32px;
+    }
+    .seg button:first-child {
+      border-radius: 6px 0 0 6px;
+    }
+    .seg button:last-child {
+      border-radius: 0 6px 6px 0;
+    }
+    .seg button.on {
+      background: var(--primary-color, #03a9f4);
+      color: #fff;
+    }
+    .design-tile-wrap {
+      position: relative;
+      display: flex;
+    }
+    .design-tile-wrap > .design-tile {
+      flex: 1;
+    }
+    .tile-del {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      padding: 2px 7px;
+      border-radius: 50%;
+    }
+    .multi-note {
+      margin: 8px 12px 0;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      background: rgba(3, 169, 244, 0.15);
+      color: var(--primary-text-color);
+    }
+    :host([workspace]) .tab-body {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      padding: 10px 14px 24px;
+    }
+    :host([workspace]) .tab-body .section {
+      padding: 12px 0;
+      border-bottom: 1px solid var(--divider-color, #ddd);
+    }
+    :host([workspace]) .tab-body .section:last-child {
+      border-bottom: none;
+    }
+    .layer-row .grip {
+      opacity: 0.7;
+      cursor: grab;
+      padding: 0 2px;
+      font-size: 13px;
+      letter-spacing: -3px;
+    }
+    .layer-row:hover .grip {
+      opacity: 1;
+    }
+    .layer-row input.rename {
+      flex: 1;
+      min-width: 0;
+      font: inherit;
+      padding: 2px 6px;
+      border: 1px solid var(--primary-color, #03a9f4);
+      border-radius: 3px;
+      background: var(--primary-background-color, #fff);
+      color: inherit;
+    }
+    .layer-row .name.gone {
+      display: none;
+    }
+    .card-summary {
+      padding: 14px !important;
+    }
+    .card-summary .sum-title {
+      font-weight: 600;
+      font-size: 14px;
+      margin-bottom: 10px;
+    }
+    .sum-grid {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 6px 14px;
+      margin-bottom: 14px;
+    }
+    .vwin {
+      display: grid;
+      grid-template-columns: 190px 1fr;
+      min-height: 60vh;
+      gap: 0;
+    }
+    .vside {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      border-right: 1px solid var(--divider-color, #ddd);
+      padding-right: 10px;
+    }
+    .vgroup {
+      font-weight: 600;
+      margin: 10px 0 4px;
+    }
+    .vgroup:first-child {
+      margin-top: 0;
+    }
+    .vnav {
+      text-align: left;
+      padding: 7px 10px;
+      border: none;
+      border-radius: 5px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+    .vnav.on {
+      background: var(--primary-color, #03a9f4);
+      color: #fff;
+    }
+    .vmain {
+      padding: 0 4px 0 22px;
+      min-width: 0;
+    }
+    .vmain h3 {
+      margin: 0 0 12px;
+      font-weight: 600;
+    }
+    .vsec {
+      padding: 0 0 16px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--divider-color, #ddd);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .vsec.grid2 {
+      display: grid;
+    }
+    .vsub {
+      font-weight: 600;
+    }
+    .move-opts {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+    .move-opt {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      align-items: flex-start;
+      text-align: left;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1.5px solid var(--divider-color, #ccc);
+      background: var(--secondary-background-color, #f6f6f6);
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+    .move-opt.on {
+      border-color: var(--primary-color, #03a9f4);
+      background: rgba(3, 169, 244, 0.14);
+    }
+    .move-opt .mi {
+      font-size: 20px;
+    }
+    .page-grid {
+      display: grid;
+      gap: 6px;
+    }
+    .page-grid span {
+      height: 30px;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--secondary-background-color, #eee);
+      font-size: 12px;
+    }
+    .page-grid span.first {
+      background: var(--primary-color, #03a9f4);
+      color: #fff;
+    }
+    .perf-bar {
+      height: 10px;
+      border-radius: 5px;
+      background: var(--secondary-background-color, #eee);
+      overflow: hidden;
+    }
+    .perf-bar span {
+      display: block;
+      height: 100%;
+    }
+    .perf-bar .light {
+      background: #66bb6a;
+    }
+    .perf-bar .medium {
+      background: #ffb300;
+    }
+    .perf-bar .heavy {
+      background: #e53935;
+    }
+    .perf-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .perf-item {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+      align-items: baseline;
+    }
+    .perf-tip {
+      flex-basis: 100%;
+      font-size: 12px;
+      color: var(--secondary-text-color, #777);
+    }
+    .ts-table {
+      display: grid;
+      grid-template-columns: 90px 80px 90px 1fr;
+      gap: 6px 10px;
+      align-items: center;
+    }
+    .swap-row {
+      display: grid;
+      grid-template-columns: 1fr auto 1.4fr;
+      gap: 8px;
+      align-items: center;
+    }
+    .swap-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin: 10px 0;
+    }
+    .yaml-import textarea {
+      width: 100%;
+      box-sizing: border-box;
+      font-family: ui-monospace, monospace;
+    }
+    .tips p {
+      margin: 0 0 10px;
+    }
+    .modal.view {
+      width: min(980px, 94vw);
+    }
+    .modal.repeat,
+    .modal.swap,
+    .modal.save-design,
+    .modal.yaml {
+      width: min(720px, 94vw);
+      height: auto;
+      max-height: 86vh;
     }
   `;
 }

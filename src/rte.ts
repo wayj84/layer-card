@@ -580,7 +580,7 @@ export class LayerCardRte extends LitElement {
     .tb.i { font-style: italic; }
     .tb.u { text-decoration: underline; }
     .tb.s { text-decoration: line-through; }
-    .tb.value { background: #e3f2fd; border-color: #90caf9; }
+    .tb.value { background: #e3f2fd; border-color: #90caf9; color: #0d47a1; }
     .tb.on { background: #e3f2fd; }
     .colour {
       display: inline-flex;

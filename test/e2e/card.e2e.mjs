@@ -321,7 +321,7 @@ test("the editor sets up show and hide actions for layers in this card", async (
   await page.locator("layer-card-editor").locator("button.edit-btn").click();
   const ws = page.locator("dialog.lc-ws layer-card-editor");
   await ws.getByText("Open", { exact: true }).first().click();
-  await ws.getByText("Layer", { exact: true }).first().click();
+  await ws.locator(".tabs button", { hasText: "Actions" }).first().click();
   const row = ws.locator(".local-action").first();
   await row.waitFor();
   const sel = row.locator("label", { hasText: "menu" }).locator("select");
@@ -329,5 +329,62 @@ test("the editor sets up show and hide actions for layers in this card", async (
   await sel.selectOption("show");
   assert.equal(await row.locator("label", { hasText: "menu" }).locator("select").inputValue(), "show");
   assert.deepEqual(await page.evaluate(() => window.errors), []);
+  await page.close();
+});
+
+test("map style: a drag moves the card and doesn't tap; a plain tap still does", async () => {
+  const page = await mount(
+    {
+      movement: "map",
+      map: { start: "center" },
+      design: { width: 400, height: 300, pages: 2, pages_across: 2 },
+      layers: [
+        { name: "Bg", shape: { type: "rectangle", fill: "#333" }, x: 0, y: 0, width: 100, height: 100 },
+        { name: "Go", shape: { type: "rectangle", fill: "red" }, x: 40, y: 40, width: 20, height: 20, tap_action: { action: "call-service", service: "light.toggle", target: { entity_id: "light.a" } } },
+      ],
+    },
+    [["light.a", "on"]],
+    { viewport: { width: 500, height: 700 } },
+  );
+  await page.evaluate(() => (document.getElementById("host").style.width = "400px"));
+  await page.waitForFunction(() => window.card.shadowRoot.querySelector("ha-card.move-map"));
+  const transform = () => page.evaluate(() => window.card.shadowRoot.querySelector(".scaler").style.transform);
+  const t0 = await transform();
+  const r = await page.evaluate(() => {
+    const b = window.card.shadowRoot.querySelector('[data-layer="1"]').getBoundingClientRect();
+    return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+  });
+  await page.mouse.move(r.x, r.y);
+  await page.mouse.down();
+  await page.mouse.move(r.x + 80, r.y + 60, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  assert.notEqual(await transform(), t0);
+  assert.equal(await page.evaluate(() => window.actions.length), 0);
+  const r2 = await page.evaluate(() => {
+    const b = window.card.shadowRoot.querySelector('[data-layer="1"]').getBoundingClientRect();
+    return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+  });
+  await page.mouse.click(r2.x, r2.y);
+  await page.waitForFunction(() => window.actions.length > 0, null, { timeout: 3000 });
+  assert.deepEqual(await page.evaluate(() => window.errors), []);
+  await page.close();
+});
+
+test("horizontal pages scroll sideways with page dots", async () => {
+  const page = await mount(
+    {
+      movement: "horizontal",
+      page_dots: "bottom",
+      design: { width: 400, height: 300, pages_across: 3 },
+      layers: [{ name: "A", shape: { type: "rectangle", fill: "red" }, x: 0, y: 0, width: 33, height: 100 }],
+    },
+    [],
+  );
+  await page.evaluate(() => (document.getElementById("host").style.width = "400px"));
+  await page.waitForFunction(() => window.card.shadowRoot.querySelectorAll(".dots span").length === 3 && window.card.shadowRoot.querySelector(".hscroller").clientWidth === 400);
+  await page.waitForTimeout(200);
+  await page.evaluate(() => window.card.shadowRoot.querySelectorAll(".dots span")[2].click());
+  await page.waitForFunction(() => window.card.shadowRoot.querySelector(".hscroller").scrollLeft > 700, null, { timeout: 3000 });
   await page.close();
 });

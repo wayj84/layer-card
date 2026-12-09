@@ -111,12 +111,14 @@ const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w
  * Picks an entity of this home for each slot: the same id if it exists, otherwise the same kind
  * (domain and device class) whose name shares most words with the slot, preferring ones not used yet.
  */
-export function suggestEntities(slots: DesignSlot[], hass?: Hass): Record<string, string> {
+export function suggestEntities(slots: DesignSlot[], hass?: Hass, area?: string, swap = false): Record<string, string> {
   const out: Record<string, string> = {};
   const states = hass?.states ?? {};
   const used = new Set<string>();
+  // Swapping to a room: words that only name the old room don't count.
+  const roomWords = new Set(area ? words(String((hass as { areas?: Record<string, { name?: string }> } | undefined)?.areas?.[area]?.name ?? area)) : []);
   for (const s of slots) {
-    if (states[s.id]) {
+    if (states[s.id] && !area) {
       out[s.id] = s.id;
       used.add(s.id);
       continue;
@@ -129,7 +131,9 @@ export function suggestEntities(slots: DesignSlot[], hass?: Hass): Record<string
       const dc = st.attributes?.device_class as string | undefined;
       let n = 0;
       if (s.device_class) n += dc === s.device_class ? 5 : -5;
-      for (const w of [...words(id), ...words(String(st.attributes?.friendly_name ?? ""))]) if (want.has(w)) n += 2;
+      for (const w of [...words(id), ...words(String(st.attributes?.friendly_name ?? ""))]) if (want.has(w) && !roomWords.has(w)) n += 2;
+      if (area) n += areaOf(id, hass) === area ? 12 : -12;
+      if (swap && id === s.id) n -= 20;
       if (used.has(id)) {
         // An optional slot is better left empty than given an entity another slot already uses.
         if (s.optional) continue;
@@ -142,6 +146,14 @@ export function suggestEntities(slots: DesignSlot[], hass?: Hass): Record<string
     if (best) used.add(best);
   }
   return out;
+}
+
+/** The area an entity is in: its own, or its device's. */
+export function areaOf(id: string, hass?: Hass): string | undefined {
+  const h = hass as { entities?: Record<string, { area_id?: string | null; device_id?: string | null }>; devices?: Record<string, { area_id?: string | null }> } | undefined;
+  const e = h?.entities?.[id];
+  if (!e) return undefined;
+  return e.area_id ?? (e.device_id ? h?.devices?.[e.device_id]?.area_id ?? undefined : undefined) ?? undefined;
 }
 
 /** The card config of a design, pointed at the given entities and files. */
@@ -177,7 +189,7 @@ export function parseDesign(text: string, hass?: Hass): DesignFile {
   throw new Error("That file isn't a Layer Card design");
 }
 
-function slotsFor(config: unknown, hass?: Hass): DesignSlot[] {
+export function slotsFor(config: unknown, hass?: Hass): DesignSlot[] {
   return entitiesIn(config).map((id) => {
     const st = hass?.states?.[id];
     return {

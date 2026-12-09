@@ -72,6 +72,12 @@ export function haSelector(
 }
 
 /** An entity picker limited to some domains. */
-export function entitySelector(domains?: string[], multiple = false): Record<string, unknown> {
-  return { entity: { ...(domains?.length ? { filter: [{ domain: domains }] } : {}), ...(multiple ? { multiple: true } : {}) } };
+export function entitySelector(domains?: string[], multiple = false, include?: string[]): Record<string, unknown> {
+  return {
+    entity: {
+      ...(domains?.length ? { filter: [{ domain: domains }] } : {}),
+      ...(multiple ? { multiple: true } : {}),
+      ...(include ? { include_entities: include } : {}),
+    },
+  };
 }

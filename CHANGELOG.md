@@ -2,6 +2,41 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 0.50.0
+
+A big editor overhaul, halfway to 1.0: faster to build a good-looking dashboard, and roomier to work in.
+
+**A new workspace layout**
+- A classic menu bar on the left: **File** (starter designs, import a design file, paste YAML, import a picture, export, save as my design, copy card YAML), **Edit** (undo, copy, paste, duplicate, select all, repeat for each entity, swap entities), **View** (this card's view settings, grid, rulers, navigator, conditions, fit, 100%, preview), **Config** (your preferences) and **Help** (shortcuts, guide, canvas tips).
+- A status bar along the bottom: the **performance** of the card on the left (click it for the heaviest layers and how to lighten them), the card size, layer count and hints in the middle, zoom and ▶ Preview on the right.
+- A **Navigator** above the layers, like Photoshop's: a thumbnail of the card with a red box for the part on screen. Drag the box to move around, use the slider to zoom. It folds away.
+- The side panel breathes: the layers list has a fixed, resizable area (drag the bar under it), every row has a ⋮⋮ grab handle, double-click a name to rename it, and the add, duplicate, folder and delete buttons sit in the Layers header. A layer's settings are in tabs: its content (Text, Control, Picture…), **Layer**, **Effects**, **Actions** and **When**. With nothing selected, a short card summary shows instead.
+
+**View and Config**
+- **View settings** for this card: size and devices, background, **movement** and **performance**.
+- **Movement**: pick one of four. **Static**; **Vertical scroll** (pages down, settle on whole pages, page dots); **Horizontal scroll** (pages side by side, swipe with snap, page dots, rows of pages); **Map style** (pinch, drag and zoom the card like a map: floor plans, big rooms; smallest and biggest zoom, start fitted or in the middle, double-tap to zoom or reset, spring back after a while, a mini map, ＋ － ⤢ buttons). Taps on controls still work, and pinned layers stay put on screen in every mode.
+- **Config** (your own, for every card, kept with your Home Assistant user): editing (grid, rulers, units), **new layer look** (font, text colour, accent, background, corner radius, soft shadow that new text, controls, shapes and cards start with), **text styles** (Title, Heading, Body, Caption and your own) and saved styles and favourite fonts.
+
+**Faster building**
+- **Several layers selected**: changes in the settings panel go to all of them (names, places and entities stay their own). ⧉ Duplicate and Ctrl+D copy all of them. **Line up** in a row or column with an exact gap.
+- **Repeat for each entity**: make one slider, button or card, then copy it for every light in a room (or the entities you pick), laid out in a row, column or grid.
+- New layers don't land on top of each other, and copies are nudged down and right.
+- A searchable **＋ Add** menu in groups, with your recently added kinds first.
+- **Entity pickers fit the control**: a toggle lists things that switch on and off, a slider or knob things with a level, and so on. An optional **Device** picker above narrows the list to one device's entities.
+- New controls guess an entity from the card's room first.
+- Ctrl+A selects every layer.
+
+**Reuse**
+- **Paste YAML**: add any card's YAML as a layer, or **Deconstruct** a grid, stack or whole view (sections or masonry) into one layer per card, keeping the layout, in a new folder.
+- **Save as my design**: keep the card (or the selected layers) as your own design. My designs show at the top of the starter gallery, for any card.
+- **Swap entities**: point the card (or the selection) at another room in one go, or make a copy for that room. Starter designs can be filled in for a room too.
+- **Import a picture** puts it on the canvas at a sensible size.
+
+**Text**
+- The Text tab has **style chips** (one click for Title, Heading, Body, Caption or your own; ＋ Save makes one), a typography grid (font with Google Fonts and favourites, weight, size, line height, letter spacing, capitals), alignment across and up and down, **shrink to fit** and padding.
+- **Double-click a text layer** on the canvas to type in place, with the formatting toolbar above it.
+- **Card font**: a card layer can use its own font and text size (Layer tab), passed to the card inside.
+
 ## 0.20.42
 
 - Popups, tabs and pages without helpers: a tap action (or a button control) can now work **in this card**, showing, hiding or toggling layers and folders, scrolling to a page of a scrolling design, and putting things back after some seconds. Pick **In this card** in Tap actions.
