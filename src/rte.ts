@@ -195,6 +195,16 @@ export class LayerCardRte extends LitElement {
     }
   }
 
+  /** A value or font window is open (Esc closes that first). */
+  get popupOpen(): boolean {
+    return !!this._block || this._fonts;
+  }
+
+  closePopup(): void {
+    this._block = undefined;
+    this._fonts = false;
+  }
+
   /** Saves what was typed now (the inline box is about to close). */
   flush(): void {
     clearTimeout(this._timer);
@@ -481,6 +491,7 @@ export class LayerCardRte extends LitElement {
     const set = (p: Partial<Block>) => (this._block = { ...blk, b: { ...b, ...p } });
     const preview = b.entity ? renderTemplate(`{{ ${toExpr(b)} }}`, this.hass) : "";
     return html`<div class="pop" @mousedown=${(e: Event) => e.stopPropagation()}>
+      ${this.inline ? html`<div class="dlg-title">${blk.el ? "Change the value" : "Insert a value"}</div>` : nothing}
       <label>Entity <input list="rte-ents" .value=${b.entity} placeholder="Search entities…"
         @change=${(e: Event) => set({ entity: (e.target as HTMLInputElement).value.trim(), attribute: "" })} /></label>
       <datalist id="rte-ents">${this.entityIds.map((id) => html`<option value=${id}>${(this.hass?.states?.[id]?.attributes?.friendly_name as string) ?? ""}</option>`)}</datalist>
@@ -516,6 +527,7 @@ export class LayerCardRte extends LitElement {
     const q = this._fontQuery.toLowerCase();
     const list = GOOGLE_FONTS.filter((f) => !q || f.toLowerCase().includes(q));
     return html`<div class="pop fonts" @mousedown=${(e: Event) => e.stopPropagation()}>
+      ${this.inline ? html`<div class="dlg-title">Font</div>` : nothing}
       <input type="text" placeholder="Search, or type any Google Font name" .value=${this._fontQuery}
         @input=${(e: Event) => (this._fontQuery = (e.target as HTMLInputElement).value)}
         @keydown=${(e: KeyboardEvent) => e.key === "Enter" && this._fontQuery.trim() && this._font(this._fontQuery.trim())} />
@@ -575,6 +587,12 @@ export class LayerCardRte extends LitElement {
               const chip = (e.target as HTMLElement).closest?.(".chip") as HTMLElement | null;
               if (chip) this._openBlock(chip);
             }}></div>`}
+      ${this.inline && (this._fonts || this._block)
+        ? html`<div class="dlg-back" @mousedown=${(e: Event) => {
+            e.preventDefault();
+            this.closePopup();
+          }}></div>`
+        : nothing}
       ${this._fonts ? this._renderFonts() : nothing}
       ${this._block ? this._renderBlockMenu() : nothing}
     `;
@@ -651,13 +669,51 @@ export class LayerCardRte extends LitElement {
     :host([inline]) .rt:focus {
       border: none;
     }
-    :host([inline]) .pop,
-    :host([inline]) .fonts {
-      position: absolute;
-      left: 0;
-      bottom: calc(100% + 52px);
-      width: 320px;
-      z-index: 3;
+    /* On the canvas, the value and font windows are dialogs in the middle of the screen, never off it. */
+    :host([inline]) .pop {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: min(420px, 92vw);
+      max-height: 84vh;
+      overflow: auto;
+      margin: 0;
+      padding: 16px;
+      z-index: 11;
+      box-sizing: border-box;
+      background: #2b2b2b;
+      color: #e0e0e0;
+      border-color: #444;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+    }
+    :host([inline]) .pop input,
+    :host([inline]) .pop select {
+      background: #1f1f1f;
+      color: #e0e0e0;
+      border: 1px solid #444;
+      border-radius: 6px;
+    }
+    :host([inline]) .pop option {
+      background: #1f1f1f;
+      color: #e0e0e0;
+    }
+    :host([inline]) .pop button:not(.primary):not(.font-item) {
+      background: #3a3a3a;
+      color: #e0e0e0;
+      border: 1px solid #4a4a4a;
+      border-radius: 5px;
+    }
+    .dlg-back {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      background: rgba(0, 0, 0, 0.35);
+    }
+    .dlg-title {
+      font-weight: 600;
+      font-size: 15px;
+      margin-bottom: 4px;
     }
     :host([inline]) .source {
       position: absolute;
@@ -670,7 +726,8 @@ export class LayerCardRte extends LitElement {
     .tb.u { text-decoration: underline; }
     .tb.s { text-decoration: line-through; }
     .tb.value { background: #e3f2fd; border-color: #90caf9; color: #0d47a1; }
-    .tb.on { background: #e3f2fd; }
+    .tb.on { background: #e3f2fd; color: #0d47a1; }
+    select.tb option { background: var(--card-background-color, #fff); color: var(--primary-text-color, #222); }
     .colour {
       display: inline-flex;
       align-items: center;

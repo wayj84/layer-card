@@ -992,6 +992,11 @@ export class LayerCardControl extends LitElement {
       padding: 0 8px;
       font-size: clamp(10px, 40cqh, 18px);
     }
+    /* The open list uses the theme's card colours: the control's own text colour can be white on a white list. */
+    .dd option {
+      background: var(--card-background-color, #fff);
+      color: var(--primary-text-color, #222);
+    }
     /* battery */
     .battery {
       display: flex;
