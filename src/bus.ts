@@ -80,6 +80,6 @@ export function bus(): EditBus {
   return w.__layerCardBus;
 }
 
-export function emit(type: "patch" | "select" | "multi" | "state" | "measured" | "context" | "share" | "mode" | "keys" | "edit-text", detail?: unknown): void {
+export function emit(type: "patch" | "select" | "multi" | "state" | "measured" | "context" | "share" | "mode" | "keys" | "edit-text" | "edit-text-request" | "edit-text-end", detail?: unknown): void {
   bus().dispatchEvent(new CustomEvent(type, { detail }));
 }
