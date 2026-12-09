@@ -462,6 +462,7 @@ export class LayerCardEditor extends LitElement {
     }
     b.selected = this._selected;
     b.addEventListener("patch", this._onBusPatch);
+    b.addEventListener("set-layer", this._onSetLayer);
     b.addEventListener("select", this._onBusSelect);
     b.addEventListener("multi", this._onBusMulti);
     b.addEventListener("measured", this._onBusMeasured);
@@ -490,6 +491,7 @@ export class LayerCardEditor extends LitElement {
     b.removeEventListener("redo", this._onBusRedo);
     b.removeEventListener("pages", this._onBusPages);
     b.removeEventListener("patch", this._onBusPatch);
+    b.removeEventListener("set-layer", this._onSetLayer);
     b.removeEventListener("select", this._onBusSelect);
     b.removeEventListener("multi", this._onBusMulti);
     b.removeEventListener("measured", this._onBusMeasured);
@@ -565,6 +567,13 @@ export class LayerCardEditor extends LitElement {
     if (this._origJson) b.origJson = this._origJson;
     emit("state");
   }
+
+  /** The phone's quick controls change the selected layer (into the scene or layout being edited). */
+  private _onSetLayer = (e: Event): void => {
+    if (!this.workspace || this._selected < 0) return;
+    const d = (e as CustomEvent<{ patch: Partial<LayerConfig>; commit?: boolean }>).detail;
+    this._patchLayer(this._selected, d.patch, d.commit !== false);
+  };
 
   private _onBusPatch = (e: Event): void => {
     const d = (e as CustomEvent<PatchDetail>).detail;
@@ -1523,6 +1532,7 @@ export class LayerCardEditor extends LitElement {
         this._menu = undefined;
         return;
       case "forward": return this._selected >= 0 && this._selected < this._layers.length - 1 ? this._move(this._selected, this._selected + 1) : undefined;
+      case "backward": return this._selected > 0 ? this._move(this._selected, this._selected - 1) : undefined;
       case "add": {
         this._addAt = { top: Math.max(60, window.innerHeight * 0.3), right: 8 };
         this._addMenu = true;
@@ -6982,6 +6992,8 @@ export class LayerCardEditor extends LitElement {
     }
 
     /* ---------- phone: the side panel is a bottom sheet with one part showing (v1.0) ---------- */
+    :host([sheet="add"]) .panel.settings,
+    :host([sheet="add"]) .panel.layers > :not(.add-menu):not(.am-back),
     :host([sheet="layers"]) .panel.settings,
     :host([sheet="layers"]) .card-settings,
     :host([sheet="settings"]) .panel.layers,
@@ -6993,12 +7005,14 @@ export class LayerCardEditor extends LitElement {
       height: auto !important;
     }
     :host([sheet]) .add-menu {
-      left: 8px !important;
-      right: 8px !important;
+      left: 0 !important;
+      right: 0 !important;
       width: auto !important;
-      top: auto !important;
-      bottom: 64px !important;
-      max-height: 62vh;
+      top: 96px !important;
+      bottom: 0 !important;
+      max-height: none;
+      border-radius: 0;
+      padding: 10px 14px 30px;
       box-sizing: border-box;
       overflow: auto;
       min-width: 0;
@@ -7015,6 +7029,20 @@ export class LayerCardEditor extends LitElement {
     :host([sheet]) .ctx-menu button {
       padding: 10px 14px;
       font-size: 15px;
+    }
+    :host([sheet]) .layer-row {
+      min-height: 50px;
+      font-size: 15px;
+    }
+    :host([sheet]) .layer-row .grip {
+      display: none;
+    }
+    :host([sheet]) .am-back {
+      display: none;
+    }
+    :host([sheet]) .am-row button {
+      min-height: 54px;
+      font-size: 14px;
     }
     :host([sheet]) .am-row {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

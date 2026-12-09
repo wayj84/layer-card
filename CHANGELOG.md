@@ -2,6 +2,18 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 1.2.0
+
+A new phone editor, rebuilt from scratch. The desktop workspace is unchanged.
+
+- The canvas fills the width of the screen and stays in view. Nothing floats over it.
+- Slim top bar: ⋯ menu, undo, redo, the selected layer's name, ▶ preview, Done.
+- Bottom tabs with nothing selected: Layers, Add, Card, Scenes. Layers, Add and All settings open as full-screen pages with a ‹ Canvas back button.
+- Tap a layer and the bottom bar shows its quick controls: Move, Size, Style, Entity and Tap chips with a short strip each (nudge pad, width/height steppers, rotation, colour swatches, corners, opacity, entity picker, tap action), plus Copy, Forward, Back, Lock, Delete and Done.
+- Drag anywhere on the canvas to move the selected layer, at half speed for precision, even over a background layer. Tap another layer to pick it; tap the pasteboard to deselect.
+- Small layers zoom in when picked. Bigger touch targets on handles.
+- Fix: dragging a layer while editing a Magic Move scene now saves the position to that scene, not the base design.
+
 ## 1.1.0
 
 - **File › New**: starts the card again from a pop-up with options, like Photoshop's New Document. Pick a screen by kind of device (phone, tablet, wall panel and TV, computer, dashboard card sizes) or type a size, turn it portrait or landscape, choose how it fills the dashboard, its movement (static, scroll down, swipe across or map, with pages, snapping and page dots), a background (theme, transparent, dark, white, five gradients or any colour), the editing grid, and what to start with: blank, a starter design, ✨ Describe it, a Photoshop or Figma file, a picture or pasted YAML. Undo brings the old card back.
