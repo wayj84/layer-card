@@ -237,6 +237,7 @@ export function openExpanded(hass: Hass | undefined, host?: Node, lovelace?: unk
           <button data-a="import-design">Import design file…</button>
           <button data-a="import-yaml">Paste YAML (card or view)…</button>
           <button data-a="import-picture">Picture…</button>
+          <button data-a="import-layers">Photoshop or Figma (PSD, SVG)…</button>
           <hr><button data-a="export">Export design…</button>
           <button data-a="save-design">Save selection as my design…</button>
           <hr><button data-a="copy-yaml">Copy card YAML</button>

@@ -21,6 +21,7 @@ import { analysePerformance } from "./perf";
 import { prefs, savePrefs, loadPrefs, onPrefs, textStyles, type NewLayerLook, type TextStyle } from "./prefs";
 import { toYaml } from "./yamlish";
 import { deconstruct } from "./deconstruct";
+import { readPsdFile, readSvgFile, type ImportResult } from "./importfile";
 import { aiEntities, aiPrompt, aiTaskEntities, cleanAiDesign, runAiTask } from "./ai";
 import { areaOf, assetFile, designConfig, designFileName, entitiesIn, exportDesign, parseDesign, renameIds, replaceEntities, slotsFor, suggestEntities, type DesignFile } from "./design";
 import { BUILTIN_TEMPLATES, mergeTemplates, remoteTemplates } from "./templates";
@@ -76,6 +77,7 @@ export class LayerCardEditor extends LitElement {
     _fxOpen: { state: true },
     _menu: { state: true },
     _ai: { state: true },
+    _imp: { state: true },
     _modal: { state: true },
     _addTab: { state: true },
     _areaQuery: { state: true },
@@ -143,7 +145,9 @@ export class LayerCardEditor extends LitElement {
   private _ai: { text: string; area: string; entity: string; mode: "replace" | "add"; busy?: boolean; error?: string; notes?: string[] } = {
     text: "", area: "", entity: "", mode: "replace",
   };
-  private _modal?: { kind: "ai" | "card" | "add" | "change" | "share" | "designs" | "design" | "export" | "view" | "perf" | "tips" | "yaml" | "save-design" | "swap" | "repeat"; index: number };
+  /** Photoshop / Figma import. */
+  private _imp?: { file: File; result?: ImportResult; busy?: string; error?: string; canvas: boolean; folder: boolean; text: boolean };
+  private _modal?: { kind: "ai" | "import-layers" | "card" | "add" | "change" | "share" | "designs" | "design" | "export" | "view" | "perf" | "tips" | "yaml" | "save-design" | "swap" | "repeat"; index: number };
   /** The design being opened (starter design or file), with the entities and pictures picked for it. */
   private _design?: { file: DesignFile; map: Record<string, string>; pics: Record<string, File>; busy?: string; error?: string };
   private _templates: DesignFile[] = BUILTIN_TEMPLATES;
@@ -1409,6 +1413,7 @@ export class LayerCardEditor extends LitElement {
     switch (a) {
       case "gallery": return this._openGallery();
       case "ai": return this._openModal({ kind: "ai", index: -1 });
+      case "import-layers": return this._pickLayeredFile();
       case "import-design": return this._pickDesignFile();
       case "import-yaml": this._yamlText = ""; return this._openModal({ kind: "yaml", index: -1 });
       case "import-picture": return this._importPicture();
@@ -4196,6 +4201,9 @@ export class LayerCardEditor extends LitElement {
     } else if (m.kind === "share" && l?.share) {
       title = `Shared space: ${l.name ?? ""}`;
       body = this._renderShareDialog(m.index, l);
+    } else if (m.kind === "import-layers" && this._imp) {
+      title = `Import layers: ${this._imp.file.name}`;
+      body = this._renderImportLayers();
     } else if (m.kind === "ai") {
       title = "✨ Describe it: AI builder";
       body = this._renderAi();
@@ -4390,6 +4398,132 @@ export class LayerCardEditor extends LitElement {
   }
 
   /** Uploads the design's pictures, points it at the chosen entities and puts it on the card. */
+  /** File > Import Photoshop or Figma: picks a PSD or SVG and reads its layers. */
+  private _pickLayeredFile(): void {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".psd,.svg,image/svg+xml,image/vnd.adobe.photoshop";
+    input.onchange = () => {
+      const f = input.files?.[0];
+      if (!f) return;
+      const empty = !this._layers.length;
+      this._imp = { file: f, busy: "Reading the file…", canvas: empty || !this._config?.design, folder: !empty, text: true };
+      this._openModal({ kind: "import-layers", index: -1 });
+      void this._readLayered();
+    };
+    input.click();
+  }
+
+  private async _readLayered(): Promise<void> {
+    const imp = this._imp;
+    if (!imp) return;
+    try {
+      const isSvg = /\.svg$/i.test(imp.file.name) || imp.file.type === "image/svg+xml";
+      const result = isSvg ? await readSvgFile(await imp.file.text()) : await readPsdFile(await imp.file.arrayBuffer(), undefined, imp.text);
+      if (!result.items.length) throw new Error("No layers found in this file.");
+      this._imp = { ...imp, result, busy: undefined, error: undefined };
+    } catch (e) {
+      this._imp = { ...imp, busy: undefined, error: (e as Error).message };
+    }
+  }
+
+  private _renderImportLayers(): TemplateResult {
+    const imp = this._imp!;
+    const set = (p: Partial<NonNullable<typeof this._imp>>) => (this._imp = { ...imp, ...p });
+    const r = imp.result;
+    const count = (k: string) => r?.items.filter((x) => x.kind === k).length ?? 0;
+    const isPsd = !/\.svg$/i.test(imp.file.name);
+    return html`<div class="design-fields ai-form">
+      <div class="muted">Each layer of the file becomes a layer here, in the same place. Pictures are uploaded to Home Assistant.
+        ${isPsd ? "" : "From Figma: select the frame, Export › SVG. Untick “Outline text” to keep text editable."}</div>
+      ${imp.busy ? html`<div>${imp.busy}</div>` : nothing}
+      ${imp.error ? html`<div class="warn">${imp.error}</div>` : nothing}
+      ${r
+        ? html`<div><b>${r.width} × ${r.height} px</b> · ${count("picture")} pictures, ${count("text")} text, ${count("folder")} groups</div>
+            <label class="check"><input type="checkbox" .checked=${imp.canvas} @change=${(e: Event) => set({ canvas: (e.target as HTMLInputElement).checked })} />
+              Make the canvas ${r.width} × ${r.height} px, the file's size</label>
+            <label class="check"><input type="checkbox" .checked=${imp.folder} @change=${(e: Event) => set({ folder: (e.target as HTMLInputElement).checked })} />
+              Put everything in a folder</label>
+            ${isPsd
+              ? html`<label class="check"><input type="checkbox" .checked=${imp.text} @change=${(e: Event) => {
+                  this._imp = { ...imp, text: (e.target as HTMLInputElement).checked, result: undefined, busy: "Reading the file…" };
+                  void this._readLayered();
+                }} /> Keep text as text (editable, can show live values)</label>`
+              : nothing}
+            <div class="actions"><button class="primary-btn" ?disabled=${!!imp.busy} @click=${() => this._importLayered()}>${imp.busy ? "Working…" : "Import layers"}</button></div>`
+        : nothing}
+    </div>`;
+  }
+
+  private async _importLayered(): Promise<void> {
+    const imp = this._imp;
+    const r = imp?.result;
+    if (!imp || !r || !this._config) return;
+    const pics = r.items.filter((x) => x.kind === "picture");
+    try {
+      // Where the file goes on the canvas: the whole canvas when it takes the file's size, else fitted in the middle.
+      const d = designFor(this._config, bus().layout || undefined);
+      const cw = imp.canvas ? r.width : d?.width ?? (bus().canvas.width || r.width);
+      const ch = imp.canvas ? r.height : d?.height ?? (bus().canvas.height || r.height);
+      const k = Math.min(cw / r.width, ch / r.height);
+      const ox = (cw - r.width * k) / 2;
+      const oy = (ch - r.height * k) / 2;
+      const pos = (q: { left: number; top: number; width: number; height: number }) => ({
+        x: r2(((ox + q.left * k) * 100) / cw),
+        y: r2(((oy + q.top * k) * 100) / ch),
+        width: r2((q.width * k * 100) / cw),
+        height: r2((q.height * k * 100) / ch),
+      });
+      const taken = new Set(this._layers.map((l) => l.id).filter((x): x is string => !!x));
+      const ids = new Map<string, string>();
+      const idFor = (src?: string) => (src ? ids.get(src) : undefined);
+      const out: LayerConfig[] = [];
+      let top: string | undefined;
+      if (imp.folder) {
+        top = newId("folder");
+        out.push({ name: imp.file.name.replace(/\.[^.]+$/, ""), id: top, folder: {} });
+      }
+      let done = 0;
+      for (const it of r.items) {
+        const parent = idFor(it.parent) ?? top;
+        const common = { name: it.name, ...(parent ? { parent } : {}), ...(it.hidden ? { hidden: true } : {}), ...(it.opacity !== undefined ? { opacity: it.opacity } : {}) };
+        if (it.kind === "folder") {
+          let id = newId("folder");
+          while (taken.has(id)) id = newId("folder");
+          ids.set(it.id, id);
+          out.push({ ...common, id, folder: {} });
+        } else if (it.kind === "picture") {
+          this._imp = { ...imp, busy: `Uploading ${++done} of ${pics.length}…` };
+          const url = await this._upload(new File([it.blob], `${it.name.replace(/[^\w-]+/g, "_").slice(0, 40) || "layer"}.${it.ext}`, { type: it.blob.type || "image/png" }));
+          out.push({ ...common, ...pos(it.rect), picture: { url, fit: "stretch" }, ...(it.blend ? { blend_mode: it.blend } : {}) });
+        } else {
+          out.push({
+            ...common,
+            ...pos(it.rect),
+            text: clean({
+              content: it.text,
+              size: it.size ? Math.max(6, Math.round(it.size * k)) : undefined,
+              color: it.color,
+              font: it.font,
+              weight: it.weight,
+              align: it.align,
+              valign: "top",
+            }) as LayerConfig["text"],
+          });
+        }
+      }
+      // Folders come before their contents in the file; Layer Card lists bottom first, as the file does.
+      let cfg: LayerCardConfig = { ...this._config, layers: [...this._layers, ...out] };
+      if (imp.canvas) cfg = { ...cfg, design: { ...(this._config.design ?? {}), width: r.width, height: r.height, preset: undefined, orientation: undefined } as LayerCardConfig["design"] };
+      this._commit(clean(cfg));
+      this._imp = undefined;
+      this._openModal(undefined);
+      this._note = `Imported ${out.length} layers. Undo (Ctrl+Z) takes them out again.`;
+    } catch (e) {
+      this._imp = { ...imp, busy: undefined, error: (e as Error).message };
+    }
+  }
+
   private _renderAi(): TemplateResult {
     const a = this._ai;
     const set = (p: Partial<typeof a>) => (this._ai = { ...a, ...p });
