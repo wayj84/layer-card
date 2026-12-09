@@ -32,6 +32,60 @@ const fire = (el: HTMLElement, type: string, detail: unknown) =>
 
 const stop = (e: Event) => e.stopPropagation();
 
+/** File > New: screen sizes by kind of device, in CSS pixels. `rotate`: the device turns, so orientation applies. */
+interface NewPreset { id: string; label: string; w: number; h: number; rotate?: boolean }
+const NEW_CATS: { id: string; label: string; icon: string; presets: NewPreset[] }[] = [
+  { id: "phone", label: "Phone", icon: "📱", presets: [
+    { id: "iphone", label: "iPhone", w: 393, h: 852, rotate: true },
+    { id: "iphone_max", label: "iPhone Pro Max / Plus", w: 430, h: 932, rotate: true },
+    { id: "iphone_se", label: "iPhone SE / mini", w: 375, h: 667, rotate: true },
+    { id: "android", label: "Android phone", w: 412, h: 915, rotate: true },
+    { id: "pixel_fold", label: "Foldable, open", w: 840, h: 900, rotate: true },
+  ] },
+  { id: "tablet", label: "Tablet", icon: "📟", presets: [
+    { id: "ipad_11", label: "iPad 11\" / Air", w: 1180, h: 820, rotate: true },
+    { id: "ipad_102", label: "iPad 10.2\"", w: 1080, h: 810, rotate: true },
+    { id: "ipad_97", label: "iPad 9.7\" (older)", w: 1024, h: 768, rotate: true },
+    { id: "ipad_pro_13", label: "iPad Pro 13\"", w: 1366, h: 1024, rotate: true },
+    { id: "ipad_mini", label: "iPad mini", w: 1133, h: 744, rotate: true },
+    { id: "android_tab", label: "Android / Fire HD 10", w: 1280, h: 800, rotate: true },
+  ] },
+  { id: "wall", label: "Wall panel & TV", icon: "🖼", presets: [
+    { id: "panel_7", label: "7\" wall panel", w: 1024, h: 600, rotate: true },
+    { id: "panel_10", label: "10\" wall panel", w: 1280, h: 800, rotate: true },
+    { id: "hd_16_9", label: "TV / monitor 16:9", w: 1920, h: 1080 },
+    { id: "4_3", label: "4:3 screen", w: 1024, h: 768, rotate: true },
+    { id: "ultrawide", label: "Ultrawide 21:9", w: 2560, h: 1080 },
+  ] },
+  { id: "desktop", label: "Computer", icon: "💻", presets: [
+    { id: "laptop", label: "Laptop", w: 1440, h: 900 },
+    { id: "laptop_s", label: "Small laptop", w: 1280, h: 800 },
+    { id: "desktop_hd", label: "Desktop 1080p", w: 1920, h: 1080 },
+    { id: "macbook", label: "MacBook Air", w: 1470, h: 956 },
+  ] },
+  { id: "card", label: "Dashboard card", icon: "▦", presets: [
+    { id: "square", label: "Square", w: 400, h: 400 },
+    { id: "tile", label: "Tile", w: 400, h: 200 },
+    { id: "wide", label: "Wide card", w: 800, h: 400 },
+    { id: "banner", label: "Banner", w: 1200, h: 300 },
+    { id: "tall", label: "Tall card", w: 400, h: 800 },
+    { id: "column", label: "Sidebar column", w: 360, h: 1200 },
+  ] },
+];
+const NEW_BGS: [string, string, string][] = [
+  ["", "Theme", "var(--card-background-color, #fff)"],
+  ["transparent", "Transparent", "repeating-conic-gradient(#888 0 25%, #ccc 0 50%) 0 0 / 10px 10px"],
+  ["#111111", "Dark", "#111"],
+  ["#ffffff", "White", "#fff"],
+];
+const NEW_GRADIENTS: [string, string, string[]][] = [
+  ["g:night", "Night", ["#0f2027", "#203a43", "#2c5364"]],
+  ["g:dusk", "Dusk", ["#41295a", "#2f0743"]],
+  ["g:ocean", "Ocean", ["#1e3c72", "#2a5298"]],
+  ["g:warm", "Warm", ["#3a1c1c", "#8e3e1e"]],
+  ["g:mint", "Mint", ["#d4fc79", "#96e6a1"]],
+];
+
 const clean = <T extends object>(o: T): T => {
   const out = { ...o } as Record<string, unknown>;
   for (const k of Object.keys(out)) if (out[k] === undefined || out[k] === "") delete out[k];
@@ -78,6 +132,7 @@ export class LayerCardEditor extends LitElement {
     _menu: { state: true },
     _ai: { state: true },
     _imp: { state: true },
+    _new: { state: true },
     _modal: { state: true },
     _addTab: { state: true },
     _areaQuery: { state: true },
@@ -145,9 +200,18 @@ export class LayerCardEditor extends LitElement {
   private _ai: { text: string; area: string; entity: string; mode: "replace" | "add"; busy?: boolean; error?: string; notes?: string[] } = {
     text: "", area: "", entity: "", mode: "replace",
   };
+  /** File > New. */
+  private _new: {
+    cat: string; preset: string; orientation: "portrait" | "landscape"; width: number; height: number; fit: "width" | "screen";
+    movement: "static" | "vertical" | "horizontal" | "map"; pages: number; across: number; snap: boolean; dots: boolean;
+    background: string; color: string; grid: number; start: string;
+  } = {
+    cat: "tablet", preset: "ipad_11", orientation: "landscape", width: 1180, height: 820, fit: "width",
+    movement: "static", pages: 2, across: 2, snap: true, dots: true, background: "", color: "#1e2a38", grid: 0, start: "blank",
+  };
   /** Photoshop / Figma import. */
   private _imp?: { file: File; result?: ImportResult; busy?: string; error?: string; canvas: boolean; folder: boolean; text: boolean };
-  private _modal?: { kind: "ai" | "import-layers" | "card" | "add" | "change" | "share" | "designs" | "design" | "export" | "view" | "perf" | "tips" | "yaml" | "save-design" | "swap" | "repeat"; index: number };
+  private _modal?: { kind: "new" | "ai" | "import-layers" | "card" | "add" | "change" | "share" | "designs" | "design" | "export" | "view" | "perf" | "tips" | "yaml" | "save-design" | "swap" | "repeat"; index: number };
   /** The design being opened (starter design or file), with the entities and pictures picked for it. */
   private _design?: { file: DesignFile; map: Record<string, string>; pics: Record<string, File>; busy?: string; error?: string };
   private _templates: DesignFile[] = BUILTIN_TEMPLATES;
@@ -1427,6 +1491,7 @@ export class LayerCardEditor extends LitElement {
     switch (a) {
       case "gallery": return this._openGallery();
       case "ai": return this._openModal({ kind: "ai", index: -1 });
+      case "new": return this._openModal({ kind: "new", index: -1 });
       case "import-layers": return this._pickLayeredFile();
       case "import-design": return this._pickDesignFile();
       case "import-yaml": this._yamlText = ""; return this._openModal({ kind: "yaml", index: -1 });
@@ -4303,6 +4368,9 @@ export class LayerCardEditor extends LitElement {
     } else if (m.kind === "import-layers" && this._imp) {
       title = `Import layers: ${this._imp.file.name}`;
       body = this._renderImportLayers();
+    } else if (m.kind === "new") {
+      title = "New card";
+      body = this._renderNew();
     } else if (m.kind === "ai") {
       title = "✨ Describe it: AI builder";
       body = this._renderAi();
@@ -4497,6 +4565,143 @@ export class LayerCardEditor extends LitElement {
   }
 
   /** Uploads the design's pictures, points it at the chosen entities and puts it on the card. */
+  private _renderNew(): TemplateResult {
+    const n = this._new;
+    const set = (p: Partial<typeof n>) => (this._new = { ...n, ...p });
+    const cat = NEW_CATS.find((c) => c.id === n.cat) ?? NEW_CATS[0];
+    const pickSize = (p: NewPreset) => {
+      const o = p.w >= p.h ? "landscape" : "portrait";
+      const turn = p.rotate && n.orientation !== o;
+      set({ preset: p.id, width: turn ? p.h : p.w, height: turn ? p.w : p.h, orientation: turn ? n.orientation : o });
+    };
+    const turn = (o: "portrait" | "landscape") => {
+      const a = Math.min(n.width, n.height);
+      const b = Math.max(n.width, n.height);
+      set({ orientation: o, width: o === "portrait" ? a : b, height: o === "portrait" ? b : a });
+    };
+    const create = (then?: string) => {
+      const known = PRESETS.find((x) => x.id === n.preset);
+      const pages = Math.max(1, Math.round(n.pages) || 1);
+      const design = clean({
+        preset: known ? known.id : undefined,
+        orientation: known ? n.orientation : undefined,
+        width: Math.max(100, Math.round(n.width) || 800),
+        height: Math.max(100, Math.round(n.height) || 600),
+        pages: n.movement === "vertical" || n.movement === "map" ? (pages > 1 ? pages : undefined) : undefined,
+        pages_across: n.movement === "horizontal" || n.movement === "map" ? (n.across > 1 ? n.across : undefined) : undefined,
+      }) as LayerCardConfig["design"];
+      const bg = n.background === "custom" ? n.color : n.background;
+      const grad = NEW_GRADIENTS.find((g) => g[0] === bg);
+      const cfg = clean({
+        type: this._config?.type ?? "custom:layer-card",
+        design,
+        fit: n.fit === "screen" ? "screen" : undefined,
+        movement: n.movement === "static" ? undefined : n.movement,
+        pages_snap: n.snap && n.movement !== "static" && n.movement !== "map" ? true : undefined,
+        page_dots: n.dots && n.movement !== "static" && n.movement !== "map" ? (n.movement === "horizontal" ? "bottom" : "right") : undefined,
+        background: grad ? undefined : bg || undefined,
+        background_gradient: grad ? { angle: 160, colors: grad[2] } : undefined,
+        layers: [],
+      }) as LayerCardConfig;
+      this._commit(cfg);
+      bus().layout = "";
+      bus().scene = "";
+      if (n.grid !== bus().grid) this._setView({ grid: n.grid });
+      this._setMulti([]);
+      this._select(-1);
+      this._note = this._layers.length ? "" : "New card. Undo (Ctrl+Z) brings the old one back.";
+      this._openModal(undefined);
+      emit("state");
+      const go = then ?? n.start;
+      if (go === "gallery") this._openGallery();
+      else if (go === "ai") this._openModal({ kind: "ai", index: -1 });
+      else if (go === "yaml") {
+        this._yamlText = "";
+        this._openModal({ kind: "yaml", index: -1 });
+      } else if (go === "psd") this._pickLayeredFile();
+      else if (go === "picture") this._importPicture();
+    };
+    const box = (w: number, h: number) => {
+      const k = 34 / Math.max(w, h);
+      return html`<span class="np-box" style="width:${Math.round(w * k)}px;height:${Math.round(h * k)}px"></span>`;
+    };
+    const moves: [typeof n.movement, string, string][] = [
+      ["static", "Static", "One screen, fits"],
+      ["vertical", "Scroll down", "Pages one under another"],
+      ["horizontal", "Swipe across", "Pages side by side"],
+      ["map", "Map", "Pinch, zoom and drag"],
+    ];
+    const starts: [string, string][] = [
+      ["blank", "Blank"], ["gallery", "Starter design"], ["ai", "✨ Describe it (AI)"],
+      ["psd", "Photoshop or Figma file"], ["picture", "A picture"], ["yaml", "Paste YAML"],
+    ];
+    return html`<div class="new-doc">
+      <div class="nd-cats">
+        ${NEW_CATS.map((c) => html`<button class="vnav ${c.id === cat.id ? "on" : ""}" @click=${() => set({ cat: c.id })}>${c.icon} ${c.label}</button>`)}
+      </div>
+      <div class="nd-presets">
+        <div class="vsub">${cat.label}</div>
+        <div class="np-grid">
+          ${cat.presets.map((p) => html`<button class="np ${n.preset === p.id ? "on" : ""}" @click=${() => pickSize(p)}>
+            <span class="np-art">${box(p.w, p.h)}</span><b>${p.label}</b><span class="muted">${p.w} × ${p.h} px</span></button>`)}
+        </div>
+      </div>
+      <div class="nd-side">
+        <div class="vsub">Size</div>
+        <div class="nd-row">
+          <label>Width <input type="number" min="100" .value=${String(n.width)} @change=${(e: Event) => set({ preset: "", width: Number((e.target as HTMLInputElement).value) })} /></label>
+          <label>Height <input type="number" min="100" .value=${String(n.height)} @change=${(e: Event) => set({ preset: "", height: Number((e.target as HTMLInputElement).value) })} /></label>
+        </div>
+        <div class="nd-row seg">
+          <button class="choice ${n.width < n.height ? "on" : ""}" title="Portrait" @click=${() => turn("portrait")}>▯ Portrait</button>
+          <button class="choice ${n.width >= n.height ? "on" : ""}" title="Landscape" @click=${() => turn("landscape")}>▭ Landscape</button>
+        </div>
+        <label>On the dashboard <select @change=${(e: Event) => set({ fit: (e.target as HTMLSelectElement).value as "width" })}>
+          <option value="width" ?selected=${n.fit === "width"}>Fill the card's width</option>
+          <option value="screen" ?selected=${n.fit === "screen"}>Fit the whole screen (no scrolling)</option></select></label>
+
+        <div class="vsub">Movement</div>
+        <div class="nd-moves">
+          ${moves.map(([v, t, d]) => html`<button class="choice ${n.movement === v ? "on" : ""}" title=${d} @click=${() => set({ movement: v })}><b>${t}</b><span class="muted">${d}</span></button>`)}
+        </div>
+        ${n.movement !== "static"
+          ? html`<div class="nd-row">
+              ${n.movement === "vertical" || n.movement === "map"
+                ? html`<label>Pages down <input type="number" min="1" max="20" .value=${String(n.pages)} @change=${(e: Event) => set({ pages: Number((e.target as HTMLInputElement).value) })} /></label>`
+                : nothing}
+              ${n.movement === "horizontal" || n.movement === "map"
+                ? html`<label>Pages across <input type="number" min="1" max="20" .value=${String(n.across)} @change=${(e: Event) => set({ across: Number((e.target as HTMLInputElement).value) })} /></label>`
+                : nothing}
+            </div>
+            ${n.movement !== "map"
+              ? html`<label class="check"><input type="checkbox" .checked=${n.snap} @change=${(e: Event) => set({ snap: (e.target as HTMLInputElement).checked })} /> Snap to each page</label>
+                  <label class="check"><input type="checkbox" .checked=${n.dots} @change=${(e: Event) => set({ dots: (e.target as HTMLInputElement).checked })} /> Page dots</label>`
+              : nothing}`
+          : nothing}
+
+        <div class="vsub">Background</div>
+        <div class="nd-bgs">
+          ${NEW_BGS.map(([v, t, sw]) => html`<button class="nd-bg ${n.background === v ? "on" : ""}" title=${t} @click=${() => set({ background: v })}>
+            <span class="sw" style="background:${sw}"></span>${t}</button>`)}
+          ${NEW_GRADIENTS.map(([v, t, cs]) => html`<button class="nd-bg ${n.background === v ? "on" : ""}" title=${t} @click=${() => set({ background: v })}>
+            <span class="sw" style="background:linear-gradient(160deg, ${cs.join(", ")})"></span>${t}</button>`)}
+          <label class="nd-bg ${n.background === "custom" ? "on" : ""}"><input type="color" .value=${n.color} @input=${(e: Event) => set({ background: "custom", color: (e.target as HTMLInputElement).value })} /> Colour…</label>
+        </div>
+
+        <div class="vsub">Editing</div>
+        <label>Grid <select @change=${(e: Event) => set({ grid: Number((e.target as HTMLSelectElement).value) })}>
+          ${[0, 5, 10, 20, 25, 50].map((g) => html`<option value=${g} ?selected=${n.grid === g}>${g ? `${g} px` : "Off"}</option>`)}</select></label>
+
+        <div class="vsub">Start with</div>
+        <div class="nd-starts">
+          ${starts.map(([v, t]) => html`<button class="choice ${n.start === v ? "on" : ""}" @click=${() => set({ start: v })}>${t}</button>`)}
+        </div>
+        ${this._layers.length ? html`<div class="muted">This card's ${this._layers.length} layers go. Undo brings them back.</div>` : nothing}
+        <div class="actions"><button class="primary-btn" @click=${() => create()}>Create</button></div>
+      </div>
+    </div>`;
+  }
+
   /** File > Import Photoshop or Figma: picks a PSD or SVG and reads its layers. */
   private _pickLayeredFile(): void {
     const input = document.createElement("input");
@@ -6588,6 +6793,163 @@ export class LayerCardEditor extends LitElement {
       padding: 8px;
       border-radius: 6px;
       resize: vertical;
+    }
+    .modal.new {
+      width: min(1100px, 96vw);
+    }
+    .modal.new .modal-body {
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .nd-presets {
+      overflow: auto;
+      min-height: 0;
+    }
+    .nd-side .actions {
+      position: sticky;
+      bottom: 0;
+      padding: 10px 0 2px;
+      background: var(--card-background-color, #2b2b2b);
+    }
+    :host([sheet]) .modal.new .modal-body {
+      overflow: auto;
+      display: block;
+    }
+    .new-doc {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 170px 1fr 320px;
+      gap: 18px;
+      min-height: 0;
+    }
+    .nd-cats {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .np-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 10px;
+    }
+    .np {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 12px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--divider-color, #444);
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+      text-align: center;
+    }
+    .np.on {
+      border-color: var(--primary-color, #03a9f4);
+      box-shadow: 0 0 0 1px var(--primary-color, #03a9f4) inset;
+    }
+    .np-art {
+      height: 40px;
+      display: flex;
+      align-items: center;
+    }
+    .np-box {
+      display: inline-block;
+      border: 2px solid currentColor;
+      border-radius: 3px;
+      opacity: 0.7;
+    }
+    .nd-side {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      border-left: 1px solid var(--divider-color, #444);
+      padding-left: 18px;
+      overflow: auto;
+    }
+    .nd-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .nd-row input[type="number"] {
+      width: 80px;
+    }
+    .nd-moves {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .nd-moves .choice {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      text-align: left;
+      gap: 2px;
+    }
+    .nd-bgs,
+    .nd-starts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .nd-bg {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--divider-color, #444);
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .nd-bg.on {
+      border-color: var(--primary-color, #03a9f4);
+    }
+    .nd-bg .sw {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      border: 1px solid rgba(127, 127, 127, 0.5);
+    }
+    .nd-bg input[type="color"] {
+      width: 20px;
+      height: 18px;
+      padding: 0;
+      border: none;
+      background: none;
+    }
+    :host([sheet]) .new-doc {
+      grid-template-columns: 1fr;
+    }
+    :host([sheet]) .nd-cats {
+      flex-direction: row;
+      flex-wrap: wrap;
+    }
+    :host([sheet]) .nd-side {
+      border-left: none;
+      padding-left: 0;
+    }
+    .new-presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .new-size {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      align-items: flex-end;
+    }
+    .new-size input[type="number"] {
+      width: 80px;
     }
     .ai-mode {
       display: flex;

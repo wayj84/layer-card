@@ -46,7 +46,7 @@ function textStyle(t: NonNullable<LayerConfig["text"]>): string {
   ].filter(Boolean).join(";");
 }
 
-export const CARD_VERSION = "1.0.0";
+export const CARD_VERSION = "1.1.0";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;

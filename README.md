@@ -285,6 +285,7 @@ A tap can switch scene too: **In this card › Switch scene** (`tap_action: { ac
 
 ## Building faster
 
+- **New card**: File › New picks a screen size, movement, background and what to start from.
 - **Describe it (AI builder)**: File › Describe it. Say what you want; Home Assistant's
   [AI Task](https://www.home-assistant.io/integrations/ai_task/) designs the card with your own entities, and Layer
   Card leaves out anything that isn't in your home. Needs an AI integration (OpenAI, Google Gemini, Anthropic,
