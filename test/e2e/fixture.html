@@ -1,0 +1,39 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>body { margin: 0; font-family: sans-serif; } #host { width: 800px; }</style>
+<script>
+  // A stand-in for Home Assistant: entity states, recorded service calls and actions, and a card helper
+  // that makes simple child cards.
+  window.calls = [];
+  window.actions = [];
+  window.errors = [];
+  addEventListener("error", (e) => window.errors.push(String(e.message)));
+  addEventListener("unhandledrejection", (e) => window.errors.push(String(e.reason)));
+  class StubCard extends HTMLElement {
+    setConfig(c) { this.config = c; this.textContent = c.text ?? c.type; }
+    set hass(h) { this._hass = h; }
+    getCardSize() { return 1; }
+  }
+  customElements.define("stub-card", StubCard);
+  window.loadCardHelpers = async () => ({
+    createCardElement(c) { const el = document.createElement("stub-card"); el.setConfig(c); return el; },
+  });
+  window.makeHass = (states) => ({
+    states,
+    user: { id: "u1", is_admin: true },
+    language: "en",
+    locale: { language: "en", number_format: "language", time_format: "language" },
+    services: { light: { turn_on: {}, turn_off: {}, toggle: {} } },
+    callService: async (domain, service, data) => { window.calls.push({ domain, service, data }); },
+    callWS: async () => ({}),
+    connection: { subscribeMessage: async () => () => {} },
+  });
+  window.ent = (id, state, attributes = {}) => ({ entity_id: id, state, attributes, last_changed: "2026-01-01T00:00:00Z", last_updated: "2026-01-01T00:00:00Z" });
+  document.addEventListener("hass-action", (e) => window.actions.push(e.detail));
+</script>
+<script type="module" src="/layer-card.js"></script>
+</head>
+<body><div id="host"></div></body>
+</html>

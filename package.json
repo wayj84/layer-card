@@ -1,6 +1,6 @@
 {
   "name": "layer-card",
-  "version": "0.20.40",
+  "version": "0.20.41",
   "description": "Home Assistant card that layers other cards on top of each other, with per-layer effects and conditions",
   "author": "wayj84",
   "homepage": "https://github.com/wayj84/layer-card#readme",
@@ -25,13 +25,15 @@
     "build": "rollup -c",
     "watch": "rollup -c --watch",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "e2e": "node --test test/e2e/card.e2e.mjs"
   },
   "license": "MIT",
   "devDependencies": {
     "@rollup/plugin-node-resolve": "^16.0.0",
     "@rollup/plugin-terser": "^0.4.4",
     "@rollup/plugin-typescript": "^12.1.0",
+    "playwright": "1.63.0",
     "rollup": "^4.70.0",
     "tslib": "^2.8.0",
     "typescript": "^5.6.0",

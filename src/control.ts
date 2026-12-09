@@ -263,6 +263,57 @@ export class LayerCardControl extends LitElement {
     }, 300);
   }
 
+  /**
+   * Keyboard, as for any slider: arrows step, Page Up and Down move a tenth, Home and End go to the ends.
+   * Toggles switch with Space or Enter.
+   */
+  private _key = (e: KeyboardEvent): void => {
+    if (this.editing) return;
+    const t = this._target;
+    if (!t) return;
+    if (this.config.type === "toggle") {
+      if (e.key === " " || e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        t.toggle();
+      }
+      return;
+    }
+    const big = Math.max(t.step || 1, (t.max - t.min) / 10);
+    const small = this.config.type === "stepper" ? undefined : Math.max(t.step || 1, (t.max - t.min) / 100);
+    let handled = true;
+    if (e.key === "ArrowUp" || e.key === "ArrowRight") this._nudge(1, small);
+    else if (e.key === "ArrowDown" || e.key === "ArrowLeft") this._nudge(-1, small);
+    else if (e.key === "PageUp") this._nudge(1, big);
+    else if (e.key === "PageDown") this._nudge(-1, big);
+    else if (e.key === "Home") this._nudge(-1, t.max - t.min);
+    else if (e.key === "End") this._nudge(1, t.max - t.min);
+    else handled = false;
+    if (handled) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+
+  /** What a screen reader announces for the control: its own text, else the entity's name. */
+  private _name(): string {
+    const c = this.config;
+    const st = this.hass?.states?.[c.entity];
+    return c.text || String(st?.attributes?.friendly_name ?? c.entity ?? c.type);
+  }
+
+  /** Slider semantics for sliders, knobs and steppers. */
+  private _aria(t: { min: number; max: number }, value: number, label: string) {
+    return {
+      tabindex: this.editing ? "-1" : "0",
+      label: this._name(),
+      min: String(t.min),
+      max: String(t.max),
+      now: String(Math.round(value * 100) / 100),
+      text: label,
+    };
+  }
+
   /** Keeps a press on a button from also starting the layer's own tap actions (but not while editing, so the layer can be moved). */
   private _stop = (e: Event): void => {
     if (!this.editing) e.stopPropagation();
@@ -306,7 +357,8 @@ export class LayerCardControl extends LitElement {
       if (!st && !c.action) return html`<div class="msg">Pick an entity or an action</div>`;
       const on = !!st && !["off", "closed", "idle", "paused", "standby", "unavailable", "unknown", "locked", "not_home"].includes(st.state) && !/^(scene|script|button|input_button)\./.test(c.entity);
       const text = c.text ?? (st ? String(st.attributes?.friendly_name ?? c.entity) : "");
-      return html`<button class="hit btn s-${style} ${on ? "on" : ""}" style=${vars} @pointerdown=${this._stop} @click=${this._press}>
+      return html`<button class="hit btn s-${style} ${on ? "on" : ""}" style=${vars} @pointerdown=${this._stop} @click=${this._press}
+        tabindex=${this.editing ? "-1" : "0"} aria-label=${io || !text ? this._name() : nothing} aria-pressed=${st && !c.action && /^(light|switch|fan|input_boolean|siren|humidifier)\./.test(c.entity) ? (on ? "true" : "false") : nothing}>
         <span class="btn-in ${io ? "io" : ""}">${this._icon(c.icon)}${text && !io ? html`<span class="tx">${text}</span>` : nothing}</span>
       </button>`;
     }
@@ -316,12 +368,12 @@ export class LayerCardControl extends LitElement {
       if (!ch.options.length) return html`<div class="msg">${c.entity} has no options to pick from</div>`;
       const pick = (o: string) => !this.editing && ch.pick(o);
       if (style === "dropdown")
-        return html`<select class="hit dd" style=${vars} ?disabled=${this.editing} @pointerdown=${this._stop}
+        return html`<select class="hit dd" style=${vars} ?disabled=${this.editing} @pointerdown=${this._stop} aria-label=${this._name()}
           @change=${(e: Event) => pick((e.target as HTMLSelectElement).value)}>
           ${ch.options.map((o) => html`<option value=${o} ?selected=${o === ch.current}>${nice(o)}</option>`)}
         </select>`;
-      return html`<div class="hit seg s-${style}" style=${vars}>
-        ${ch.options.map((o) => html`<button class="opt ${o === ch.current ? "on" : ""}" @pointerdown=${this._stop} @click=${(e: Event) => { e.stopPropagation(); pick(o); }}>${nice(o)}</button>`)}
+      return html`<div class="hit seg s-${style}" style=${vars} role="radiogroup" aria-label=${this._name()}>
+        ${ch.options.map((o) => html`<button class="opt ${o === ch.current ? "on" : ""}" role="radio" aria-checked=${o === ch.current ? "true" : "false"} tabindex=${this.editing ? "-1" : "0"} @pointerdown=${this._stop} @click=${(e: Event) => { e.stopPropagation(); pick(o); }}>${nice(o)}</button>`)}
       </div>`;
     }
     const t = this._target;
@@ -331,7 +383,8 @@ export class LayerCardControl extends LitElement {
     const label = `${Math.round(value * 10) / 10}${t.unit}`;
     const handlers = { down: this._down, move: this._move, up: this._up };
     if (c.type === "toggle") {
-      return html`<div class="hit toggle s-${style} ${t.on ? "on" : ""}" @pointerdown=${handlers.down}
+      return html`<div class="hit toggle s-${style} ${t.on ? "on" : ""}" @pointerdown=${handlers.down} @keydown=${this._key}
+          tabindex=${this.editing ? "-1" : "0"} aria-label=${this._name()}
           style=${vars} role="switch" aria-checked=${t.on ? "true" : "false"}>
         ${style === "label" && !io ? html`<span class="tl">${t.on ? "ON" : "OFF"}</span>` : nothing}
         ${style === "checkbox" ? html`<div class="box">${io && c.icon ? ic : t.on ? "✓" : ""}</div>` : html`<div class="knobdot">${io ? ic : nothing}</div>`}
@@ -343,20 +396,26 @@ export class LayerCardControl extends LitElement {
         if (!this.editing) this._nudge(d);
       };
       const [minus, plus] = style === "minimal" ? ["‹", "›"] : ["−", "+"];
-      return html`<div class="hit stepper s-${style}" style=${vars} @pointerdown=${this._stop} @wheel=${this._wheel}>
-        <button class="sb" @click=${step(-1)} aria-label="Down">${minus}</button>
+      const ar = this._aria(t, value, label);
+      return html`<div class="hit stepper s-${style}" style=${vars} @pointerdown=${this._stop} @wheel=${this._wheel} @keydown=${this._key}
+        role="spinbutton" tabindex=${ar.tabindex} aria-label=${ar.label} aria-valuemin=${ar.min} aria-valuemax=${ar.max} aria-valuenow=${ar.now} aria-valuetext=${ar.text}>
+        <button class="sb" tabindex="-1" @click=${step(-1)} aria-label="Down">${minus}</button>
         <span class="sv">${io ? ic : label}</span>
-        <button class="sb" @click=${step(1)} aria-label="Up">${plus}</button>
+        <button class="sb" tabindex="-1" @click=${step(1)} aria-label="Up">${plus}</button>
       </div>`;
     }
-    if (c.type === "gauge") return this._gauge(style, f, label, vars, fill, track);
-    if (c.type === "knob") return this._knob(style, f, label, fill, track, thumb, handlers);
+    if (c.type === "gauge") return html`<div class="hit ro" role="meter" aria-label=${this._name()} aria-valuemin=${t.min} aria-valuemax=${t.max} aria-valuenow=${value} aria-valuetext=${label}>${this._gauge(style, f, label, vars, fill, track)}</div>`;
+    const ar = this._aria(t, value, label);
+    if (c.type === "knob") return html`<div class="hit kb" role="slider" tabindex=${ar.tabindex} aria-label=${ar.label} aria-valuemin=${ar.min} aria-valuemax=${ar.max}
+      aria-valuenow=${ar.now} aria-valuetext=${ar.text} @keydown=${this._key}>${this._knob(style, f, label, fill, track, thumb, handlers)}</div>`;
     const tip = io ? (c.icon ? html`<span class="thumb-ic">${ic}</span>` : nothing) : c.label || style === "line" ? html`<span class="tip">${label}</span>` : nothing;
     const inl = io ? (c.icon ? html`<span class="inlabel">${ic}</span>` : nothing) : c.label ? html`<span class="inlabel">${label}</span>` : nothing;
     const thick = Math.max(2, num(c.thickness, style === "pill" ? 40 : style === "line" ? 2 : 8));
     const pct = `${f * 100}%`;
     return html`<div class="hit slider s-${style} ${c.vertical ? "v" : "h"}" style="${vars};--t:${thick}px;--k:${thick > 14 ? 0.75 : style === "line" ? 6 : 2.2};--f:${pct}"
-        @pointerdown=${handlers.down} @pointermove=${handlers.move} @pointerup=${handlers.up} @pointercancel=${handlers.up} @lostpointercapture=${handlers.up} @wheel=${this._wheel}>
+        @pointerdown=${handlers.down} @pointermove=${handlers.move} @pointerup=${handlers.up} @pointercancel=${handlers.up} @lostpointercapture=${handlers.up} @wheel=${this._wheel}
+        @keydown=${this._key} role="slider" tabindex=${ar.tabindex} aria-label=${ar.label} aria-valuemin=${ar.min} aria-valuemax=${ar.max}
+        aria-valuenow=${ar.now} aria-valuetext=${ar.text} aria-orientation=${c.vertical ? "vertical" : "horizontal"}>
       <div class="track"><div class="bar"></div></div>
       ${style === "flat" || style === "pill" ? nothing : html`<div class="thumb">${tip}</div>`}
       ${style === "pill" || style === "flat" ? inl : nothing}
@@ -461,6 +520,14 @@ export class LayerCardControl extends LitElement {
       user-select: none;
       color: inherit;
       container-type: size;
+    }
+    .hit:focus-visible,
+    .opt:focus-visible {
+      outline: 2px solid var(--primary-color, #03a9f4);
+      outline-offset: 2px;
+    }
+    .hit.kb {
+      cursor: default;
     }
     .hit {
       position: absolute;

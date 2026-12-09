@@ -271,6 +271,7 @@ The same format as Home Assistant's card visibility conditions:
 npm install
 npm test
 npm run build   # writes dist/layer-card.js
+npm run e2e     # browser tests of the built card (needs Playwright's Chromium: npx playwright install chromium)
 ```
 
 Source is in `src/` (Lit + TypeScript), tests in `test/` (Vitest). `npm run watch` rebuilds on save; copy
@@ -289,6 +290,12 @@ YAML, Layer Card and Home Assistant versions, and any browser console errors. Pu
 ## License
 
 [MIT](LICENSE)
+
+## Keyboard and screen readers
+
+Sliders, knobs and steppers take the arrow keys, Page Up and Down, Home and End. Toggles switch with Space or Enter.
+Layers with tap actions can be reached with Tab and pressed with Enter. Controls are announced with their entity's
+name and value. Loop animations stop when the device is set to reduce motion.
 
 ## Browser support
 
