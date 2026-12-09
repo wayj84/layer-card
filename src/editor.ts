@@ -4480,7 +4480,7 @@ export class LayerCardEditor extends LitElement {
                     <option value="entity" ?selected=${w.mode === "entity"}>When an entity is…</option>
                   </select>
                   ${w.mode === "entity"
-                    ? html`<input type="text" list="lc-entities" .value=${w.entity} @change=${(e: Event) => setShow(k, (e.target as HTMLInputElement).value.trim(), w.state)} />
+                    ? html`${this._entityField("", w.entity, (id) => setShow(k, id, w.state))}
                         <input type="text" class="small" .value=${w.state} title="State, e.g. on" @change=${(e: Event) => setShow(k, w.entity, (e.target as HTMLInputElement).value.trim())} />
                         <span class="muted">${this._hass?.states?.[w.entity] ? `now ${this._hass.states[w.entity].state}` : ""}</span>`
                     : nothing}`}

@@ -2245,7 +2245,7 @@ const t=globalThis,e=t.ShadowRoot&&(void 0===t.ShadyCSS||t.ShadyCSS.nativeShadow
                     <option value="always" ?selected=${"always"===s.mode}>Always</option>
                     <option value="entity" ?selected=${"entity"===s.mode}>When an entity is…</option>
                   </select>
-                  ${"entity"===s.mode?q`<input type="text" list="lc-entities" .value=${s.entity} @change=${e=>l(t,e.target.value.trim(),s.state)} />
+                  ${"entity"===s.mode?q`${this._entityField("",s.entity,e=>l(t,e,s.state))}
                         <input type="text" class="small" .value=${s.state} title="State, e.g. on" @change=${e=>l(t,s.entity,e.target.value.trim())} />
                         <span class="muted">${this._hass?.states?.[s.entity]?`now ${this._hass.states[s.entity].state}`:""}</span>`:J}`}
             </span>
