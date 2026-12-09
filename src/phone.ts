@@ -12,7 +12,10 @@ export const PHONE_CSS = `
 .lc-ws .pm-btn, .lc-ws .p-title, .lc-ws .p-prev, .lc-ws .pbar, .lc-ws .pmenu, .lc-ws .pm-back, .lc-ws .p-head, .lc-ws .p-hint { display: none; }
 .lc-ws.touch .view { touch-action: none; }
 .lc-ws.touch { --lc-touch: 1.25; --lc-touch-hit: 1; }
-.lc-ws.phone .ws { grid-template-columns: minmax(0, 1fr); grid-template-rows: 48px 1fr auto; position: relative; }
+/* Clear the iPhone's status bar and notch at the top, and use the height the browser really shows. */
+.lc-ws.phone { --lc-st: var(--lc-safe-top, max(60px, calc(env(safe-area-inset-top, 0px) + 12px))); height: 100vh; height: 100dvh; }
+.lc-ws.phone .ws { grid-template-columns: minmax(0, 1fr); grid-template-rows: 48px 1fr auto; position: relative;
+  box-sizing: border-box; padding-top: var(--lc-st); background: #323232; }
 .lc-ws.phone .tools, .lc-ws.phone .grip, .lc-ws.phone .status, .lc-ws.phone .menubar, .lc-ws.phone .opts .title,
 .lc-ws.phone .opts .vsep, .lc-ws.phone .opts [data-a="in"], .lc-ws.phone .opts [data-a="out"], .lc-ws.phone .opts [data-a="100"],
 .lc-ws.phone .opts [data-a="fit"], .lc-ws.phone .opts .zoom-val, .lc-ws.phone .opts .spacer,
@@ -26,9 +29,9 @@ export const PHONE_CSS = `
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lc-ws.phone .view { grid-row: 2; grid-column: 1; }
 /* Pages: the layers list, adding, every setting. They cover the canvas and the bottom bar. */
-.lc-ws.phone .side { position: absolute; left: 0; right: 0; top: 100%; bottom: auto; height: calc(100% - 48px); z-index: 40;
+.lc-ws.phone .side { position: absolute; left: 0; right: 0; top: 100%; bottom: auto; height: calc(100% - 48px - var(--lc-st)); z-index: 40;
   border-left: none; transition: top .2s ease; }
-.lc-ws.phone.page-open .side { top: 48px; }
+.lc-ws.phone.page-open .side { top: calc(48px + var(--lc-st)); }
 .lc-ws.phone .p-head { display: flex; align-items: center; gap: 8px; height: 48px; flex: none; padding: 0 8px; border-bottom: 1px solid #1a1a1a; }
 .lc-ws .p-head button { height: 36px; border-radius: 18px; border: none; background: #3a3a3a; padding: 0 14px; font-size: 15px; }
 .lc-ws .p-head .p-ht { flex: 1; text-align: center; font-weight: 600; font-size: 16px; color: #fff; margin-right: 60px; }
@@ -68,13 +71,13 @@ export const PHONE_CSS = `
 .lc-ws .p-strip .ent { flex: 1; min-width: 0; }
 .lc-ws .p-strip select { flex: 1; height: 40px; border-radius: 10px; background: #383838; color: #eee; border: none; font-size: 15px; padding: 0 8px; }
 .lc-ws .p-strip .muted { color: #9a9a9a; font-size: 13px; }
-.lc-ws.phone .p-hint { display: block; position: absolute; left: 50%; top: 58px; translate: -50% 0; z-index: 35; pointer-events: none;
+.lc-ws.phone .p-hint { display: block; position: absolute; left: 50%; top: calc(58px + var(--lc-st)); translate: -50% 0; z-index: 35; pointer-events: none;
   background: rgba(0,0,0,.78); color: #fff; padding: 7px 14px; border-radius: 16px; font-size: 13px; white-space: nowrap;
   opacity: 0; transition: opacity .3s; }
 .lc-ws.phone .p-hint.on { opacity: 1; }
 /* The ⋯ menu. */
 .lc-ws.phone .pm-back.on { display: block; position: absolute; inset: 0; z-index: 70; background: rgba(0,0,0,.5); }
-.lc-ws.phone .pmenu.on { display: flex; flex-direction: column; position: absolute; left: 0; top: 0; bottom: 0; width: min(300px, 84vw); z-index: 71;
+.lc-ws.phone .pmenu.on { display: flex; flex-direction: column; position: absolute; left: 0; top: 0; bottom: 0; width: min(300px, 84vw); z-index: 71; padding-top: calc(8px + var(--lc-st)) !important;
   background: #2b2b2b; overflow-y: auto; box-shadow: 10px 0 30px rgba(0,0,0,.5); padding: 8px 0 20px; }
 .lc-ws .pmenu h4 { margin: 12px 16px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #888; font-weight: 600; }
 .lc-ws .pmenu button { background: transparent; border: none; border-radius: 0; text-align: left; padding: 12px 16px; font-size: 15px;

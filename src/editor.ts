@@ -7008,7 +7008,7 @@ export class LayerCardEditor extends LitElement {
       left: 0 !important;
       right: 0 !important;
       width: auto !important;
-      top: 96px !important;
+      top: calc(96px + var(--lc-st, 0px)) !important;
       bottom: 0 !important;
       max-height: none;
       border-radius: 0;

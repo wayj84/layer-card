@@ -153,7 +153,7 @@ export class LayerCardOverlay extends LitElement {
     // Touch: holding still on a layer opens its menu, like a right-click.
     clearTimeout(this._press);
     if (e.pointerType === "touch" && mode === "move") {
-      const x = e.clientX, y = e.clientY;
+      const x = e.clientX, y = e.clientY, pid = e.pointerId;
       this._press = window.setTimeout(() => {
         const d = this._drag;
         if (!d || d.index !== index || d.moved) return;
@@ -163,8 +163,16 @@ export class LayerCardOverlay extends LitElement {
           ev.stopPropagation();
           ev.preventDefault();
         };
+        // Only that lift: stop eating shortly after the finger comes up, so the next real tap on the menu works.
         window.addEventListener("click", eat, { capture: true, once: true });
-        setTimeout(() => window.removeEventListener("click", eat, { capture: true }), 900);
+        const lift = (u: PointerEvent) => {
+          if (u.pointerId !== pid) return;
+          window.removeEventListener("pointerup", lift, true);
+          window.removeEventListener("pointercancel", lift, true);
+          setTimeout(() => window.removeEventListener("click", eat, { capture: true }), 250);
+        };
+        window.addEventListener("pointerup", lift, true);
+        window.addEventListener("pointercancel", lift, true);
         this._emit("lc-context", { index, x, y, under: this._under(x, y) });
       }, 550);
     }

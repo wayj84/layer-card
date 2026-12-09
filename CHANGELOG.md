@@ -2,6 +2,13 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 1.2.1
+
+Phone editor fixes.
+
+- The top bar sits about 1 cm below the top of the screen (more if the notch needs it), so Done, undo and the menu are no longer under the iPhone's clock and status bar. Uses the height the browser really shows, so the bottom bar isn't hidden either.
+- Menus over the canvas work again: after a long press opened the layer menu, the next tap on it was being swallowed.
+
 ## 1.2.0
 
 A new phone editor, rebuilt from scratch. The desktop workspace is unchanged.
