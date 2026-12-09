@@ -15,7 +15,7 @@ const SETTING_KEYS: (keyof LayerSettings)[] = [
 ];
 
 /** Base settings, then overrides: for each setting the first matching rule wins. */
-export function resolveSettings(layer: LayerConfig, hass: Hass, matchMedia?: MediaMatcher, layout?: string): LayerSettings {
+export function resolveSettings(layer: LayerConfig, hass: Hass, matchMedia?: MediaMatcher, layout?: string, scene?: string): LayerSettings {
   const resolved: LayerSettings = {};
   for (const k of SETTING_KEYS) {
     if (layer[k] !== undefined) (resolved as Record<string, unknown>)[k] = layer[k];
@@ -23,6 +23,9 @@ export function resolveSettings(layer: LayerConfig, hass: Hass, matchMedia?: Med
   // A device layout's own position and size replace the default ones.
   const lay = layout ? layer.layouts?.[layout] : undefined;
   if (lay) for (const [k, v] of Object.entries(lay)) if (v !== undefined) (resolved as Record<string, unknown>)[k] = v;
+  // The scene showing (Magic Move) over that.
+  const sc = scene ? layer.scenes?.[scene] : undefined;
+  if (sc) for (const [k, v] of Object.entries(sc)) if (v !== undefined) (resolved as Record<string, unknown>)[k] = v;
   const taken = new Set<string>();
   for (const rule of layer.overrides ?? []) {
     if (!checkConditions(rule.conditions, hass, matchMedia)) continue;
@@ -48,6 +51,7 @@ export function layerStyle(s: ResolvedSettings, visible: boolean, zIndex: number
   const h = toCssLength(s.height, "auto");
   push("height", h);
   push("z-index", String(zIndex));
+  push("--lc-i", String(zIndex - 1));
   const tf = transformCss(s);
   if (tf) push("transform", tf);
   if (s.opacity !== undefined && s.opacity !== null) push("opacity", String(Math.min(1, Math.max(0, Number(s.opacity)))));
@@ -236,13 +240,18 @@ export function computeLayer(
   hass: Hass,
   matchMedia?: MediaMatcher,
   fxPrefix = "lc-fx",
-  opts: { layout?: string; color?: string; now?: number; showAll?: boolean; onPicture?: () => void; shownPicture?: string; local?: Map<string, boolean> } = {},
+  opts: { layout?: string; scene?: string; fadeHidden?: boolean; color?: string; now?: number; showAll?: boolean; onPicture?: () => void; shownPicture?: string; local?: Map<string, boolean> } = {},
 ) {
   const visible = opts.showAll || checkConditions(layer.visibility, hass, matchMedia);
-  const settings = resolveBindings(resolveSettings(layer, hass, matchMedia, opts.layout), hass) as ResolvedSettings;
+  const settings = resolveBindings(resolveSettings(layer, hass, matchMedia, opts.layout, opts.scene), hass) as ResolvedSettings;
   // Shown or hidden by a tap inside the card (a popup, a tab), until the page reloads.
   const key = localKey(layer);
   if (!opts.showAll && key && opts.local?.has(key)) settings.hidden = !opts.local.get(key);
+  // Magic Move: a layer the new scene hides fades out first.
+  if (opts.fadeHidden && settings.hidden) {
+    settings.hidden = undefined;
+    settings.opacity = 0;
+  }
   // A dominant colour fill becomes a colour overlay in the picture's most dominant colour.
   const fxs = layerEffects(settings);
   if (fxs.some((e) => e.type === "dominant_color")) {

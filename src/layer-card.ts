@@ -19,7 +19,7 @@ import "./control";
 import { renderTemplate } from "./template";
 import { checkConditions, TEMPLATE_EVENT } from "./conditions";
 import { unsafeHTML } from "lit/directives/unsafe-html.js";
-import { containers, descendants, designFor, inLayout, layerTree, pageHeight, pageWidth, routeLayout, warpMatrix } from "./layout";
+import { containers, descendants, designFor, inLayout, inScene, layerTree, pageHeight, pageWidth, routeLayout, warpMatrix } from "./layout";
 import { attachMap, clampView, mapLimits, startView, zoomAt, type MapBox, type MapView } from "./mapview";
 import { templateEntities, templateTimed } from "./template";
 import { cameraOf } from "./camera";
@@ -46,7 +46,7 @@ function textStyle(t: NonNullable<LayerConfig["text"]>): string {
   ].filter(Boolean).join(";");
 }
 
-export const CARD_VERSION = "0.50.3";
+export const CARD_VERSION = "1.0.0";
 
 interface CardHelpers {
   createCardElement(config: unknown): LovelaceCard;
@@ -147,6 +147,12 @@ export class LayerCard extends LitElement {
   expanded = false;
   /** The editor's Preview: shows this device layout whatever the screen. */
   forceLayout?: string;
+  /** Scene picked by a tap ("" = the base arrangement); undefined = follow the scenes' conditions. */
+  private _pickedScene?: string;
+  /** Scene showing at the last compute. */
+  private _scene?: string | null = null;
+  /** Magic Move in progress: until when, and the layers showing when it started. */
+  private _morph?: { until: number; shown: Set<number>; timer: number };
   private _config?: LayerCardConfig;
   private _hass?: Hass;
   private _views: LayerView[] = [];
@@ -424,6 +430,8 @@ export class LayerCard extends LitElement {
   };
 
   private _onBusState = (): void => {
+    // The scene being edited changed: glide there.
+    if (this.preview && this._config?.scenes?.length && (bus().scene || undefined) !== (this._scene ?? undefined)) this._recompute(true);
     const editing = bus().active > 0;
     if (editing !== this._editorOpen) {
       this._editorOpen = editing;
@@ -747,6 +755,20 @@ export class LayerCard extends LitElement {
     this._layout();
   }
 
+  private _overlayEl(): (HTMLElement & { cancelDrag(): void; nudge(k: string, big?: boolean): void }) | null {
+    return this.renderRoot?.querySelector("layer-card-overlay") as never;
+  }
+
+  /** Drops a layer drag that has started (a second finger arrived to pinch). */
+  cancelDrag(): void {
+    this._overlayEl()?.cancelDrag();
+  }
+
+  /** Nudges the selected layers like an arrow key. */
+  nudge(key: string, big = false): void {
+    this._overlayEl()?.nudge(key, big);
+  }
+
   zoomBy(factor: number, px?: number, py?: number): void {
     this.zoomTo((this._scale || 1) * factor, px, py);
   }
@@ -904,8 +926,9 @@ export class LayerCard extends LitElement {
   /** Layers for the drag handles, with values that follow entities replaced by their current values. */
   private _overlayLayers(): OverlayLayer[] {
     const lay = this._layoutId();
+    const sc = this._sceneId();
     return (this._config?.layers ?? []).map((l0, i) => {
-      const l = inLayout(l0, lay);
+      const l = inScene(inLayout(l0, lay), sc);
       const bound = BINDABLE.filter((k) => isBinding(l[k]));
       if (!bound.length) return l as OverlayLayer;
       const s = this._views[i]?.settings ?? {};
@@ -1072,11 +1095,18 @@ export class LayerCard extends LitElement {
       const showAll = this.expanded && bus().showAll;
       const onPicture = this._onPicture;
       const pics = this._shownPics;
-      views = this._config.layers.map((l, i) => computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now, showAll, onPicture, shownPicture: pics.get(i), local: this._local }));
+      const scene = this._sceneId();
+      // Magic Move: the scene changed, so every layer glides to its new place.
+      if (this._scene !== null && (this._scene ?? undefined) !== scene && this._views.length) this._startMorph();
+      this._scene = scene ?? undefined;
+      const fading = this._morph && now < this._morph.until ? this._morph.shown : undefined;
+      const one = (l: LayerConfig, i: number, color?: string) =>
+        computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, scene, fadeHidden: fading?.has(i), now, color, showAll, onPicture, shownPicture: pics.get(i), local: this._local });
+      views = this._config.layers.map((l, i) => one(l, i));
       this._config.layers.forEach((l, i) => {
         if (l.auto_color !== true) return;
         const color = this._autoColor(i, views);
-        if (color) views[i] = computeLayer(l, i, hass, this._matcher, this._fxPrefix, { layout, now, color, showAll, onPicture, shownPicture: pics.get(i), local: this._local });
+        if (color) views[i] = one(l, i, color);
       });
     } catch (e) {
       this._error = (e as Error).message;
@@ -1287,6 +1317,58 @@ export class LayerCard extends LitElement {
     else requestAnimationFrame(() => this._layout());
   }
 
+  /** Scene showing: the one being edited, the one a tap picked, or the first whose conditions pass. */
+  private _sceneId(): string | undefined {
+    const sc = this._config?.scenes;
+    if (!sc?.length) return undefined;
+    if (this.preview && bus().active > 0) return bus().scene || undefined;
+    if (this._pickedScene !== undefined) return this._pickedScene || undefined;
+    const hass = this._hass ?? ({ states: {} } as Hass);
+    for (const x of sc) if (x.when?.length && checkConditions(x.when, hass, this._matcher)) return x.id;
+    return undefined;
+  }
+
+  /** Switches scene from a tap: an id, "" for the base, or "next" to go round them all. */
+  pickScene(id: string): void {
+    const sc = this._config?.scenes ?? [];
+    if (id === "next") {
+      const order = ["", ...sc.map((x) => x.id)];
+      const cur = this._sceneId() ?? "";
+      id = order[(order.indexOf(cur) + 1) % order.length];
+    }
+    this._pickedScene = id;
+    this._recompute(true);
+  }
+
+  private _mm() {
+    const m = this._config?.magic_move ?? {};
+    return { dur: Math.max(0, Number(m.duration ?? 700)), ease: m.easing || "cubic-bezier(.4,0,.2,1)", stagger: Math.max(0, Number(m.stagger ?? 0)) };
+  }
+
+  private _startMorph(): void {
+    const { dur, stagger } = this._mm();
+    if (this._morph) window.clearTimeout(this._morph.timer);
+    const shown = new Set<number>();
+    this._views.forEach((v, i) => v.visible && !v.settings.hidden && shown.add(i));
+    const total = dur + stagger * (this._config?.layers.length ?? 0);
+    this._morph = {
+      until: Date.now() + total,
+      shown,
+      timer: window.setTimeout(() => {
+        this._morph = undefined;
+        this._recompute(true);
+      }, total + 30),
+    };
+    // Layers that appear fade in once they are drawn.
+    this.updateComplete.then(() => {
+      this._views.forEach((v, i) => {
+        if (shown.has(i) || !v.visible || v.settings.hidden) return;
+        const el = this.renderRoot?.querySelector(`.layer[data-layer="${i}"]`) as HTMLElement | null;
+        el?.animate?.([{ opacity: 0 }, {}], { duration: dur, delay: stagger * i, easing: this._mm().ease, fill: "backwards" });
+      });
+    });
+  }
+
   /** Device layout in use: the one being edited, or the first whose media query matches. */
   private _layoutId(): string | undefined {
     const ls = this._config?.layouts;
@@ -1403,6 +1485,11 @@ export class LayerCard extends LitElement {
     for (const k of list(a.show)) this._local.set(k, true);
     for (const k of list(a.toggle)) this._local.set(k, !shownNow(k));
     if (a.page !== undefined) this._scrollToPage(Number(a.page));
+    if (a.scene !== undefined && a.scene !== "next") this._pickedScene = String(a.scene);
+    if (a.scene === "next") {
+      this.pickScene("next");
+      return;
+    }
     const secs = Number(a.reset_after);
     if (secs > 0) {
       window.clearTimeout(this._localTimer);
@@ -1850,7 +1937,7 @@ export class LayerCard extends LitElement {
     return html`
       <ha-card style=${cardStyle + heightStyle} class="${move ? `move-${move}` : ""} ${this._editing ? "editing" : ""} ${this._inEditor ? "in-editor" : ""} ${ex ? "workspace" : ""} ${c.show_outside ? "spill" : ""}">
         ${this._moveWrap(move, html`        <div class="scaler ${scaled ? "scaled" : ""}" style=${scalerStyle}>
-        <div class="canvas" style=${canvasStyle}>
+        <div class="canvas ${this._morph ? "morph" : ""}" style=${canvasStyle + (this._morph ? `;--lc-mm-d:${this._mm().dur}ms;--lc-mm-e:${this._mm().ease};--lc-mm-s:${this._mm().stagger}ms` : "")}>
           ${this._views.some((v) => v.ghosts.length || v.effects.some((e) => e.enabled !== false && isSvgEffect(e)))
             ? html`<svg class="defs" width="0" height="0" aria-hidden="true">
                 ${this._views.map((v, i) => [
@@ -1921,6 +2008,13 @@ export class LayerCard extends LitElement {
   static styles = css`
     :host {
       display: block;
+    }
+    /* Magic Move: layers glide to their places in the new scene. */
+    .canvas.morph .layer {
+      transition-property: left, top, width, height, transform, opacity, color, background-color, background, border-radius, filter !important;
+      transition-duration: var(--lc-mm-d, 700ms) !important;
+      transition-timing-function: var(--lc-mm-e, ease) !important;
+      transition-delay: calc(var(--lc-mm-s, 0ms) * var(--lc-i, 0)) !important;
     }
     ha-card {
       display: block;

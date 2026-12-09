@@ -2,6 +2,31 @@
 
 All notable changes to Layer Card. Versions follow [semantic versioning](https://semver.org/).
 
+## 1.0.0
+
+Layer Card 1.0: the editor on a phone, building from a sentence or from Photoshop and Figma, and scenes that move.
+
+**Edit on a phone**
+- On a phone-size screen the workspace becomes a full-screen canvas with tabs along the bottom: **Move**, **Layers**, **Add**, **Settings** and **View**. Layers and settings slide up as a sheet (drag its bar up for the whole screen, down to close); ☰ opens every menu.
+- A floating bar for the selected layer: settings, nudge pad, duplicate, bring forward, delete, deselect. The **nudge pad** moves it 1 or 10 px at a time.
+- Pinch with two fingers to zoom and pan; drag the empty background with one finger to pan; tap it to deselect.
+- Hold a layer for its menu, shown as a sheet at the bottom. A finger has to move a few pixels before a layer moves, so taps and holds don't nudge it.
+- Bigger handles to grab on every touch screen, tablets included.
+
+**Describe it: AI builder**
+- File › **Describe it (AI builder)**, also in Starter designs: say what the card should look like and Home Assistant's AI Task designs it with your real entities, in the canvas's size. Pick a room to use only its entities, replace the card or add the design on top in a folder.
+- What comes back is checked: only settings Layer Card knows, positions on the canvas, and only entities that exist; anything else is left out with a note. Undo puts the card back.
+
+**Photoshop and Figma import**
+- File › **Photoshop or Figma (PSD, SVG)**: every layer of the file becomes a layer in the same place. Photoshop groups become folders, hidden layers stay hidden, opacity and blend modes carry over, and text layers stay editable text in their font, size, colour and alignment.
+- From Figma, Sketch, Illustrator or Inkscape: export an SVG; each top-level shape or group becomes a picture, and text that wasn't outlined becomes text.
+- Optionally make the canvas the file's size; otherwise the file is fitted in the middle. Pictures are uploaded to Home Assistant.
+
+**Magic Move: scenes**
+- View › **Scenes (Magic Move)**: add scenes (day and night, movie mode, someone arriving) and move, resize, recolour, fade or hide layers in each. Click between scenes in the editor to watch the move.
+- On the dashboard a scene shows while its conditions pass, or when a tap picks it (**In this card › Switch scene**: a scene, back to the base, or the next one round). Every layer glides to its place; layers the scene hides fade out, those it shows fade in.
+- Set the time, the feel (smooth, spring, snappy…) and how far apart layers start, for a cascade.
+
 ## 0.50.3
 
 - Dark editor panel: Home Assistant's picker fields (entity, device, icon) and its newer inputs now get a dark background too, so their text is readable whatever theme Home Assistant uses.

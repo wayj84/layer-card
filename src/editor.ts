@@ -5,7 +5,7 @@ import { PRESETS, presetSize } from "./presets";
 import { openExpanded } from "./expand";
 import { SHAPES, type GradientConfig, type ShapeConfig } from "./shape";
 import { ADJUST_DEFAULTS, ANIMATIONS, ANIM_EASINGS } from "./style";
-import { containers, descendants, designFor, inLayout, layerTree, newId, rescaleY, routeLayout } from "./layout";
+import { containers, descendants, designFor, inLayout, inScene, layerTree, newId, rescaleY, routeLayout, routeScene } from "./layout";
 import { renderTemplate } from "./template";
 import { valueOptions } from "./rte";
 import { GOOGLE_FONTS, ensureFonts } from "./richtext";
@@ -21,6 +21,8 @@ import { analysePerformance } from "./perf";
 import { prefs, savePrefs, loadPrefs, onPrefs, textStyles, type NewLayerLook, type TextStyle } from "./prefs";
 import { toYaml } from "./yamlish";
 import { deconstruct } from "./deconstruct";
+import { readPsdFile, readSvgFile, type ImportResult } from "./importfile";
+import { aiEntities, aiPrompt, aiTaskEntities, cleanAiDesign, runAiTask } from "./ai";
 import { areaOf, assetFile, designConfig, designFileName, entitiesIn, exportDesign, parseDesign, renameIds, replaceEntities, slotsFor, suggestEntities, type DesignFile } from "./design";
 import { BUILTIN_TEMPLATES, mergeTemplates, remoteTemplates } from "./templates";
 import { BLENDABLE, BLEND_MODES, OUTER_FX, EFFECTS, layerEffects, newEffect, overlayGradient, param, type Effect, type EffectType, type ParamDef } from "./effects";
@@ -45,6 +47,7 @@ export class LayerCardEditor extends LitElement {
     hass: { attribute: false },
     lovelace: { attribute: false },
     workspace: { type: Boolean, reflect: true },
+    sheet: { type: String, reflect: true },
     _picEntity: { state: true },
     _config: { state: true },
     _selected: { state: true },
@@ -73,6 +76,8 @@ export class LayerCardEditor extends LitElement {
     _fxMenu: { state: true },
     _fxOpen: { state: true },
     _menu: { state: true },
+    _ai: { state: true },
+    _imp: { state: true },
     _modal: { state: true },
     _addTab: { state: true },
     _areaQuery: { state: true },
@@ -86,6 +91,8 @@ export class LayerCardEditor extends LitElement {
    * workspace. The launcher passes the workspace's changes on to Home Assistant.
    */
   workspace = false;
+  /** On a phone the side panel is a bottom sheet showing one part: "layers" or "settings". */
+  sheet?: string;
   private _hass?: Hass;
   private _config?: LayerCardConfig;
   private _selected = -1;
@@ -134,7 +141,13 @@ export class LayerCardEditor extends LitElement {
   /** Right-click menu at a screen position, for a layer (or -1 for the empty canvas). */
   private _menu?: { index: number; x: number; y: number; under?: number[] };
   /** Pop-up: the card editor, adding a layer (or changing a layer's card), or a shared space's options. */
-  private _modal?: { kind: "card" | "add" | "change" | "share" | "designs" | "design" | "export" | "view" | "perf" | "tips" | "yaml" | "save-design" | "swap" | "repeat"; index: number };
+  /** Describe-it AI builder. */
+  private _ai: { text: string; area: string; entity: string; mode: "replace" | "add"; busy?: boolean; error?: string; notes?: string[] } = {
+    text: "", area: "", entity: "", mode: "replace",
+  };
+  /** Photoshop / Figma import. */
+  private _imp?: { file: File; result?: ImportResult; busy?: string; error?: string; canvas: boolean; folder: boolean; text: boolean };
+  private _modal?: { kind: "ai" | "import-layers" | "card" | "add" | "change" | "share" | "designs" | "design" | "export" | "view" | "perf" | "tips" | "yaml" | "save-design" | "swap" | "repeat"; index: number };
   /** The design being opened (starter design or file), with the entities and pictures picked for it. */
   private _design?: { file: DesignFile; map: Record<string, string>; pics: Record<string, File>; busy?: string; error?: string };
   private _templates: DesignFile[] = BUILTIN_TEMPLATES;
@@ -424,6 +437,7 @@ export class LayerCardEditor extends LitElement {
     if (this.workspace) {
       b.gradEdit = undefined;
       b.layout = "";
+      b.scene = "";
     }
     if (this._timer) window.clearInterval(this._timer);
     window.removeEventListener("keydown", this._onKey, true);
@@ -897,6 +911,19 @@ export class LayerCardEditor extends LitElement {
         ? html`<label>Scroll to page <input type="number" min="1" max=${pages} .value=${a.page === undefined ? "" : String(a.page)} placeholder="stay"
             @change=${(e: Event) => num("page", (e.target as HTMLInputElement).value)} /></label>`
         : nothing}
+      ${this._config?.scenes?.length
+        ? html`<label>Switch scene <select @change=${(e: Event) => {
+            const v = (e.target as HTMLSelectElement).value;
+            const next: Record<string, unknown> = { ...a, scene: v === "-" ? undefined : v };
+            if (next.scene === undefined) delete next.scene;
+            set(next as ActionConfig);
+          }}>
+            <option value="-" ?selected=${a.scene === undefined}>Stay</option>
+            <option value="" ?selected=${a.scene === ""}>Base</option>
+            ${this._config.scenes.map((x) => html`<option value=${x.id} ?selected=${a.scene === x.id}>${x.name ?? x.id}</option>`)}
+            <option value="next" ?selected=${a.scene === "next"}>Next scene (go round)</option>
+          </select></label>`
+        : nothing}
       <label>Put back after <input type="number" min="0" step="1" .value=${a.reset_after === undefined ? "" : String(a.reset_after)} placeholder="never"
         @change=${(e: Event) => num("reset_after", (e.target as HTMLInputElement).value)} /> seconds</label>
     </div>`;
@@ -988,7 +1015,7 @@ export class LayerCardEditor extends LitElement {
   private _patchLayer(i: number, patch: Partial<LayerConfig>, fireEvent = true): void {
     const layers = [...this._layers];
     const before = layers[i];
-    patch = routeLayout(layers[i], patch, bus().layout || undefined);
+    patch = bus().scene ? routeScene(layers[i], patch, bus().scene) : routeLayout(layers[i], patch, bus().layout || undefined);
     layers[i] = clean({ ...layers[i], ...patch });
     // Several layers selected and the change came from the settings panel: it goes to all of them.
     if (this._fanOut && i === this._selected && this._multi.length > 1) {
@@ -1399,6 +1426,8 @@ export class LayerCardEditor extends LitElement {
     const b = bus();
     switch (a) {
       case "gallery": return this._openGallery();
+      case "ai": return this._openModal({ kind: "ai", index: -1 });
+      case "import-layers": return this._pickLayeredFile();
       case "import-design": return this._pickDesignFile();
       case "import-yaml": this._yamlText = ""; return this._openModal({ kind: "yaml", index: -1 });
       case "import-picture": return this._importPicture();
@@ -1423,6 +1452,17 @@ export class LayerCardEditor extends LitElement {
         this._setMulti([]);
         return this._select(-1);
       case "view-page": return this._openView("size");
+      case "scenes": return this._openView("scenes");
+      case "close-popups":
+        this._addMenu = false;
+        this._menu = undefined;
+        return;
+      case "forward": return this._selected >= 0 && this._selected < this._layers.length - 1 ? this._move(this._selected, this._selected + 1) : undefined;
+      case "add": {
+        this._addAt = { top: Math.max(60, window.innerHeight * 0.3), right: 8 };
+        this._addMenu = true;
+        return;
+      }
       case "grid": return this._setView({ grid: b.grid ? 0 : prefs().grid || 10 });
       case "rulers": return this._setView({ rulers: !b.rulers });
       case "config": return this._openView("editing");
@@ -1804,6 +1844,10 @@ export class LayerCardEditor extends LitElement {
           ${this._config!.design ? nothing : html`<div class="vsec">${this._renderWidthControl()}</div>`}
           <div class="vsec"><div class="vsub">Device layouts</div>${this._renderLayouts()}</div>`;
         break;
+      case "scenes":
+        head = "Scenes: Magic Move";
+        body = this._renderScenes();
+        break;
       case "background":
         head = "Background";
         body = html`<div class="vsec">${this._renderCardSettings()}</div>`;
@@ -1831,7 +1875,7 @@ export class LayerCardEditor extends LitElement {
     return html`<div class="vwin">
       <div class="vside">
         <div class="vgroup">View <span class="muted">this card</span></div>
-        ${item("size", "Size and devices")}${item("background", "Background")}${item("movement", "Movement")}${item("weight", "Performance")}
+        ${item("size", "Size and devices")}${item("background", "Background")}${item("movement", "Movement")}${item("scenes", "Scenes (Magic Move)")}${item("weight", "Performance")}
         <div class="vgroup">Config <span class="muted">you, every card</span></div>
         ${item("editing", "Editing")}${item("look", "New layer look")}${item("styles", "Styles and fonts")}
       </div>
@@ -2541,7 +2585,7 @@ export class LayerCardEditor extends LitElement {
     const raw = this._layers[i];
     if (!raw) return [];
     // While a device layout is being edited, position and size show that layout's values.
-    const l = inLayout(raw, bus().layout || undefined);
+    const l = inScene(inLayout(raw, bus().layout || undefined), bus().scene || undefined);
     if (l.folder) return [{ key: "settings", label: "Folder", body: () => this._renderFolderSettings(i, l) }];
     if (l.share)
       return [{
@@ -2605,7 +2649,7 @@ export class LayerCardEditor extends LitElement {
         for (const [sub, label] of parts)
           list.push({
             id: sub, label, pop: "settings", on: (!contentOn || !content) && this._sub === sub, go: toSettings(sub),
-            body: () => this._renderSettings(i, inLayout(l!, bus().layout || undefined), sub),
+            body: () => this._renderSettings(i, inScene(inLayout(l!, bus().layout || undefined), bus().scene || undefined), sub),
           });
       }
     }
@@ -2783,7 +2827,7 @@ export class LayerCardEditor extends LitElement {
       if (!this._pops[key]) continue;
       const title = `${LayerCardEditor.SECTIONS[id]}${sel?.name ? `: ${sel.name}` : ""}`;
       out.push(this._float(key, title, sel
-        ? this._secBody(id, this._selected, inLayout(sel, bus().layout || undefined))
+        ? this._secBody(id, this._selected, inScene(inLayout(sel, bus().layout || undefined), bus().scene || undefined))
         : html`<div class="muted">Select a layer on the canvas or in the list.</div>`));
     }
     const tabs = this._layerTabs();
@@ -3671,6 +3715,10 @@ export class LayerCardEditor extends LitElement {
             }} /></label>`
           : nothing}
       </div>
+      ${bus().scene
+        ? html`<div class="layout-note">Editing the <b>${this._config?.scenes?.find((x) => x.id === bus().scene)?.name ?? bus().scene}</b> scene: position, size, rotation, opacity, colour and hiding apply to it only.
+            <button class="link" @click=${() => this._setScene("")}>Back to base</button></div>`
+        : nothing}
       ${bus().layout
         ? html`<div class="layout-note">Editing the <b>${this._config?.layouts?.find((x) => x.id === bus().layout)?.name ?? bus().layout}</b> layout: position, size, rotation and hiding apply to it only.</div>`
         : nothing}
@@ -4023,6 +4071,82 @@ export class LayerCardEditor extends LitElement {
     </details>`;
   }
 
+  // ---------- scenes (Magic Move) ----------
+
+  private _setScene(id: string): void {
+    bus().scene = id;
+    emit("state");
+    this.requestUpdate();
+  }
+
+  private _renderScenes(): TemplateResult {
+    const c = this._config!;
+    const sc = c.scenes ?? [];
+    const cur = bus().scene;
+    const mm = c.magic_move ?? {};
+    const setList = (list: NonNullable<LayerCardConfig["scenes"]>) => this._patchCard({ scenes: list.length ? list : undefined });
+    const def = sc.find((x) => x.id === cur);
+    const add = (name: string) => {
+      let n = sc.length + 1;
+      let id = `scene${n}`;
+      while (sc.some((x) => x.id === id)) id = `scene${++n}`;
+      setList([...sc, { id, name }]);
+      this._setScene(id);
+    };
+    const eases: [string, string][] = [
+      ["", "Smooth (default)"], ["ease-in-out", "Ease in and out"], ["linear", "Steady"],
+      ["cubic-bezier(.34,1.56,.64,1)", "Spring"], ["cubic-bezier(.7,0,.3,1)", "Snappy"],
+    ];
+    return html`<div class="vsec scenes">
+      <div class="muted">A scene is another arrangement of the same layers: day and night, movie mode, someone arriving. Pick a scene and move, resize,
+        recolour, fade or hide layers; when the scene changes on the dashboard, every layer glides to its new place.</div>
+      <div class="scene-list">
+        <button class="choice ${!cur ? "on" : ""}" @click=${() => this._setScene("")}>Base</button>
+        ${sc.map((x) => html`<button class="choice ${cur === x.id ? "on" : ""}" @click=${() => this._setScene(x.id)}>${x.name ?? x.id}</button>`)}
+        <button @click=${() => add(sc.length ? `Scene ${sc.length + 1}` : "Night")}>＋ Add scene</button>
+      </div>
+      ${sc.length ? html`<div class="muted">Click between scenes to watch the move on the canvas.</div>` : nothing}
+      ${def
+        ? html`<label>Name <input type="text" .value=${def.name ?? ""} @change=${(e: Event) => setList(sc.map((x) => (x.id === def.id ? { ...x, name: (e.target as HTMLInputElement).value || undefined } : x)))} /></label>
+            <div class="vsub">Shows by itself when</div>
+            <div class="muted">Leave empty to show it only from a tap: give a layer the action “In this card › Switch scene”.</div>
+            ${this._conditionsEditor(def.when ?? [], (v) => setList(sc.map((x) => (x.id === def.id ? clean({ ...x, when: v.length ? v : undefined }) : x))))}
+            <div class="actions">
+              <button @click=${() => {
+                // Start the scene from where the layers are now in the base.
+                this._setLayers(this._layers.map((l) => {
+                  if (!l.scenes?.[def.id]) return l;
+                  const next = { ...l.scenes };
+                  delete next[def.id];
+                  return clean({ ...l, scenes: Object.keys(next).length ? next : undefined });
+                }));
+              }}>Reset to base</button>
+              <button class="danger" @click=${() => {
+                setList(sc.filter((x) => x.id !== def.id));
+                this._setLayers(this._layers.map((l) => {
+                  if (!l.scenes?.[def.id]) return l;
+                  const next = { ...l.scenes };
+                  delete next[def.id];
+                  return clean({ ...l, scenes: Object.keys(next).length ? next : undefined });
+                }));
+                this._setScene("");
+              }}>Remove scene</button>
+            </div>`
+        : nothing}
+      ${sc.length
+        ? html`<div class="vsub">The move</div>
+            <div class="scene-move">
+              <label>Time <input type="number" min="0" max="5000" step="50" .value=${String(mm.duration ?? 700)}
+                @change=${(e: Event) => this._patchCard({ magic_move: clean({ ...mm, duration: Number((e.target as HTMLInputElement).value) }) })} /> ms</label>
+              <label>Feel <select @change=${(e: Event) => this._patchCard({ magic_move: clean({ ...mm, easing: (e.target as HTMLSelectElement).value || undefined }) })}>
+                ${eases.map(([v, t]) => html`<option value=${v} ?selected=${(mm.easing ?? "") === v}>${t}</option>`)}</select></label>
+              <label>One after another <input type="number" min="0" max="500" step="10" .value=${String(mm.stagger ?? 0)}
+                @change=${(e: Event) => this._patchCard({ magic_move: clean({ ...mm, stagger: Number((e.target as HTMLInputElement).value) || undefined }) })} /> ms apart</label>
+            </div>`
+        : nothing}
+    </div>`;
+  }
+
   // ---------- device layouts ----------
 
   private _renderLayouts(): TemplateResult {
@@ -4176,6 +4300,12 @@ export class LayerCardEditor extends LitElement {
     } else if (m.kind === "share" && l?.share) {
       title = `Shared space: ${l.name ?? ""}`;
       body = this._renderShareDialog(m.index, l);
+    } else if (m.kind === "import-layers" && this._imp) {
+      title = `Import layers: ${this._imp.file.name}`;
+      body = this._renderImportLayers();
+    } else if (m.kind === "ai") {
+      title = "✨ Describe it: AI builder";
+      body = this._renderAi();
     } else if (m.kind === "designs") {
       title = "Starter designs";
       body = this._renderGallery();
@@ -4292,6 +4422,7 @@ export class LayerCardEditor extends LitElement {
         ${mine ? html`<button class="tile-del" title="Remove from my designs" @click=${() => this._storeMyDesigns(this._myDesigns.filter((x) => x !== t))}>✕</button>` : nothing}
       </div>`;
     return html`<div class="gallery">
+      <button class="ai-start" @click=${() => this._openModal({ kind: "ai", index: -1 })}>✨ <b>Describe it</b> <span class="muted">and the AI builds it with your entities</span></button>
       ${this._myDesigns.length
         ? html`<div class="section-title">My designs</div>
             <div class="gallery-grid">${this._myDesigns.map((t) => tile(t, `m:${t.id ?? t.name}`, true))}</div>
@@ -4366,6 +4497,199 @@ export class LayerCardEditor extends LitElement {
   }
 
   /** Uploads the design's pictures, points it at the chosen entities and puts it on the card. */
+  /** File > Import Photoshop or Figma: picks a PSD or SVG and reads its layers. */
+  private _pickLayeredFile(): void {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".psd,.svg,image/svg+xml,image/vnd.adobe.photoshop";
+    input.onchange = () => {
+      const f = input.files?.[0];
+      if (!f) return;
+      const empty = !this._layers.length;
+      this._imp = { file: f, busy: "Reading the file…", canvas: empty || !this._config?.design, folder: !empty, text: true };
+      this._openModal({ kind: "import-layers", index: -1 });
+      void this._readLayered();
+    };
+    input.click();
+  }
+
+  private async _readLayered(): Promise<void> {
+    const imp = this._imp;
+    if (!imp) return;
+    try {
+      const isSvg = /\.svg$/i.test(imp.file.name) || imp.file.type === "image/svg+xml";
+      const result = isSvg ? await readSvgFile(await imp.file.text()) : await readPsdFile(await imp.file.arrayBuffer(), undefined, imp.text);
+      if (!result.items.length) throw new Error("No layers found in this file.");
+      this._imp = { ...imp, result, busy: undefined, error: undefined };
+    } catch (e) {
+      this._imp = { ...imp, busy: undefined, error: (e as Error).message };
+    }
+  }
+
+  private _renderImportLayers(): TemplateResult {
+    const imp = this._imp!;
+    const set = (p: Partial<NonNullable<typeof this._imp>>) => (this._imp = { ...imp, ...p });
+    const r = imp.result;
+    const count = (k: string) => r?.items.filter((x) => x.kind === k).length ?? 0;
+    const isPsd = !/\.svg$/i.test(imp.file.name);
+    return html`<div class="design-fields ai-form">
+      <div class="muted">Each layer of the file becomes a layer here, in the same place. Pictures are uploaded to Home Assistant.
+        ${isPsd ? "" : "From Figma: select the frame, Export › SVG. Untick “Outline text” to keep text editable."}</div>
+      ${imp.busy ? html`<div>${imp.busy}</div>` : nothing}
+      ${imp.error ? html`<div class="warn">${imp.error}</div>` : nothing}
+      ${r
+        ? html`<div><b>${r.width} × ${r.height} px</b> · ${count("picture")} pictures, ${count("text")} text, ${count("folder")} groups</div>
+            <label class="check"><input type="checkbox" .checked=${imp.canvas} @change=${(e: Event) => set({ canvas: (e.target as HTMLInputElement).checked })} />
+              Make the canvas ${r.width} × ${r.height} px, the file's size</label>
+            <label class="check"><input type="checkbox" .checked=${imp.folder} @change=${(e: Event) => set({ folder: (e.target as HTMLInputElement).checked })} />
+              Put everything in a folder</label>
+            ${isPsd
+              ? html`<label class="check"><input type="checkbox" .checked=${imp.text} @change=${(e: Event) => {
+                  this._imp = { ...imp, text: (e.target as HTMLInputElement).checked, result: undefined, busy: "Reading the file…" };
+                  void this._readLayered();
+                }} /> Keep text as text (editable, can show live values)</label>`
+              : nothing}
+            <div class="actions"><button class="primary-btn" ?disabled=${!!imp.busy} @click=${() => this._importLayered()}>${imp.busy ? "Working…" : "Import layers"}</button></div>`
+        : nothing}
+    </div>`;
+  }
+
+  private async _importLayered(): Promise<void> {
+    const imp = this._imp;
+    const r = imp?.result;
+    if (!imp || !r || !this._config) return;
+    const pics = r.items.filter((x) => x.kind === "picture");
+    try {
+      // Where the file goes on the canvas: the whole canvas when it takes the file's size, else fitted in the middle.
+      const d = designFor(this._config, bus().layout || undefined);
+      const cw = imp.canvas ? r.width : d?.width ?? (bus().canvas.width || r.width);
+      const ch = imp.canvas ? r.height : d?.height ?? (bus().canvas.height || r.height);
+      const k = Math.min(cw / r.width, ch / r.height);
+      const ox = (cw - r.width * k) / 2;
+      const oy = (ch - r.height * k) / 2;
+      const pos = (q: { left: number; top: number; width: number; height: number }) => ({
+        x: r2(((ox + q.left * k) * 100) / cw),
+        y: r2(((oy + q.top * k) * 100) / ch),
+        width: r2((q.width * k * 100) / cw),
+        height: r2((q.height * k * 100) / ch),
+      });
+      const taken = new Set(this._layers.map((l) => l.id).filter((x): x is string => !!x));
+      const ids = new Map<string, string>();
+      const idFor = (src?: string) => (src ? ids.get(src) : undefined);
+      const out: LayerConfig[] = [];
+      let top: string | undefined;
+      if (imp.folder) {
+        top = newId("folder");
+        out.push({ name: imp.file.name.replace(/\.[^.]+$/, ""), id: top, folder: {} });
+      }
+      let done = 0;
+      for (const it of r.items) {
+        const parent = idFor(it.parent) ?? top;
+        const common = { name: it.name, ...(parent ? { parent } : {}), ...(it.hidden ? { hidden: true } : {}), ...(it.opacity !== undefined ? { opacity: it.opacity } : {}) };
+        if (it.kind === "folder") {
+          let id = newId("folder");
+          while (taken.has(id)) id = newId("folder");
+          ids.set(it.id, id);
+          out.push({ ...common, id, folder: {} });
+        } else if (it.kind === "picture") {
+          this._imp = { ...imp, busy: `Uploading ${++done} of ${pics.length}…` };
+          const url = await this._upload(new File([it.blob], `${it.name.replace(/[^\w-]+/g, "_").slice(0, 40) || "layer"}.${it.ext}`, { type: it.blob.type || "image/png" }));
+          out.push({ ...common, ...pos(it.rect), picture: { url, fit: "stretch" }, ...(it.blend ? { blend_mode: it.blend } : {}) });
+        } else {
+          out.push({
+            ...common,
+            ...pos(it.rect),
+            text: clean({
+              content: it.text,
+              size: it.size ? Math.max(6, Math.round(it.size * k)) : undefined,
+              color: it.color,
+              font: it.font,
+              weight: it.weight,
+              align: it.align,
+              valign: "top",
+            }) as LayerConfig["text"],
+          });
+        }
+      }
+      // Folders come before their contents in the file; Layer Card lists bottom first, as the file does.
+      let cfg: LayerCardConfig = { ...this._config, layers: [...this._layers, ...out] };
+      if (imp.canvas) cfg = { ...cfg, design: { ...(this._config.design ?? {}), width: r.width, height: r.height, preset: undefined, orientation: undefined } as LayerCardConfig["design"] };
+      this._commit(clean(cfg));
+      this._imp = undefined;
+      this._openModal(undefined);
+      this._note = `Imported ${out.length} layers. Undo (Ctrl+Z) takes them out again.`;
+    } catch (e) {
+      this._imp = { ...imp, busy: undefined, error: (e as Error).message };
+    }
+  }
+
+  private _renderAi(): TemplateResult {
+    const a = this._ai;
+    const set = (p: Partial<typeof a>) => (this._ai = { ...a, ...p });
+    const tasks = aiTaskEntities(this._hass);
+    const areas = Object.values((this._hass as unknown as { areas?: Record<string, { area_id: string; name: string }> } | undefined)?.areas ?? {});
+    const ideas = [
+      "A living room remote: big title, the lights as toggles, a brightness slider, temperature and humidity, dark glass panels",
+      "Wall tablet home screen: time-style heading, weather, who is home, and a row of scene buttons",
+      "Minimal bedroom card: lamp toggles, blinds slider, climate knob, soft warm colours",
+    ];
+    return html`<div class="design-fields ai-form">
+      <div class="muted">Say what you want and Home Assistant's AI Task builds it with your real entities. You can change everything afterwards, and Undo puts the card back.</div>
+      ${tasks.length
+        ? nothing
+        : html`<div class="warn">No AI Task is set up in Home Assistant yet. Add an AI integration (OpenAI, Google Gemini, Anthropic, Ollama…) and pick it under Settings › System › General › AI suggestions, then come back.</div>`}
+      <label>What should it look like?
+        <textarea rows="5" .value=${a.text} placeholder="e.g. ${ideas[0]}" @input=${(e: Event) => (this._ai = { ...this._ai, text: (e.target as HTMLTextAreaElement).value })}></textarea>
+      </label>
+      <div class="ai-ideas">${ideas.map((t) => html`<button class="chip" @click=${() => set({ text: t })}>${t.split(":")[0]}</button>`)}</div>
+      ${areas.length
+        ? html`<label>Use the entities in <select .value=${a.area} @change=${(e: Event) => set({ area: (e.target as HTMLSelectElement).value })}>
+            <option value="">The whole home</option>${areas.map((x) => html`<option value=${x.area_id} ?selected=${a.area === x.area_id}>${x.name}</option>`)}</select></label>`
+        : nothing}
+      ${tasks.length > 1
+        ? haSelector(this._hass, entitySelector(["ai_task"]), a.entity, (v) => set({ entity: String(v ?? "") }), {
+            label: "AI Task (empty = Home Assistant's default)",
+            fallback: () => html`<label>AI Task <select @change=${(e: Event) => set({ entity: (e.target as HTMLSelectElement).value })}>
+              <option value="">Default</option>${tasks.map((t) => html`<option value=${t} ?selected=${a.entity === t}>${t}</option>`)}</select></label>`,
+          })
+        : nothing}
+      <div class="ai-mode">
+        <label class="check"><input type="radio" name="ai-mode" .checked=${a.mode === "replace"} @change=${() => set({ mode: "replace" })} /> Replace this card's layers</label>
+        <label class="check"><input type="radio" name="ai-mode" .checked=${a.mode === "add"} @change=${() => set({ mode: "add" })} /> Add on top, in a folder</label>
+      </div>
+      <div class="actions">
+        <button class="primary-btn" ?disabled=${!!a.busy || !a.text.trim() || !tasks.length} @click=${() => this._runAi()}>${a.busy ? "Designing… (can take a minute)" : "✨ Build it"}</button>
+      </div>
+      ${a.error ? html`<div class="warn">${a.error}</div>` : nothing}
+      ${a.notes?.length ? html`<div class="muted">${a.notes.map((n) => html`<div>${n}</div>`)}</div>` : nothing}
+    </div>`;
+  }
+
+  private async _runAi(): Promise<void> {
+    const a = this._ai;
+    if (!this._config) return;
+    this._ai = { ...a, busy: true, error: undefined, notes: undefined };
+    try {
+      const d = designFor(this._config, bus().layout || undefined);
+      const size = { width: d?.width ?? Math.round(bus().canvas.width || 800), height: d?.height ?? Math.round(bus().canvas.height || 600) };
+      const prompt = aiPrompt(a.text.trim(), aiEntities(this._hass, a.area || undefined), size);
+      const answer = await runAiTask(this._hass, prompt, a.entity || undefined);
+      const { name, config, notes } = cleanAiDesign(answer, this._hass);
+      if (a.mode === "replace") {
+        this._commit(clean({ ...this._config, ...(config.background ? { background: config.background } : {}), layers: config.layers }));
+        this._select(-1);
+      } else {
+        const folder: LayerConfig = { name, id: newId("folder"), folder: {} };
+        this._setLayers([...this._layers, folder, ...config.layers.map((l) => ({ ...l, parent: folder.id }))]);
+      }
+      this._ai = { ...this._ai, busy: false, notes: [`Built “${name}” with ${config.layers.length} layers.`, ...notes] };
+      if (!notes.length) this._openModal(undefined);
+      this._note = `✨ Built “${name}”. Undo (Ctrl+Z) puts the card back.`;
+    } catch (e) {
+      this._ai = { ...this._ai, busy: false, error: (e as Error).message };
+    }
+  }
+
   private async _applyDesign(mode: "replace" | "add"): Promise<void> {
     const d = this._design;
     if (!d || !this._config) return;
@@ -5576,6 +5900,20 @@ export class LayerCardEditor extends LitElement {
     .layer-row.container .name {
       font-weight: 500;
     }
+    .scene-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 10px 0;
+    }
+    .scene-move {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+    }
+    .scene-move input[type="number"] {
+      width: 70px;
+    }
     .layout-note {
       padding: 6px 10px;
       border-radius: 6px;
@@ -6234,6 +6572,108 @@ export class LayerCardEditor extends LitElement {
     }
     .quick .pair input {
       flex: 1;
+    }
+
+    .warn {
+      background: rgba(255, 152, 0, 0.14);
+      border: 1px solid rgba(255, 152, 0, 0.45);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+    .ai-form textarea {
+      width: 100%;
+      box-sizing: border-box;
+      font: inherit;
+      padding: 8px;
+      border-radius: 6px;
+      resize: vertical;
+    }
+    .ai-mode {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 18px;
+    }
+    .ai-mode label {
+      display: inline-flex !important;
+      flex-direction: row !important;
+      align-items: center;
+      gap: 6px;
+    }
+    .ai-start {
+      align-self: flex-start;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--primary-color, #03a9f4);
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+    .ai-ideas {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .ai-ideas .chip {
+      cursor: pointer;
+    }
+
+    /* ---------- phone: the side panel is a bottom sheet with one part showing (v1.0) ---------- */
+    :host([sheet="layers"]) .panel.settings,
+    :host([sheet="layers"]) .card-settings,
+    :host([sheet="settings"]) .panel.layers,
+    :host([sheet]) .split {
+      display: none !important;
+    }
+    :host([sheet="layers"]) .panel.layers {
+      flex: 1 !important;
+      height: auto !important;
+    }
+    :host([sheet]) .add-menu {
+      left: 8px !important;
+      right: 8px !important;
+      width: auto !important;
+      top: auto !important;
+      bottom: 64px !important;
+      max-height: 62vh;
+      box-sizing: border-box;
+      overflow: auto;
+      min-width: 0;
+    }
+    :host([sheet]) .ctx-menu {
+      left: 8px !important;
+      right: 8px !important;
+      top: auto !important;
+      bottom: 66px !important;
+      max-height: 60vh;
+      overflow: auto;
+      border-radius: 14px;
+    }
+    :host([sheet]) .ctx-menu button {
+      padding: 10px 14px;
+      font-size: 15px;
+    }
+    :host([sheet]) .am-row {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    :host([sheet]) .am-row button {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    :host([sheet]) button,
+    :host([sheet]) select,
+    :host([sheet]) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+      min-height: 34px;
+    }
+    :host([sheet]) .modal {
+      width: 100vw !important;
+      max-width: 100vw !important;
+      max-height: 92vh !important;
+      border-radius: 14px 14px 0 0 !important;
+      align-self: flex-end;
     }
 
     /* ---------- workspace side panel (v0.50) ---------- */

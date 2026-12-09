@@ -37,6 +37,8 @@ export interface EditBus extends EventTarget {
   showAll: boolean;
   /** Device layout being edited ("" = the default one). */
   layout: string;
+  /** Scene being edited (Magic Move; "" = the base arrangement). */
+  scene: string;
 }
 
 /** Which gradient the canvas handles edit: a shape fill, a layer background, a gradient overlay effect, or the card. */
@@ -75,6 +77,7 @@ export function bus(): EditBus {
     t.mode = "move";
     t.showAll = !!(saved as { showAll?: boolean }).showAll;
     t.layout = "";
+    t.scene = "";
     w.__layerCardBus = t;
   }
   return w.__layerCardBus;
